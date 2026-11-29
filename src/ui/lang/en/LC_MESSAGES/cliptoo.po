@@ -12,57 +12,52 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: src/ui/ui/AboutWindow.slint:87 src/ui/ui/AboutWindow.slint:89
+#: src/ui/ui/AboutWindow.slint:197
 msgctxt "AboutWindow"
 msgid "About Cliptoo"
 msgstr ""
 
-#: src/ui/ui/AboutWindow.slint:147 src/ui/ui/AboutWindow.slint:152
+#: src/ui/ui/AboutWindow.slint:267
 msgctxt "AboutWindow"
 msgid "The advanced clipboard manager"
 msgstr ""
 
-#: src/ui/ui/AboutWindow.slint:154 src/ui/ui/AboutWindow.slint:159
+#: src/ui/ui/AboutWindow.slint:274
 msgctxt "AboutWindow"
 msgid "\"Klaatu barada nikto!\""
 msgstr ""
 
-#: src/ui/ui/AboutWindow.slint:171 src/ui/ui/AboutWindow.slint:176
+#: src/ui/ui/AboutWindow.slint:322
 msgctxt "AboutWindow"
 msgid "Version"
 msgstr ""
 
-#: src/ui/ui/AboutWindow.slint:177 src/ui/ui/AboutWindow.slint:182
-msgctxt "AboutWindow"
-msgid "Install"
-msgstr ""
-
-#: src/ui/ui/AboutWindow.slint:183 src/ui/ui/AboutWindow.slint:188
-msgctxt "AboutWindow"
-msgid "Config"
-msgstr ""
-
-#: src/ui/ui/AboutWindow.slint:189 src/ui/ui/AboutWindow.slint:194
-msgctxt "AboutWindow"
-msgid "Data"
-msgstr ""
-
-#: src/ui/ui/AboutWindow.slint:195 src/ui/ui/AboutWindow.slint:200
+#: src/ui/ui/AboutWindow.slint:340
 msgctxt "AboutWindow"
 msgid "Cache"
 msgstr ""
 
-#: src/ui/ui/AboutWindow.slint:201 src/ui/ui/AboutWindow.slint:206
+#: src/ui/ui/AboutWindow.slint:346
+msgctxt "AboutWindow"
+msgid "Config"
+msgstr ""
+
+#: src/ui/ui/AboutWindow.slint:352
+msgctxt "AboutWindow"
+msgid "Data"
+msgstr ""
+
+#: src/ui/ui/AboutWindow.slint:358
+msgctxt "AboutWindow"
+msgid "Install"
+msgstr ""
+
+#: src/ui/ui/AboutWindow.slint:364
 msgctxt "AboutWindow"
 msgid "Logs"
 msgstr ""
 
-#: src/ui/ui/AboutWindow.slint:207 src/ui/ui/AboutWindow.slint:253
-msgctxt "AboutWindow"
-msgid "Source"
-msgstr ""
-
-#: src/ui/ui/AboutWindow.slint:217 src/ui/ui/AboutWindow.slint:263
+#: src/ui/ui/AboutWindow.slint:427
 msgctxt "AboutWindow"
 msgid "Cliptoo © since 2025. GPL-3.0 License."
 msgstr ""
@@ -1040,29 +1035,44 @@ msgctxt "AboutWindow"
 msgid "Previous log level"
 msgstr ""
 
-#: src/ui/ui/AboutWindow.slint:231 src/ui/ui/AboutWindow.slint:242
+#: src/ui/ui/AboutWindow.slint:231
 msgctxt "AboutWindow"
 msgid "Next log level"
-msgstr ""
-
-#: src/ui/ui/AboutWindow.slint:247
-msgctxt "AboutWindow"
-msgid "Log file"
-msgstr ""
-
-#: src/ui/ui/AboutWindow.slint:248 src/ui/ui/AboutWindow.slint:218
-msgctxt "AboutWindow"
-msgid "Open latest log"
-msgstr ""
-
-#: src/ui/ui/AboutWindow.slint:217
-msgctxt "AboutWindow"
-msgid "Latest log"
 msgstr ""
 
 #: src/ui/ui/AboutWindow.slint:244
 msgctxt "AboutWindow"
 msgid "Check for updates"
+msgstr ""
+
+#: src/ui/ui/AboutWindow.slint:245
+msgctxt "AboutWindow"
+msgid "Check GitHub for a newer release."
+msgstr ""
+
+#: src/ui/ui/AboutWindow.slint:262
+msgctxt "AboutWindow"
+msgid "Website"
+msgstr ""
+
+#: src/ui/ui/AboutWindow.slint:267
+msgctxt "AboutWindow"
+msgid "Releases"
+msgstr ""
+
+#: src/ui/ui/AboutWindow.slint:272
+msgctxt "AboutWindow"
+msgid "Report a bug"
+msgstr ""
+
+#: src/ui/ui/AboutWindow.slint:356
+msgctxt "AboutWindow"
+msgid "Copy system information"
+msgstr ""
+
+#: src/ui/ui/AboutWindow.slint:358
+msgctxt "AboutWindow"
+msgid "Copy hardware, OS, and app information."
 msgstr ""
 
 #: src/ui/ui/ContextMenu.slint:250
@@ -1250,6 +1260,16 @@ msgstr ""
 #: src/ui/ui/Translations.slint
 msgctxt "Translations"
 msgid "Check failed"
+msgstr ""
+
+#: src/ui/ui/Translations.slint
+msgctxt "Translations"
+msgid "Copied to clipboard"
+msgstr ""
+
+#: src/ui/ui/Translations.slint
+msgctxt "Translations"
+msgid "Copy failed"
 msgstr ""
 
 #: src/ui/ui/Translations.slint

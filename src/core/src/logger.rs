@@ -82,7 +82,6 @@ pub struct LogGuard {
 /// Initialise tracing:
 ///   - stderr with `RUST_LOG` env‑filter (fallback `"info"`)
 ///   - daily‑rotating file `{logs_dir}/cliptoo.YYYY-MM-DD.log` gated by `level`
-///     (use [`latest_log_path`] to resolve the current file)
 ///
 /// The file level can be changed later via [`set_level`] (the Settings "Log
 /// level" picker) without a restart.
@@ -136,22 +135,6 @@ pub fn init(logs_dir: &Path, level: LevelFilter) -> LogGuard {
         .init();
 
     LogGuard { _guard: guard }
-}
-
-/// Path of the most recent daily log file (largest `YYYY-MM-DD` suffix), if
-/// any exists. The date is fixed-width zero-padded, so lexicographic `max`
-/// over the file names picks the newest.
-pub fn latest_log_path(logs_dir: &Path) -> Option<std::path::PathBuf> {
-    std::fs::read_dir(logs_dir)
-        .ok()?
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| {
-            p.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.starts_with("cliptoo.") && n.ends_with(".log"))
-        })
-        .max()
 }
 
 fn cleanup_old_logs(logs_dir: &Path, retention_days: u32) {

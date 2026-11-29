@@ -32,6 +32,7 @@ mod search;
 mod settings;
 mod source_app;
 mod stats_ui;
+mod system_info;
 mod theme;
 mod thumbnail_cache;
 
@@ -185,11 +186,13 @@ async fn main() -> Result<()> {
     );
 
     let about_slot = lazy_window::LazyWindow::<AboutWindow>::new();
+    let suppression = Arc::new(paste::PasteSuppressionSet::new());
     about::register_about(
         &ui,
         &about_slot,
         dirs.clone(),
         settings.clone(),
+        &suppression,
         theme_fillers.clone(),
     );
 
@@ -218,7 +221,6 @@ async fn main() -> Result<()> {
     let edit_slot = lazy_window::LazyWindow::<EditWindow>::new();
     let qr_slot = lazy_window::LazyWindow::<QrWindow>::new();
 
-    let suppression = Arc::new(paste::PasteSuppressionSet::new());
     qr::setup_qr(
         &ui,
         &qr_slot,

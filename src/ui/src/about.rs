@@ -1,6 +1,12 @@
-// about.rs — About window: logo, tagline, and info table with clickable paths.
+// about.rs — About window: logo, tagline, links, paths, system-info copy.
 use slint::{ComponentHandle, SharedString};
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
+
+/// How long the system-information copy confirmation stays in its button.
+const COPY_STATUS_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Register the About open handler. The window itself is built on the first
 /// open, not at startup.
@@ -9,15 +15,19 @@ pub fn register_about(
     slot: &crate::lazy_window::LazyWindow<crate::AboutWindow>,
     dirs: crate::app_dirs::AppDirs,
     settings: std::rc::Rc<std::cell::RefCell<cliptoo_core::Settings>>,
+    suppression: &Arc<crate::paste::PasteSuppressionSet>,
     theme_fillers: crate::theme::ThemeFillers,
 ) {
     let weak_ui = ui.as_weak();
     let slot = slot.clone();
+    let suppression = suppression.clone();
     ui.on_menu_about(move || {
         let Some(ui) = weak_ui.upgrade() else {
             return;
         };
-        let win = slot.get_or_create(|| create_about_window(&ui, &dirs, &settings, &theme_fillers));
+        let win = slot.get_or_create(|| {
+            create_about_window(&ui, &dirs, &settings, &suppression, &theme_fillers)
+        });
         present_about(&win, &ui);
     });
 }
@@ -41,6 +51,7 @@ fn create_about_window(
     ui: &crate::AppWindow,
     dirs: &crate::app_dirs::AppDirs,
     settings: &std::rc::Rc<std::cell::RefCell<cliptoo_core::Settings>>,
+    suppression: &Arc<crate::paste::PasteSuppressionSet>,
     theme_fillers: &crate::theme::ThemeFillers,
 ) -> crate::AboutWindow {
     let about_win = crate::AboutWindow::new().expect("AboutWindow creation");
@@ -90,28 +101,59 @@ fn create_about_window(
         });
     }
 
-    // Open the newest log file in the default viewer.
+    // Copy the hardware, OS and app summary for a bug report. Registered as our
+    // own copy so the clipboard listener does not add it to history.
     {
-        let logs_dir = dirs.logs_dir.clone();
-        about_win.on_open_latest_log(move || {
-            match cliptoo_core::logger::latest_log_path(&logs_dir) {
-                Some(latest) => crate::helpers::open_with_default(&latest.to_string_lossy()),
-                None => tracing::warn!("open-log: no log file yet in {}", logs_dir.display()),
-            }
+        let aw = about_win.as_weak();
+        let suppression = suppression.clone();
+        // Every copy bumps this; a status timer only clears its own copy's
+        // confirmation, so a second click cannot shorten the second one.
+        let copies = Arc::new(AtomicU64::new(0));
+        about_win.on_copy_system_info(move || {
+            let suppression = suppression.clone();
+            let weak = aw.clone();
+            let copies = copies.clone();
+            tokio::spawn(async move {
+                let generation = copies.fetch_add(1, Ordering::Relaxed) + 1;
+                // May run glxinfo, so it must not block the event loop.
+                let Ok(info) = tokio::task::spawn_blocking(crate::system_info::summary).await
+                else {
+                    tracing::error!("system info gathering task failed");
+                    return;
+                };
+                crate::paste::register_suppression(&suppression, &info, "text");
+                let copied = crate::paste::write_content_to_clipboard(&info, "text", false)
+                    .await
+                    .inspect_err(|e| tracing::error!("system info copy failed: {e:#}"))
+                    .is_ok();
+                let _ = weak.upgrade_in_event_loop(move |win| {
+                    let translations = win.global::<crate::Translations>();
+                    win.set_copy_status(if copied {
+                        translations.get_system_info_copied()
+                    } else {
+                        translations.get_copy_failed()
+                    });
+                    let weak = win.as_weak();
+                    slint::Timer::single_shot(COPY_STATUS_TIMEOUT, move || {
+                        if let Some(win) = weak.upgrade() {
+                            if copies.load(Ordering::Relaxed) == generation {
+                                win.set_copy_status("".into());
+                            }
+                        }
+                    });
+                });
+            });
         });
     }
 
-    // Open the project repository in the default browser.
-    about_win.on_open_repo(|| {
-        crate::helpers::open_with_default(env!("CARGO_PKG_REPOSITORY"));
+    // Open a link from the header (website, releases, new issue).
+    about_win.on_open_url(|url: SharedString| {
+        crate::helpers::open_with_default(url.as_str());
     });
 
     // Check GitHub for a newer release. Once one is found the same button
     // opens its release page, so a second click never re-queries.
     {
-        use std::sync::atomic::{AtomicBool, Ordering};
-        use std::sync::{Arc, Mutex};
-
         let aw = about_win.as_weak();
         let checking = Arc::new(AtomicBool::new(false));
         let release_url: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
