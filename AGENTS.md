@@ -17,7 +17,7 @@
 
 ### Workflow
 
-- Check: `just check` (format check, clippy, tests)
+- Check: `just check` (format check, clippy, tests, build, workflow lint)
 - Install: `just install` (runs sudo; confirm first)
 - Dev: `just run`
 - Format: `just format` (Rust and Slint)
@@ -86,6 +86,7 @@ Cocogitto is an external binary (`cargo install cocogitto` / `pacman -S cocogitt
 - Do not create documentation files unless explicitly requested.
 - Adhere to <https://develop.kde.org/hig/>.
 - Use APCA rather than WCAG for color contrast.
+- Use international spelling, 'color', etc.
 
 ### Author Environment
 
@@ -110,10 +111,8 @@ Cocogitto is an external binary (`cargo install cocogitto` / `pacman -S cocogitt
 
 ### Communication Style
 
-- Short declarative sentences, one idea per line.
-- Instructions: numbered steps, one action each (exact command, path, or code); no prose recap.
-- Explanations: essential context only. End question answers with `TL;DR:`, one sentence; omit for status updates and completed work.
-- Tone: no preamble, restating, hedging, disclaimers, emotional framing, or closing offers.
+- One idea per sentence and line. Answer first; two lines of support max.
+- Instructions: numbered, one action each; no recap.
+- Explanations: essential facts only. Questions end with a one-sentence `TL;DR:`.
+- No preamble, restating, hedging, disclaimers, self-reference, closing offers, or unrequested extras (alternatives, footers, skipped-item notes).
 - Ask when requirements are ambiguous.
-- Answer only what was asked; omit skipped items, asides, and optional suggestions unless requested.
-- Do not append a "skipped / risk" footer.

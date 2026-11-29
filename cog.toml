@@ -4,19 +4,24 @@ branch_whitelist = ["main"]
 from_latest_tag = true
 ignore_merge_commits = true
 tag_prefix = "v"
+# cog creates lightweight tags, so --follow-tags would not push the release tag.
+post_bump_hooks = ["git push", "git push origin v{{version}}"]
 
-# Sync the version across all manifests before the bump commit is created.
-# `{{version}}` is replaced by cog with the target version before the hooks run.
 pre_bump_hooks = [
-  "cargo test --workspace",
-  "cargo clippy --workspace --all-targets -- -D warnings",
+  # Fail before the bump if main diverged; the push hooks would otherwise strand the tag.
+  "if git remote get-url origin >/dev/null 2>&1; then git fetch --quiet origin main && git merge-base --is-ancestor origin/main HEAD; fi",
+  "just check",
   "./scripts/sync_version.sh {{version}}",
 ]
 
-post_bump_hooks = [
-  "git push",
-  "git push origin {{version_tag}}",
-]
+[commit_types]
+feat     = { changelog_title = "Features" }
+fix      = { changelog_title = "Bug Fixes" }
+perf     = { changelog_title = "Performance" }
+refactor = { changelog_title = "Refactoring" }
+docs     = { changelog_title = "Documentation" }
+chore    = { changelog_title = "Chores" }
+ci       = { changelog_title = "CI" }
 
 [changelog]
 path = "CHANGELOG.md"

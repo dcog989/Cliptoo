@@ -9,7 +9,7 @@ license.workspace = true
 # ── cargo-deb metadata ─────────────────────────────────────────────────────────
 [package.metadata.deb]
 maintainer = "dcog989 <dcog989@users.noreply.github.com>"
-copyright = "2026 dcog989"
+copyright = "2025 dcog989"
 license-file = ["../../LICENSE"]
 depends = "$auto"
 assets = [

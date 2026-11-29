@@ -124,7 +124,7 @@ just run            # debug build and run
 just update         # update to latest allowed versions
 
 just sweep          # Remove build artifacts older than two weeks.
-just clean          # Remove this package's build output.
+just clean          # Remove all build artifacts.
 ```
 
 ### Release
@@ -134,7 +134,7 @@ Releases use [Cocogitto](https://docs.cocogitto.io/) (`cargo install cocogitto` 
 ```sh
 just release                  # bump version, sync manifests, write `CHANGELOG.md`, commit, tag, push
 just release-version 1.23.4   # manual version
-just changelog                # changelog preview
+just changelog v1.23.4       # changelog for a tag
 ```
 
 ### Website

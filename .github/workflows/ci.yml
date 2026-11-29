@@ -2,10 +2,15 @@ name: CI
 
 on:
   push:
-    branches: [main, dev]
-    tags: ["v*"]
+    branches: ["main"]
   pull_request:
-    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -18,16 +23,15 @@ env:
   CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
   CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -C link-arg=-fuse-ld=mold
 
-permissions:
-  contents: read
-
 jobs:
   check:
-    name: Fmt + Clippy + Test
+    name: Lint, format, test and build
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
-
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install system dependencies (Qt6 + Wayland + dav1d)
         run: |
           sudo apt-get update
@@ -35,155 +39,30 @@ jobs:
             qt6-base-dev qt6-wayland libwayland-dev \
             libxkbcommon-dev libfontconfig1-dev libdav1d-dev pkg-config \
             clang mold
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-
-      - name: Cache Cargo registry + build
-        uses: Swatinem/rust-cache@v2
-
-      - uses: taiki-e/install-action@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: just
-
       - name: Check
-        run: just check
+        run: just check-release
 
-  build-packages:
-    name: Build Linux packages
-    runs-on: ubuntu-24.04
-    needs: check
-    if: startsWith(github.ref, 'refs/tags/v')
+  workflows:
+    name: Workflow lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Install system dependencies
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: stable
+      - name: Install actionlint
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            qt6-base-dev qt6-wayland libwayland-dev \
-            libxkbcommon-dev libfontconfig1-dev libdav1d-dev pkg-config \
-            clang mold
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache Cargo
-        uses: Swatinem/rust-cache@v2
-
-      - uses: taiki-e/install-action@v2
+          go install github.com/rhysd/actionlint/cmd/actionlint@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: just
-
-      - name: Install cargo-deb
-        run: cargo install cargo-deb
-
-      - name: Install cargo-generate-rpm
-        run: cargo install cargo-generate-rpm
-
-      - name: Build release binary
-        run: just build
-
-      - name: Build .deb package
-        run: just deb
-
-      - name: Build .rpm package
-        run: just rpm
-
-      - name: Build AppImage
-        env:
-          QMAKE: /usr/bin/qmake6
-          APPIMAGE_EXTRACT_AND_RUN: 1
-          ARCH: x86_64
-        run: |
-          set -euo pipefail
-          VERSION="$(sed -n 's/^version = "\([0-9][0-9.]*\)"/\1/p' Cargo.toml | head -1)"
-          APPDIR="$PWD/AppDir"
-          mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/share/applications" "$APPDIR/usr/share/icons/hicolor/scalable/apps"
-          cp target/release/cliptoo "$APPDIR/usr/bin/cliptoo"
-          cp packaging/cliptoo.desktop "$APPDIR/usr/share/applications/cliptoo.desktop"
-          cp src/ui/assets/cliptoo.svg "$APPDIR/usr/share/icons/hicolor/scalable/apps/cliptoo.svg"
-          mkdir -p tools
-          wget -q -O tools/linuxdeploy.AppImage https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
-          wget -q -O tools/linuxdeploy-plugin-qt.AppImage https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
-          wget -q -O tools/appimagetool.AppImage https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
-          chmod +x tools/*.AppImage
-          ./tools/linuxdeploy.AppImage --appdir "$APPDIR" --plugin qt
-          # Embedded update information lets Gear Lever / AppImageUpdate replace
-          # this file in place; the matching .zsync is published with the release.
-          ./tools/appimagetool.AppImage \
-            -u "gh-releases-zsync|dcog989|Cliptoo|latest|cliptoo-*-x86_64.AppImage.zsync" \
-            "$APPDIR" "$PWD/cliptoo-$VERSION-x86_64.AppImage"
-
-      - name: Build Arch package
-        run: |
-          set -euo pipefail
-          mkdir -p .pkg
-          cp packaging/PKGBUILD .pkg/
-          docker run --rm \
-            -v "${{ github.workspace }}:/workspace" \
-            -w /workspace/.pkg \
-            archlinux:latest \
-            bash -c "
-              pacman -Sy --noconfirm archlinux-keyring
-              pacman -Su --noconfirm --needed base-devel
-              useradd -m builder
-              chown -R builder:builder /workspace
-              su builder -c 'makepkg -f --nodeps --noconfirm'
-            "
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: linux-packages
-          include-hidden-files: true
-          path: |
-            target/debian/*.deb
-            target/generate-rpm/*.rpm
-            cliptoo-*.AppImage
-            cliptoo-*.AppImage.zsync
-            .pkg/*.pkg.tar.zst
-
-  release:
-    name: Publish GitHub Release
-    runs-on: ubuntu-24.04
-    needs: build-packages
-    if: startsWith(github.ref, 'refs/tags/v')
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Download artifacts
-        uses: actions/download-artifact@v8
-        with:
-          name: linux-packages
-          path: packages
-
-      - name: Generate release notes
-        id: cog
-        uses: cocogitto/cocogitto-action@v4
-        with:
-          command: changelog
-          args: --at ${{ github.ref_name }}
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: ${{ github.ref_name }}
-          body: ${{ steps.cog.outputs.stdout }}
-          files: |
-            packages/**/*.deb
-            packages/**/*.rpm
-            packages/**/*.AppImage
-            packages/**/*.AppImage.zsync
-            packages/**/*.pkg.tar.zst
-            CHANGELOG.md
-          draft: false
-          prerelease: false
+          tool: just,zizmor
+      - name: Lint workflows
+        run: just workflows
