@@ -135,10 +135,10 @@ fn create_about_window(
                     });
                     let weak = win.as_weak();
                     slint::Timer::single_shot(COPY_STATUS_TIMEOUT, move || {
-                        if let Some(win) = weak.upgrade() {
-                            if copies.load(Ordering::Relaxed) == generation {
-                                win.set_copy_status("".into());
-                            }
+                        if let Some(win) = weak.upgrade()
+                            && copies.load(Ordering::Relaxed) == generation
+                        {
+                            win.set_copy_status("".into());
                         }
                     });
                 });
