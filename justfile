@@ -41,9 +41,10 @@ check: check-release workflows
 check-release: lint format-check conventions test build
 
 #----------------------------------------------------------------------
-# Remove build artifacts.
+# Remove build artifacts and installed dependencies.
 clean:
     cargo clean
+    rm -rf .pkg website/dist website/public/assets node_modules
 
 #----------------------------------------------------------------------
 # Verify a commit message file, as the commit-msg hook passes it.
