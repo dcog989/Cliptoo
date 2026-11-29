@@ -15,13 +15,13 @@ pre_bump_hooks = [
 ]
 
 [commit_types]
-feat     = { changelog_title = "Features" }
-fix      = { changelog_title = "Bug Fixes" }
-perf     = { changelog_title = "Performance" }
+feat = { changelog_title = "Features" }
+fix = { changelog_title = "Bug Fixes" }
+perf = { changelog_title = "Performance" }
 refactor = { changelog_title = "Refactoring" }
-docs     = { changelog_title = "Documentation" }
-chore    = { changelog_title = "Chores" }
-ci       = { changelog_title = "CI" }
+docs = { changelog_title = "Documentation" }
+chore = { changelog_title = "Chores" }
+ci = { changelog_title = "CI" }
 
 [changelog]
 path = "CHANGELOG.md"

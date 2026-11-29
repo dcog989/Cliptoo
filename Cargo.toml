@@ -8,8 +8,7 @@ members = [
 [workspace.package]
 version = "2.24.3"
 edition = "2024"
-# Slint 1.19 needs 1.95, but the code uses str::trim_prefix/trim_suffix,
-# which stabilised in 1.100. A floor, not a pin.
+# str::trim_prefix/trim_suffix stabilised in 1.100; Slint 1.19 only needs 1.95. Floor, not pin.
 rust-version = "1.100"
 license = "GPL-3.0-only"
 
@@ -30,9 +29,8 @@ lru = "0.19"
 palette = { version = "0.7", default-features = false, features = ["std"] }
 pkg-config = "0.3"
 regex = "1"
-# `rustls-no-provider` leaves the crypto backend unset: src/ui/src/main.rs
-# installs one from the `rustls` entry below, so both must resolve to the same
-# rustls version or `Client::build()` panics at runtime.
+# rustls-no-provider leaves the backend unset; main.rs installs one from the
+# `rustls` entry, so both must resolve to the same version or Client::build() panics.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 resvg = "0.50"
 rqrr = "0.11"
@@ -55,18 +53,15 @@ wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 which = "8"
 wl-clipboard-rs = "0.9"
-# Keep in step with ashpd: hotkeys.rs shares one Connection with
-# `GlobalShortcuts::with_connection` (the portal Register call must be the
-# first call on that connection), so both must use the same zbus major.
+# Same zbus major as ashpd: hotkeys.rs shares one Connection with
+# GlobalShortcuts::with_connection, whose first call must be Register.
 zbus = { version = "6", default-features = false, features = ["tokio"] }
 
 [profile.dev]
 debug = "limited"
 
-# The `bundled` SQLite is compiled by the `cc` crate using the profile's opt
-# level. At the dev default (0) FTS5 prefix queries are several times slower,
-# which makes search feel broken in a debug build. Optimise SQLite only; the
-# rest of the dev profile stays unoptimised for fast rebuilds.
+# Bundled SQLite compiles at the profile's opt level; at dev opt 0 FTS5 prefix
+# queries are several times slower, so optimise SQLite only.
 [profile.dev.package."libsqlite3-sys"]
 opt-level = 3
 
