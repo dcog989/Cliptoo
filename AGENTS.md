@@ -6,7 +6,13 @@
 - Description: native background clipboard manager for Wayland / KDE Plasma 6.
 - Tech: Rust 2024 workspace — `cliptoo-core` (lib) + `cliptoo` (bin). SQLite/FTS5 (`rusqlite`, bundled), Slint (Qt backend), Tokio, `wl-clipboard-rs` capture, `enigo` paste, `zbus` / `ashpd` for tray and portal hotkeys (`org.freedesktop.portal.GlobalShortcuts`).
 
-### Key files
+### Environment
+
+- fish is the shell: user-facing commands must be fish-compatible.
+- `bun` for JS/TS; `yay` (not paru) for AUR packages.
+- `sudo` needs a password: give the exact command for the user to run.
+
+### Key Files
 
 - `src/core/src/` — cliptoo-core: `content/` parser + classifier, `db/` (schema, queries, pool), `settings.rs`, `logger.rs`, `maintenance/`, `color/`, `export.rs`, `transform.rs`.
 - `src/ui/src/` — binary and OS integration: `main.rs` (wiring), `hotkeys.rs` (portal), `drag.rs` (only `unsafe`), `clipboard/`, `settings/`, `theme/`.
@@ -24,7 +30,7 @@
 - Build: `just build`; package: `just package`
 - Website: `just website`; static build: `just website-build`
 
-### Common Patterns
+### Patterns
 
 - New Slint callback or property: declare it in the `.slint` file, register the handler in a `setup_*()` fn under `src/ui/src/`, call that fn from `main.rs`. Inside handlers use `ui.as_weak()`; Slint properties are UI-thread only.
 - DB access: `Arc<DbPool>` + `db.with(|conn| ...)`; add queries to `src/core/src/db/queries.rs`, migrations to `schema.rs`.
@@ -53,7 +59,7 @@
 
 ### Verification
 
-- Do not run test, lint, format, or type-check commands unless the user explicitly asks.
+- Do not run test, lint, format or type-check commands unless the user asks; when they do, use the stage recipe (`just test`, `just lint`, `just format-check`), never the tool underneath.
 
 ### Release (Cocogitto)
 
@@ -75,44 +81,36 @@ Cocogitto is an external binary (`cargo install cocogitto` / `pacman -S cocogitt
 
 ### Code Changes
 
-- For non-trivial work, propose an approach and confirm before implementing, including architectural changes.
-- Keep modifications minimal and scoped; prefer incremental improvements over rewrites.
-- Use explicit types and named constants (no magic numbers).
-- Return explicit error types; do not suppress exceptions.
-- Follow standard repository linting and formatting configs.
-- Decompose files over 400 lines if they mix concerns.
-- Name things clearly; reserve comments for the non-obvious why (workarounds, edge cases).
-- Never run git mutations (commit, push, reset, rebase, amend) unless explicitly instructed.
-- Do not create documentation files unless explicitly requested.
-- Adhere to <https://develop.kde.org/hig/>.
-- Use APCA rather than WCAG for color contrast.
-- Use international spelling, 'color', etc.
+Apply these to code; answer other questions normally.
 
-### Author Environment
-
-- Ryzen 5800X3D, Radeon RX 7900 XT, Display (AW3225QF); CachyOS, KDE, KWin / Wayland, Btrfs.
-- fish shell, Ghostty terminal, Fresh TUI editor, yay package manager, bun npm manager, Firefox, Zed code editor.
+- Smallest complete change: reuse an existing helper the way the code does; else the stdlib or platform; else an installed dependency; else one line; else the minimum new code. No dependency for a few lines.
+- Know the blast radius before editing: what it breaks for users (data it would destroy or expose, callers that stop working), and every caller, test, fixture, config and export it touches. Then finish it.
+- Keep the codebase's structure: its layers, interfaces and conventions; improve incrementally, no rewrites; split files over 400 lines that mix concerns.
+- When sizes tie, pick the option correct on edge cases; a one-liner that needs decoding is not short.
+- For non-trivial work, propose the approach and confirm first, architectural changes included.
+- No speculative options, flags, wrappers or "for later" code. Deletion beats addition: if the feature need not exist, say so in one line.
+- Bug fix: root cause once in the shared code; moved or merged code keeps its validation and error handling.
+- Never cut: input validation at trust boundaries, error handling that prevents data loss, security, accessibility, calibration the hardware needs, anything the user asked for.
+- Named constants, no magic numbers; explicit types where the language has them; explicit error types, no suppressed exceptions.
+- Comment only the non-obvious why; a known limit gets `shortcut: <the limit>, <when to upgrade>`.
+- Docs: update existing ones when a public interface changes; create none unless asked.
+- No git mutations (commit, push, reset, rebase, amend) unless instructed.
+- KDE HIG; APCA over WCAG; international spelling.
 
 ### Testing
 
-- Add tests only when the logic is genuinely testable and worth guarding. No test files for trivial changes or behavior the environment cannot test reliably (e.g. UI layout/click mapping).
+- Test only logic worth guarding. No tests for trivial changes or what the environment cannot verify (UI layout, click mapping).
+- Risky logic (branching, loops, parsers, money, security, permissions) gets one small test or an assert-based self-check.
 
-### Definition of Done
+### Commits
 
-- Logic fully implemented.
-- Existing docs updated if public interfaces changed.
-- Run the corresponding `Workflow` command when `Verification` requires it.
+- Print a conventional commit message in a fenced block on completion. Body only when the why is not obvious. Never hard-wrap.
 
-### Commit Messages
+### Style
 
-- On completion of an update or fix, print a conventional commit message in a fenced code block.
-- Add a body only when the "why" isn't obvious.
-- Never hard-wrap: one physical line per paragraph, however long.
-
-### Communication Style
-
-- One idea per sentence and line. Answer first; two lines of support max.
-- Instructions: numbered, one action each; no recap.
-- Explanations: essential facts only. Questions end with a one-sentence `TL;DR:`.
-- No preamble, restating, hedging, disclaimers, self-reference, closing offers, or unrequested extras (alternatives, footers, skipped-item notes).
+- One idea per sentence and line. Answer first; at most two lines of support.
+- Instructions: numbered, one action each, no recap.
+- Essential facts only. A question ends with a one-sentence `TL;DR:`.
+- No preamble, restating, hedging, disclaimers, self-reference, closing offers, alternatives, or footers.
+- State a risk only with a concrete failure mode and trigger.
 - Ask when requirements are ambiguous.

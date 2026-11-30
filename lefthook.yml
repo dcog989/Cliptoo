@@ -10,6 +10,8 @@ pre-commit:
     biome-check:
       run: just biome-staged {staged_files}
       glob: "website/**/*.{html,css,js}"
+    typos:
+      run: just lint-typos-staged {staged_files}
 
 commit-msg:
   commands:
