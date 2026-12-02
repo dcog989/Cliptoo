@@ -4,24 +4,13 @@ branch_whitelist = ["main"]
 from_latest_tag = true
 ignore_merge_commits = true
 tag_prefix = "v"
-# cog creates lightweight tags, so --follow-tags would not push the release tag.
-post_bump_hooks = ["git push", "git push origin v{{version}}"]
 
+# --follow-tags misses lightweight tags; one atomic push sends branch and tag.
+post_bump_hooks = ["git push --atomic origin $(git rev-parse --abbrev-ref HEAD) v{{version}}"]
+
+# Fail before tagging when main diverged; skipped until origin exists.
 pre_bump_hooks = [
-  # Fail before the bump if main diverged; the push hooks would otherwise strand the tag.
   "if git remote get-url origin >/dev/null 2>&1; then git fetch --quiet origin main && git merge-base --is-ancestor origin/main HEAD; fi",
   "just check",
   "./scripts/sync_version.sh {{version}}",
 ]
-
-[commit_types]
-feat = { changelog_title = "Features" }
-fix = { changelog_title = "Bug Fixes" }
-perf = { changelog_title = "Performance" }
-refactor = { changelog_title = "Refactoring" }
-docs = { changelog_title = "Documentation" }
-chore = { changelog_title = "Chores" }
-ci = { changelog_title = "CI" }
-
-[changelog]
-path = "CHANGELOG.md"
