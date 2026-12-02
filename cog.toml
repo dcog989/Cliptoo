@@ -1,4 +1,7 @@
 #:schema https://docs.cocogitto.io/cog-schema.json
+# ------------------------------------------------------------------------------
+# Cocogitto: https://docs.cocogitto.io
+# ------------------------------------------------------------------------------
 
 branch_whitelist = ["main"]
 from_latest_tag = true
