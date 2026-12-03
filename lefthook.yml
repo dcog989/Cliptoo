@@ -18,10 +18,7 @@ commit-msg:
     conventional-commits:
       # Merge/Revert lines bypass cog; everything else must pass cog verify.
       run: >-
-        head -1 {1} |
-        grep -qE '^(Merge |Revert )' ||
-        just commit-check {1}
-
+        head -1 {1} | grep -qE '^(Merge |Revert )' || just commit-check {1} #magic___^_^___line
 pre-push:
   parallel: true
   commands:

@@ -9,16 +9,16 @@ sed -i "s/^version = \".*\"/version = \"$version\"/" Cargo.toml
 
 # Update both local packages in Cargo.lock (cliptoo, cliptoo-core).
 for pkg in cliptoo cliptoo-core; do
-    sed -i "/^name = \"$pkg\"/{n;s/^version = \".*/version = \"$version\"/}" Cargo.lock
+  sed -i "/^name = \"$pkg\"/{n;s/^version = \".*/version = \"$version\"/}" Cargo.lock
 done
 
 sed -i "s/^pkgver=.*/pkgver=$version/" packaging/PKGBUILD
 
 # Gettext header field; no tool reads it, but keep it from drifting.
 sed -i "s/^\(\"Project-Id-Version: cliptoo \)[0-9.]*\(\\\\n\"\)/\1$version\2/" \
-    src/ui/lang/en/LC_MESSAGES/cliptoo.po
+  src/ui/lang/en/LC_MESSAGES/cliptoo.po
 
 # Keep the local makepkg scratch copy in sync when it exists.
 if [[ -f .pkg/PKGBUILD ]]; then
-    sed -i "s/^pkgver=.*/pkgver=$version/" .pkg/PKGBUILD
+  sed -i "s/^pkgver=.*/pkgver=$version/" .pkg/PKGBUILD
 fi

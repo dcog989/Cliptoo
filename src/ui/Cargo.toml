@@ -13,9 +13,21 @@ copyright = "2025 dcog989"
 license-file = ["../../LICENSE"]
 depends = "$auto"
 assets = [
-  ["target/release/cliptoo", "usr/bin/", "755"],
-  ["../../packaging/cliptoo.desktop", "usr/share/applications/", "644"],
-  ["assets/cliptoo.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+  [
+    "target/release/cliptoo",
+    "usr/bin/",
+    "755",
+  ],
+  [
+    "../../packaging/cliptoo.desktop",
+    "usr/share/applications/",
+    "644",
+  ],
+  [
+    "assets/cliptoo.svg",
+    "usr/share/icons/hicolor/scalable/apps/",
+    "644",
+  ],
 ]
 extended-description = """Cliptoo is an advanced clipboard manager for Linux KDE desktop."""
 

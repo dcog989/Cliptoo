@@ -1,0 +1,15 @@
+# taplo formats every TOML file except generated lockfiles and dependency trees.
+include = ["**/*.toml"]
+exclude = [
+  "**/Cargo.lock",
+  "**/uv.lock",
+  ".git/**",
+  ".svelte-kit/**",
+  ".venv/**",
+  "dist/**",
+  "node_modules/**",
+  "target/**",
+]
+
+[formatting]
+column_width = 120
