@@ -57,9 +57,9 @@ lcov.info
 tarpaulin-report.html
 
 # Environment
-!.env.example
 .env
 .env.*
+!.env.example
 
 # Python
 *.egg-info/
