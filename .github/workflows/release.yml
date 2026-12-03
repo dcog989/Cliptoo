@@ -26,7 +26,12 @@ jobs:
         with:
           persist-credentials: false
       - name: Check the tag matches the project version
-        run: bash scripts/sync_version.sh --check "${GITHUB_REF_NAME#v}"
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "tag ${GITHUB_REF_NAME} does not match the project version v${version}: run 'cog bump'" >&2
+            exit 1
+          fi
       - name: Install system dependencies (Qt6 + Wayland + dav1d)
         run: |
           sudo apt-get update
