@@ -25,6 +25,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check the tag matches the project version
+        run: bash scripts/sync_version.sh --check "${GITHUB_REF_NAME#v}"
       - name: Install system dependencies (Qt6 + Wayland + dav1d)
         run: |
           sudo apt-get update
@@ -117,24 +119,23 @@ jobs:
         with:
           name: linux-packages
           path: packages
-      - name: Install cocogitto
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          version="$(gh api repos/cocogitto/cocogitto/releases/latest --jq .tag_name)"
-          curl -fsSL "https://github.com/cocogitto/cocogitto/releases/download/${version}/cocogitto-${version}-x86_64-unknown-linux-musl.tar.gz" \
-            | sudo tar -xz -C /usr/local/bin --strip-components=1 x86_64-unknown-linux-musl/cog
       - name: Check CHANGELOG.md is committed
         run: |
           if ! git cat-file -e "${GITHUB_REF_NAME}:CHANGELOG.md"; then
             echo "CHANGELOG.md is missing at ${GITHUB_REF_NAME}: run 'cog bump' before tagging" >&2
             exit 1
           fi
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
-        with:
-          tool: just
       - name: Generate release notes
-        run: just changelog "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+        run: |
+          awk -v tag="$GITHUB_REF_NAME" '
+            index($0, "## " tag " ") == 1 { inside = 1; next }
+            inside && ($0 ~ /^## v/ || $0 == "- - -") { exit }
+            inside { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          test -s "$RUNNER_TEMP/notes.md" || {
+            echo "CHANGELOG.md has no notes for ${GITHUB_REF_NAME}: run 'cog bump' before tagging" >&2
+            exit 1
+          }
       - name: Build source archive
         run: git archive --format=tar.gz --prefix="${GITHUB_REF_NAME}/" -o "source-${GITHUB_REF_NAME}.tar.gz" "$GITHUB_REF_NAME"
       - name: Publish release
