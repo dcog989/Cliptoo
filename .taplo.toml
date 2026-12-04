@@ -3,12 +3,12 @@ include = ["**/*.toml"]
 exclude = [
   "**/Cargo.lock",
   "**/uv.lock",
-  ".git/**",
-  ".svelte-kit/**",
-  ".venv/**",
-  "dist/**",
-  "node_modules/**",
-  "target/**",
+  "**/.git/**",
+  "**/.svelte-kit/**",
+  "**/.venv/**",
+  "**/dist/**",
+  "**/node_modules/**",
+  "**/target/**",
 ]
 
 [formatting]
