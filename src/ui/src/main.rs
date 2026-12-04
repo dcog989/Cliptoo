@@ -57,8 +57,9 @@ async fn main() -> Result<()> {
     // reqwest is built with `rustls-no-provider`, so it reads the process-wide
     // provider and panics on the first `Client::build()` if none is installed.
     // Must run before any client is constructed; an already-installed provider
-    // is fine.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    // is fine. aws-lc-rs is the rustls default and the only provider with
+    // post-quantum key exchange.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
     info!("Cliptoo starting");
 
@@ -354,7 +355,7 @@ mod tests {
     /// reqwest's client then panics on the missing process provider.
     #[test]
     fn rustls_provider_installed_for_reqwest() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         assert!(reqwest::Client::builder().build().is_ok());
     }
 }
