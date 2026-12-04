@@ -3,7 +3,7 @@ resolver = "2"
 members = ["src/core", "src/ui"]
 
 [workspace.package]
-version = "2.24.3"
+version = "2.24.4"
 edition = "2024"
 # str::trim_prefix/trim_suffix stabilised in 1.100; Slint 1.19 only needs 1.95. Floor, not pin.
 rust-version = "1.100"

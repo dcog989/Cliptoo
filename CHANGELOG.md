@@ -3,6 +3,32 @@
 Version history of notable project changes, using [conventional commits](https://www.conventionalcommits.org/):
 
 - - -
+## v2.24.4 - 2026-12-04
+#### Bug Fixes
+- (**about**) collapse nested if to satisfy clippy - (dbf540e) - dcog989
+- (**tls**) install the aws-lc-rs rustls provider - (c90ddba) - dcog989
+#### Continuous Integration
+- (**release**) check the tag against the manifest - (072b651) - dcog989
+- (**release**) extract notes from CHANGELOG and verify the tag version - (297d64a) - dcog989
+- disable setup-go module cache - (d6171e0) - dcog989
+- add typos, remove cargo+bun from dependabot - (562f314) - dcog989
+- adopt scaffold workflows, justfile conventions and common recipes - (b0cf21f) - dcog989
+#### Refactoring
+- (**about**) refine layout, add copy system information - (035325c) - dcog989
+- increase about logo to 112px - (56a0a75) - dcog989
+#### Miscellaneous Chores
+- (**cog**) add the cog.toml header - (8da1af6) - dcog989
+- (**cog**) adopt the minimal cog.toml format - (082036d) - dcog989
+- (**cog**) drop the custom changelog template - (95abdc5) - dcog989
+- (**just**) remove website output, deps and package scratch in clean - (0c5f4cf) - dcog989
+- package, crate updates - (24d392b) - dcog989
+- sync formatter setup from scaffold - (4a1e81d) - dcog989
+- sync .gitignore from scaffold - (9742bc7) - dcog989
+- package, crate updates - (bef3596) - dcog989
+- sync with scaffold - (202ff65) - dcog989
+
+- - -
+
 ## v2.24.3 - 2026-11-20
 
 #### Bug Fixes
