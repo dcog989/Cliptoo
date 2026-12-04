@@ -7,8 +7,8 @@
     "website:build": "bunx --bun vite build --config website/vite.config.js"
   },
   "devDependencies": {
-    "marked": "^18.3.0",
-    "vite": "^8.4.0",
+    "marked": "^18.4.0",
+    "vite": "^8.4.1",
     "vite-plugin-singlefile": "^2.3.4"
   }
 }
