@@ -50,9 +50,11 @@ export component SectionHeader {
     in property <length> top-margin: 14px;
 
     width: 100%;
+
     VerticalLayout {
         padding-top: root.top-margin;
         padding-bottom: 4px;
+
         Text {
             text: root.text;
             color: Theme.accent-primary;
@@ -161,6 +163,7 @@ export component TextRow {
                 HorizontalLayout {
                     padding-left: 8px;
                     padding-right: 8px;
+
                     ti := TextInput {
                         text <=> root.value;
                         color: Theme.fg-primary;
@@ -198,6 +201,7 @@ export component HotkeyRow {
             HorizontalLayout {
                 padding-left: 8px;
                 padding-right: 8px;
+
                 ti := TextInput {
                     text <=> root.display-text;
                     color: Theme.fg-primary;
@@ -262,6 +266,7 @@ export component StepperRowBody {
         padding-right: 1px;
         spacing: 4px;
         cross-axis-alignment: center;
+
         prev := StepperButton {
             text: root.leading-glyph;
             action-label: root.leading-label;
@@ -398,6 +403,7 @@ export component SliderRow {
                 padding-left: 12px;
                 padding-right: 8px;
                 spacing: 8px;
+
                 track := Rectangle {
                     horizontal-stretch: 1;
                     min-width: root.track-min-width;
@@ -409,6 +415,7 @@ export component SliderRow {
                         border-radius: 3px;
                         background: Theme.bg-track;
                         y: (parent.height - 6px) / 2;
+
                         Rectangle {
                             width: 16px;
                             height: 16px;
@@ -543,6 +550,7 @@ export component ToggleRow {
             HorizontalLayout {
                 cross-axis-alignment: center;
                 padding-left: 4px;
+
                 toggle-focus := FocusScope {
                     width: 44px;
                     height: 22px;
@@ -570,6 +578,7 @@ export component ToggleRow {
                         border-color: Theme.accent-primary;
                         background: root.value ? Theme.accent-fill : Theme.bg-track;
                         animate background { duration: Theme.anim-fast; }
+
                         Rectangle {
                             width: 18px;
                             height: 18px;

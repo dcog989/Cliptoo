@@ -43,6 +43,7 @@ export component PreviewTooltip inherits Rectangle {
         // ── Image preview ─────────────────────────────────────────────────
         if root.preview-clip-type == "file_image": VerticalLayout {
             spacing: 8px;
+
             Image {
                 source: root.preview-image;
                 height: root.image-box;
@@ -71,8 +72,10 @@ export component PreviewTooltip inherits Rectangle {
         // ── Web link preview ──────────────────────────────────────────────
         if root.preview-clip-type == "link": VerticalLayout {
             spacing: 6px;
+
             HorizontalLayout {
                 spacing: 8px;
+
                 Image {
                     source: root.preview-favicon;
                     width: 16px;
@@ -101,8 +104,10 @@ export component PreviewTooltip inherits Rectangle {
         // ── Code snippet preview ─────────────────────────────────────────
         if root.preview-clip-type == "code_snippet": VerticalLayout {
             spacing: 4px;
+
             ScrollView {
                 height: 240px;
+
                 Text {
                     width: parent.width - 24px;
                     text: root.preview-text;
@@ -117,6 +122,7 @@ export component PreviewTooltip inherits Rectangle {
         // ── File / folder preview ────────────────────────────────────────
         if root.shows-file-info: VerticalLayout {
             spacing: 4px;
+
             Text {
                 text: root.preview-text;
                 font-family: Theme.font-family;

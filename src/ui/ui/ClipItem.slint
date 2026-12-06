@@ -121,6 +121,7 @@ export component ClipItem {
             // ── Column 1: type icon ──────────────────────────────────────
             Rectangle {
                 width: 26px;
+
                 Rectangle {
                     x: 4px;
                     y: (parent.height - 18px) / 2;
@@ -133,6 +134,7 @@ export component ClipItem {
                         background: Theme.accent-fill;
                         width: 100%;
                         height: 100%;
+
                         Text {
                             text: "\{root.row-index + 1}";
                             color: Theme.accent-fg;
@@ -163,6 +165,7 @@ export component ClipItem {
                             clip: true;
                             width: 100%;
                             height: 100%;
+
                             Image {
                                 source: clip-data.thumbnail-image;
                                 width: 100%;
@@ -183,6 +186,7 @@ export component ClipItem {
                             clip: true;
                             width: 100%;
                             height: 100%;
+
                             Image {
                                 source: clip-data.favicon-image;
                                 width: 100%;
@@ -205,6 +209,7 @@ export component ClipItem {
                             clip: true;
                             width: 100%;
                             height: 100%;
+
                             Image {
                                 source: clip-data.thumbnail-image;
                                 width: 100%;
@@ -285,6 +290,7 @@ export component ClipItem {
                     width: text-col.text-width;
                     height: 100%;
                     clip: true;
+
                     HorizontalLayout {
                         height: 100%;
                         alignment: start;
@@ -324,6 +330,7 @@ export component ClipItem {
                 width: 26px;
                 height: 100%;
                 opacity: clip-data.is-multiline ? 1.0 : 0.0;
+
                 Image {
                     source: @image-url("icons/text-wrap.svg");
                     colorize: touch.has-hover ? Theme.fg-clip-list : Theme.fg-muted;

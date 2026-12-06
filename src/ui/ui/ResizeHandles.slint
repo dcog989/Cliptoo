@@ -28,6 +28,7 @@ export component ResizeHandles {
         y: 0px;
         width: root.handle-width;
         height: root.height;
+
         right-touch := TouchArea {
             mouse-cursor: MouseCursor.e-resize;
             pointer-event(e) => {
@@ -52,6 +53,7 @@ export component ResizeHandles {
         y: root.height - root.handle-width;
         width: root.width;
         height: root.handle-width;
+
         bottom-touch := TouchArea {
             mouse-cursor: MouseCursor.s-resize;
             pointer-event(e) => {

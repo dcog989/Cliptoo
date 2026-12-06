@@ -72,6 +72,7 @@ export component EditWindow inherits Window {
     // whole content lives inside so a focused TextInput's rejected keys bubble
     // up to it, mirroring the About/Settings windows.
     forward-focus: editor-focus;
+
     editor-focus := FocusScope {
         // Focused programmatically on open; an invisible Tab stop adds nothing.
         focus-on-tab-navigation: false;
@@ -197,6 +198,7 @@ export component EditWindow inherits Window {
 
                     preview-scroll := ScrollView {
                         vertical-stretch: 1;
+
                         Text {
                             width: parent.width - 16px;
                             text: root.edit-content;
@@ -213,6 +215,7 @@ export component EditWindow inherits Window {
         HorizontalLayout {
                 spacing: 8px;
                 alignment: center;
+
                 Text {
                     text: @tr("Tags:");
                     color: Theme.fg-secondary;
@@ -227,10 +230,12 @@ export component EditWindow inherits Window {
                     clip: true;
                     hot: tags-edit.has-focus;
                     hover: tags-touch.has-hover;
+
                     tags-touch := TouchArea {
                         HorizontalLayout {
                             padding-left: 8px;
                             padding-right: 8px;
+
                             tags-edit := TextInput {
                             // Two-way: Rust seeds it before each open; user edits write back.
                             // Rust must NOT mutate initial-tags while the window is open.

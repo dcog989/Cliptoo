@@ -155,6 +155,7 @@ export component SettingsPage inherits ScrollView {
                 color: Theme.danger-fg;
                 font-size: Theme.font-size;
                 vertical-alignment: center;
+
                 TouchArea {
                     mouse-cursor: pointer;
                     clicked => {
@@ -170,9 +171,11 @@ export component SettingsPage inherits ScrollView {
 
             InputBox {
                 hover: font-touch.has-hover;
+
                 HorizontalLayout {
                     padding-left: 8px;
                     padding-right: 8px;
+
                     Text {
                         text: SettingsValues.s-font-family == ""
                             ? @tr("System default")

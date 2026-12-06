@@ -237,6 +237,7 @@ export component AboutWindow inherits Window {
     callback update-action();
 
     forward-focus: about-focus;
+
     about-focus := FocusScope {
         // Focused programmatically on open so Escape works; not a Tab stop.
         focus-on-tab-navigation: false;
