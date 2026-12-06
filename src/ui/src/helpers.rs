@@ -440,6 +440,9 @@ pub fn apply_row_move(ui: &crate::AppWindow, id: i32, how: RowMove) {
         _ => {}
     }
     model_changed();
+    // The multi-selection is a row-index range; the move shifted the rows
+    // under it, so collapse it to the cursor row.
+    ui.invoke_reset_selection();
     restore_selection(ui, previous_selection, 0);
 }
 
@@ -469,6 +472,9 @@ pub fn remove_rows_by_id(ui: &crate::AppWindow, ids: &[i32]) -> bool {
         }
     }
     model_changed();
+    // The multi-selection is a row-index range; with the selected rows gone it
+    // would map onto whatever rows shifted up into it.
+    ui.invoke_reset_selection();
     restore_selection(ui, previous_selection, fallback);
     true
 }

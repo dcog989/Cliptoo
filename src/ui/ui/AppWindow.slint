@@ -191,6 +191,12 @@ export component AppWindow inherits Window {
     public function scroll-to-top() {
         main-clip-area.scroll-to-top();
     }
+    // Drops the multi-selection after Rust removed or reordered model rows in
+    // place (see helpers::remove_rows_by_id / apply_row_move). A re-query
+    // replaces the clips property, which resets the selection on its own.
+    public function reset-selection() {
+        main-clip-area.reset-selection();
+    }
     // Closes every PopupWindow menu (context/hamburger/filter) at once. Called
     // from Rust on blur so a menu can't linger as its own top-level window
     // after the main window closes to tray.

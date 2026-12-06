@@ -92,6 +92,10 @@ export component MainClipArea inherits Rectangle {
     public function scroll-to-top() {
         clip-list.scroll-to-top();
     }
+    // Drops the multi-selection after Rust mutated the model rows in place.
+    public function reset-selection() {
+        clip-list.reset-selection();
+    }
 
     // True when selected-index points at a row. The key handler indexes clips[]
     // with it, so an empty or stale list must not reach the lookup.

@@ -74,7 +74,10 @@ export component ClipList {
         return root.has-id(root.sel-added, id) || (root.in-range(idx) && !root.has-id(root.sel-removed, id));
     }
 
-    function reset-selection() {
+    // Collapses the multi-selection to the plain cursor row. Also called from
+    // Rust after an in-place model mutation (delete, reorder): the selection is
+    // a row-index range, so the rows that shift under it would stay highlighted.
+    public function reset-selection() {
         root.sel-anchor = -1;
         root.sel-lo = -1;
         root.sel-hi = -1;
