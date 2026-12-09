@@ -104,7 +104,7 @@ Apply these to code; answer other questions normally.
 
 ### Commits
 
-- Print a conventional commit message in a fenced block on completion. Body only when the why is not obvious. Never hard-wrap.
+- Print a conventional commit message in a fenced block on completion. Body only when the why is not obvious. The body is one line with no newlines.
 
 ### Style
 
