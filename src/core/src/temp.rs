@@ -53,14 +53,24 @@ pub async fn ensure_runtime_dir() -> Result<PathBuf> {
     Ok(dir)
 }
 
-/// Best-effort removal of files older than [`STALE_AGE_SECS`]. A file still
-/// within its cleanup delay may be in the middle of being read by a launched
-/// tool, so only clearly orphaned files are touched.
+/// True for handoff files created by [`launch_with_temp_files`]. Other files in
+/// the runtime dir (the KWin tracker's `.previous` record) are durable state,
+/// not debris, and must survive the sweep.
+fn is_handoff_file(name: &str) -> bool {
+    name.starts_with("cliptoo_compare_") || name.starts_with("cliptoo_sendto_")
+}
+
+/// Best-effort removal of handoff files older than [`STALE_AGE_SECS`]. A file
+/// still within its cleanup delay may be in the middle of being read by a
+/// launched tool, so only clearly orphaned files are touched.
 async fn sweep_stale(dir: &Path) {
     let Ok(mut entries) = tokio::fs::read_dir(dir).await else {
         return;
     };
     while let Ok(Some(entry)) = entries.next_entry().await {
+        if !entry.file_name().to_str().is_some_and(is_handoff_file) {
+            continue;
+        }
         let Ok(meta) = entry.metadata().await else {
             continue;
         };
@@ -139,4 +149,18 @@ pub(crate) fn spawn_detached(cmd: &mut std::process::Command) -> std::io::Result
         let _ = child.wait();
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_handoff_file;
+
+    #[test]
+    fn sweep_only_targets_handoff_files() {
+        assert!(is_handoff_file("cliptoo_sendto_abc.txt"));
+        assert!(is_handoff_file("cliptoo_compare_left_abc.txt"));
+        assert!(is_handoff_file("cliptoo_compare_right_abc.txt"));
+        assert!(!is_handoff_file("cliptoo-activewindow.previous"));
+        assert!(!is_handoff_file("cliptoo-activewindow-123.js"));
+    }
 }
