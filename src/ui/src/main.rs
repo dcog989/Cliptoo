@@ -49,11 +49,15 @@ async fn main() -> Result<()> {
     // Checked before load(): load() writes a default settings file on first
     // launch, so afterwards every launch looks like a returning one.
     let first_run = !dirs.settings_path.exists();
-    let settings = cliptoo_core::Settings::load(&dirs.settings_path);
+    let (settings, settings_warnings) =
+        cliptoo_core::Settings::load_with_warnings(&dirs.settings_path);
     // Mirror the preview size for list-driven thumbnail generation (see
     // `thumbnail_cache::check_pending_thumbnails`).
     thumbnail_cache::set_preview_max_dim(settings.hover_image_preview_size);
     let _log_guard = cliptoo_core::logger::init(&dirs.logs_dir, settings.log_level_filter());
+    for warning in settings_warnings {
+        tracing::warn!("{warning}");
+    }
 
     // reqwest is built with `rustls-no-provider`, so it reads the process-wide
     // provider and panics on the first `Client::build()` if none is installed.
@@ -123,6 +127,10 @@ async fn main() -> Result<()> {
 
     let settings = std::rc::Rc::new(std::cell::RefCell::new(settings));
     let tag_prefix = settings.borrow().tag_prefix.clone();
+    // True only once the tray icon is actually on screen. The setting alone is
+    // not enough: creation can fail, and a tray enabled mid-session does not
+    // exist until the next launch.
+    let tray_available = std::rc::Rc::new(std::cell::Cell::new(false));
 
     // Watch channel: the settings UI publishes hotkey changes here; the global
     // shortcut registration loop below re-registers when they change.
@@ -153,7 +161,7 @@ async fn main() -> Result<()> {
     ));
 
     window::setup_resize(&ui);
-    window::setup_close_handlers(&ui, &settings, &dirs);
+    window::setup_close_handlers(&ui, &settings, &dirs, &tray_available);
     window::setup_focus_regained(&ui);
     // Keep the timer alive for the app's lifetime.
     let _window_active_poll = window::setup_window_active_poll(&ui);
@@ -243,6 +251,7 @@ async fn main() -> Result<()> {
         &dirs,
         &suppression,
         &tag_prefix,
+        &tray_available,
         theme_fillers,
     );
 
@@ -297,6 +306,7 @@ async fn main() -> Result<()> {
     // turn it off. Without a tray the window can never hide, or it would be
     // unreachable (see the close handlers).
     let mut _tray = None;
+    let quit_in_progress = std::rc::Rc::new(std::cell::Cell::new(false));
     if settings.borrow().show_tray_icon {
         match CliptooTray::new() {
             Ok(tray) => {
@@ -314,11 +324,36 @@ async fn main() -> Result<()> {
                 // emitted, instead of a hard exit that skips teardown.
                 let quit_settings = settings.clone();
                 let quit_settings_path = dirs.settings_path.clone();
+                let quit_ui = ui.as_weak();
+                let quit_guard = quit_in_progress.clone();
                 tray.on_quit_app(move || {
-                    // Flush the debounced settings write before the event loop
-                    // stops, or the last edit is lost when quitting from the tray.
+                    if quit_guard.replace(true) {
+                        return;
+                    }
+                    // Persist the live window size and settings before the
+                    // event loop stops, or the last edit is lost on quit.
+                    if let Some(win) = quit_ui.upgrade() {
+                        window::save_current_size(&win, &quit_settings);
+                    }
                     let _ = quit_settings.borrow().save(&quit_settings_path);
-                    let _ = slint::quit_event_loop();
+                    match crate::actions::take_pending_delete_for_quit() {
+                        Some((db, ids)) => {
+                            let ui_for_quit = quit_ui.clone();
+                            tokio::spawn(async move {
+                                if let Err(e) =
+                                    crate::actions::delete_clips_from_db(&db, &ids).await
+                                {
+                                    tracing::error!("quit delete failed: {e:#}");
+                                }
+                                let _ = ui_for_quit.upgrade_in_event_loop(|_| {
+                                    let _ = slint::quit_event_loop();
+                                });
+                            });
+                        }
+                        None => {
+                            let _ = slint::quit_event_loop();
+                        }
+                    }
                 });
 
                 // Slint 1.18 reports a missing system tray backend from show().
@@ -326,7 +361,10 @@ async fn main() -> Result<()> {
                 // start_hidden below would hide the window behind a tray icon
                 // that isn't there, leaving the app unreachable.
                 match tray.show() {
-                    Ok(()) => _tray = Some(tray),
+                    Ok(()) => {
+                        tray_available.set(true);
+                        _tray = Some(tray);
+                    }
                     Err(e) => {
                         tracing::warn!("System tray unavailable, keeping the window visible: {e}")
                     }

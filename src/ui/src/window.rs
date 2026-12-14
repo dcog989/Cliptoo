@@ -26,6 +26,10 @@ pub fn hide_window(ui: &crate::AppWindow) {
     // its Undo window must land now: the hidden list is about to be rebuilt
     // from the database, which would otherwise resurrect the rows.
     crate::actions::flush_pending_delete();
+    // The Undo toast must not survive the flush: the delete is committed now,
+    // so a reopened window would show an Undo that can no longer restore it.
+    ui.set_toast_visible(false);
+    ui.set_toast_action_label("".into());
     crate::helpers::clear_clip_model(ui);
     let _ = ComponentHandle::hide(ui);
 }
@@ -136,17 +140,23 @@ pub fn setup_resize(ui: &crate::AppWindow) {
     }
 }
 
+/// Copy the main window's current logical size into the live settings struct.
+pub fn save_current_size(
+    ui: &crate::AppWindow,
+    settings: &std::cell::RefCell<cliptoo_core::Settings>,
+) {
+    let size = slint::ComponentHandle::window(ui).size();
+    let mut s = settings.borrow_mut();
+    s.window_width = size.width as f64;
+    s.window_height = size.height as f64;
+}
+
 fn save_size_and_hide(
     ui: &crate::AppWindow,
     settings: &std::cell::RefCell<cliptoo_core::Settings>,
     path: &Path,
 ) {
-    let size = slint::ComponentHandle::window(ui).size();
-    {
-        let mut s = settings.borrow_mut();
-        s.window_width = size.width as f64;
-        s.window_height = size.height as f64;
-    }
+    save_current_size(ui, settings);
     let _ = settings.borrow().save(path);
     hide_window(ui);
 }
@@ -181,6 +191,7 @@ pub fn setup_close_handlers(
     ui: &crate::AppWindow,
     settings: &std::rc::Rc<std::cell::RefCell<cliptoo_core::Settings>>,
     dirs: &crate::app_dirs::AppDirs,
+    tray_available: &std::rc::Rc<std::cell::Cell<bool>>,
 ) {
     let guard = std::rc::Rc::new(std::cell::Cell::new(false));
     let path = dirs.settings_path.clone();
@@ -190,7 +201,12 @@ pub fn setup_close_handlers(
         let s = settings.clone();
         let p = path.clone();
         let weak = ui.as_weak();
+        let tray = std::rc::Rc::clone(tray_available);
         ui.on_close_window(move || {
+            // No tray to reach the window again: never hide it.
+            if !tray.get() {
+                return;
+            }
             let Some(_guard) = CloseGuard::try_acquire(&guard) else {
                 return;
             };
@@ -203,8 +219,32 @@ pub fn setup_close_handlers(
     {
         let guard = guard.clone();
         let s = settings.clone();
+        let p = path.clone();
+        let weak = ui.as_weak();
+        let tray = std::rc::Rc::clone(tray_available);
+        ui.window().on_close_requested(move || {
+            // OS close (Alt+F4 / taskbar) must go through the same guarded
+            // hide path as ESC, or it bypasses size save, delete flush and the
+            // tray check.
+            if !tray.get() {
+                return slint::CloseRequestResponse::KeepWindowShown;
+            }
+            let Some(_guard) = CloseGuard::try_acquire(&guard) else {
+                return slint::CloseRequestResponse::KeepWindowShown;
+            };
+            let Some(ui) = weak.upgrade() else {
+                return slint::CloseRequestResponse::KeepWindowShown;
+            };
+            save_size_and_hide(&ui, &s, &p);
+            slint::CloseRequestResponse::HideWindow
+        });
+    }
+    {
+        let guard = guard.clone();
+        let s = settings.clone();
         let p = path;
         let weak = ui.as_weak();
+        let tray = std::rc::Rc::clone(tray_available);
         ui.on_blur_closed(move || {
             // A blur while one of our own windows still holds activation (the
             // Settings/About/Edit/QR windows) is not a loss of focus for the
@@ -233,7 +273,7 @@ pub fn setup_close_handlers(
 
             // "Hide when focus is lost" off (or no tray to reach the window
             // again): losing focus leaves the window open.
-            if !s.borrow().always_close_to_tray || !s.borrow().show_tray_icon {
+            if !s.borrow().always_close_to_tray || !tray.get() {
                 return;
             }
 

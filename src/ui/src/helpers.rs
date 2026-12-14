@@ -152,7 +152,7 @@ pub async fn refresh_clips(
     if let Ok(clips) = result {
         // One extra row was fetched to know whether older rows exist beyond
         // the page; the list appends the next page as it nears the end.
-        let (clips, has_more) = split_page(clips, limit as usize);
+        let (mut clips, has_more) = split_page(clips, limit as usize);
         let db2 = db.clone();
         let td = td.to_path_buf();
         let fd = fd.to_path_buf();
@@ -178,6 +178,11 @@ pub async fn refresh_clips(
             ) {
                 return;
             }
+            // A delete inside its Undo window has only removed the row from
+            // the model; the DB still has it. Skip those ids so a background
+            // refresh does not resurrect a row the user just deleted.
+            let pending_delete = crate::actions::pending_delete_ids();
+            clips.retain(|clip| !pending_delete.contains(&(clip.id as i32)));
             // Capture the currently selected clip so a background refresh
             // (e.g. a new clipboard ingest) doesn't yank the user's selection
             // and scroll position. A new query/filter starts at the first row
@@ -278,7 +283,7 @@ pub fn load_more_clips_live(
                 return;
             }
         };
-        let (clips, has_more) = split_page(clips, CLIP_PAGE_SIZE as usize);
+        let (mut clips, has_more) = split_page(clips, CLIP_PAGE_SIZE as usize);
         let done = pending.clone();
         let prefix_for_ui = prefix.clone();
         let sent = ui.upgrade_in_event_loop(move |ui| {
@@ -296,6 +301,8 @@ pub fn load_more_clips_live(
             ) {
                 return;
             }
+            let pending_delete = crate::actions::pending_delete_ids();
+            clips.retain(|clip| !pending_delete.contains(&(clip.id as i32)));
             ui.set_clips_has_more(has_more);
             let model = ui.get_clips();
             for clip in crate::thumbnail_cache::convert_vec(clips, &td, &fd) {

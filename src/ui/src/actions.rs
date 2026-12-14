@@ -5,9 +5,6 @@ use slint::Model;
 
 use crate::helpers;
 
-/// Armed-delete state: the clip ids and the time of the first Delete press.
-type PendingDelete = std::rc::Rc<std::cell::Cell<Option<(Vec<i32>, std::time::Instant)>>>;
-
 /// A delete removed from the view but not yet from the database, so the toast's
 /// Undo can bring the rows back.
 struct UndoableDelete {
@@ -19,6 +16,9 @@ thread_local! {
     static UNDOABLE_DELETE: std::cell::RefCell<Option<UndoableDelete>> =
         const { std::cell::RefCell::new(None) };
     static DELETE_GENERATION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// Armed Delete-key state: the clip ids and the time of the first press.
+    static ARMED_DELETE: std::cell::RefCell<Option<(Vec<i32>, std::time::Instant)>> =
+        const { std::cell::RefCell::new(None) };
 }
 
 /// Run a delete that is still inside its Undo window. Called when the window
@@ -26,9 +26,34 @@ thread_local! {
 pub fn flush_pending_delete() {
     let entry = UNDOABLE_DELETE.with(|p| p.borrow_mut().take());
     DELETE_GENERATION.with(|g| g.set(g.get() + 1));
+    clear_armed_delete();
     if let Some(entry) = entry {
         commit_delete(entry.deps, entry.ids);
     }
+}
+
+fn clear_armed_delete() {
+    ARMED_DELETE.with(|p| p.borrow_mut().take());
+}
+
+/// Ids hidden optimistically by a delete still inside its Undo window. A list
+/// refresh must skip them because the rows are not removed from the DB yet.
+pub(crate) fn pending_delete_ids() -> Vec<i32> {
+    UNDOABLE_DELETE.with(|p| {
+        p.borrow()
+            .as_ref()
+            .map(|entry| entry.ids.clone())
+            .unwrap_or_default()
+    })
+}
+
+/// Take a pending Undo-window delete for the quit path, which must finish the
+/// DB write before the event loop stops (and the runtime drops the task).
+pub fn take_pending_delete_for_quit() -> Option<(Arc<cliptoo_core::db::DbPool>, Vec<i32>)> {
+    let entry = UNDOABLE_DELETE.with(|p| p.borrow_mut().take());
+    DELETE_GENERATION.with(|g| g.set(g.get() + 1));
+    clear_armed_delete();
+    entry.map(|entry| (entry.deps.db.clone(), entry.ids))
 }
 
 /// Handles shared by the clip actions, cloned per callback so each background
@@ -78,6 +103,7 @@ pub fn setup_clip_actions(
     dirs: &crate::app_dirs::AppDirs,
     suppression: &Arc<crate::paste::PasteSuppressionSet>,
     tag_prefix: &str,
+    tray_available: &std::rc::Rc<std::cell::Cell<bool>>,
     theme_fillers: crate::theme::ThemeFillers,
 ) {
     let tag_prefix = tag_prefix.to_string();
@@ -122,18 +148,11 @@ pub fn setup_clip_actions(
     // The key sits next to Backspace and the delete cannot be undone, so one
     // press only arms the delete and says so; a second press on the same
     // clip(s) within DELETE_CONFIRM_WINDOW removes them.
-    let pending_delete: PendingDelete = std::rc::Rc::new(std::cell::Cell::new(None));
     {
         let del_deps = deps.clone();
         let del_cmp = compare_left_id.clone();
-        let del_pending = pending_delete.clone();
         ui.on_request_delete(move |id: i32| {
-            request_delete(
-                del_deps.clone(),
-                del_cmp.clone(),
-                del_pending.clone(),
-                vec![id],
-            );
+            request_delete(del_deps.clone(), del_cmp.clone(), vec![id]);
         });
     }
 
@@ -144,11 +163,10 @@ pub fn setup_clip_actions(
     {
         let del_deps = deps.clone();
         let del_cmp = compare_left_id.clone();
-        let del_pending = pending_delete.clone();
         ui.on_request_delete_selection(
             move |lo: i32, hi: i32, added: slint::SharedString, removed: slint::SharedString| {
                 let ids = selection_ids(&del_deps.ui, lo, hi, &added, &removed);
-                request_delete(del_deps.clone(), del_cmp.clone(), del_pending.clone(), ids);
+                request_delete(del_deps.clone(), del_cmp.clone(), ids);
             },
         );
     }
@@ -175,6 +193,7 @@ pub fn setup_clip_actions(
         ui.on_undo_delete(move || {
             let had_pending = UNDOABLE_DELETE.with(|p| p.borrow_mut().take()).is_some();
             DELETE_GENERATION.with(|g| g.set(g.get() + 1));
+            clear_armed_delete();
             if let Some(ui) = undo_deps.ui.upgrade() {
                 ui.set_toast_action_label("".into());
                 ui.set_toast_visible(false);
@@ -257,6 +276,7 @@ pub fn setup_clip_actions(
         let ctx_edit_ui = ui.as_weak();
         let ctx_edit_fillers = theme_fillers.clone();
         let ctx_edit_prefix = tag_prefix.clone();
+        let ctx_edit_deps = deps.clone();
         ui.on_edit_clip(move |id: i32| {
             let Some(ui_now) = ctx_edit_ui.upgrade() else {
                 return;
@@ -275,6 +295,7 @@ pub fn setup_clip_actions(
             let db = ctx_edit_db.clone();
             let edit = edit_win.as_weak();
             let ui = ctx_edit_ui.clone();
+            let edit_deps = ctx_edit_deps.clone();
             let (edit_w, edit_h) = {
                 let s = ctx_edit_settings.borrow();
                 (s.editor_window_width as f32, s.editor_window_height as f32)
@@ -283,13 +304,18 @@ pub fn setup_clip_actions(
             // theme change made since startup is reflected here too.
             let s_snap = ctx_edit_settings.borrow().clone();
             tokio::spawn(async move {
-                let (mut content, clip_type) = db
+                let (mut content, clip_type) = match db
                     .with(|conn| {
                         cliptoo_core::db::queries::get_clip_content_type_and_hash(conn, id as i64)
                     })
                     .await
-                    .map(|(c, t, _)| (c, t))
-                    .unwrap_or_default();
+                {
+                    Ok((c, t, _)) => (c, t),
+                    Err(e) => {
+                        report_missing_clip(&edit_deps, id, &e);
+                        return;
+                    }
+                };
                 // A file clip stores the file path, not its text. Load the file's
                 // actual contents so the editor — and its read-only code view —
                 // opens on the file rather than on a bare path, whatever the
@@ -431,11 +457,12 @@ pub fn setup_clip_actions(
     {
         let transform_deps = deps.clone();
         let transform_settings = settings.clone();
+        let transform_tray = std::rc::Rc::clone(tray_available);
         ui.on_transform_clip(move |id: i32, key: slint::SharedString| {
             let deps = transform_deps.clone();
             let key = key.to_string();
-            let keep_open = !transform_settings.borrow().always_close_to_tray
-                || !transform_settings.borrow().show_tray_icon;
+            let keep_open =
+                !transform_settings.borrow().always_close_to_tray || !transform_tray.get();
             tokio::spawn(async move {
                 match deps
                     .db
@@ -590,6 +617,7 @@ pub fn setup_clip_actions(
     {
         let paste_deps = deps.clone();
         let paste_settings = settings.clone();
+        let paste_tray = std::rc::Rc::clone(tray_available);
         ui.on_item_activated(move |id: i32| {
             let deps = paste_deps.clone();
             let settings = paste_settings.clone();
@@ -598,8 +626,7 @@ pub fn setup_clip_actions(
             // activation so a setting change applies without a restart.
             let moves_top = settings.borrow().paste_moves_clip_to_top;
             let paste_plain = settings.borrow().paste_as_plain_text;
-            let keep_open =
-                !settings.borrow().always_close_to_tray || !settings.borrow().show_tray_icon;
+            let keep_open = !settings.borrow().always_close_to_tray || !paste_tray.get();
             let view = helpers::current_view_state(&deps.ui);
             tokio::spawn(paste_clip(
                 deps,
@@ -620,13 +647,13 @@ pub fn setup_clip_actions(
     {
         let pas_deps = deps.clone();
         let pas_settings = settings.clone();
+        let pas_tray = std::rc::Rc::clone(tray_available);
         ui.on_paste_as(move |id: i32, mode: slint::SharedString| {
             let deps = pas_deps.clone();
             // Same bookkeeping as a normal paste: always count it, and reorder
             // the list when the "paste moves clip to top" setting is on.
             let moves_top = pas_settings.borrow().paste_moves_clip_to_top;
-            let keep_open = !pas_settings.borrow().always_close_to_tray
-                || !pas_settings.borrow().show_tray_icon;
+            let keep_open = !pas_settings.borrow().always_close_to_tray || !pas_tray.get();
             let paste_plain = mode == "plain";
             let view = helpers::current_view_state(&deps.ui);
             tokio::spawn(paste_clip(
@@ -641,22 +668,30 @@ pub fn setup_clip_actions(
     }
 }
 
+/// Whether an armed Delete press confirms this key press.
+fn delete_confirmed(
+    armed: Option<(Vec<i32>, std::time::Instant)>,
+    ids: &[i32],
+    now: std::time::Instant,
+) -> bool {
+    armed.is_some_and(|(armed, at)| {
+        armed.as_slice() == ids && now.duration_since(at) <= DELETE_CONFIRM_WINDOW
+    })
+}
+
 /// Arm a delete (first press) or run it (second press within
 /// `DELETE_CONFIRM_WINDOW` on the same ids). Shared by the single-row and
 /// multi-selection Delete paths.
 fn request_delete(
     deps: ClipDeps,
     compare_left_id: std::rc::Rc<std::cell::Cell<Option<i64>>>,
-    pending: PendingDelete,
     ids: Vec<i32>,
 ) {
     if ids.is_empty() {
         return;
     }
     let now = std::time::Instant::now();
-    let confirmed = pending
-        .take()
-        .is_some_and(|(armed, at)| armed == ids && now.duration_since(at) <= DELETE_CONFIRM_WINDOW);
+    let confirmed = ARMED_DELETE.with(|p| delete_confirmed(p.borrow_mut().take(), &ids, now));
     if confirmed {
         delete_clips(deps, compare_left_id, ids);
     } else {
@@ -666,7 +701,7 @@ fn request_delete(
         } else {
             return;
         };
-        pending.set(Some((ids, now)));
+        ARMED_DELETE.with(|p| *p.borrow_mut() = Some((ids, now)));
         if let Some(ui) = deps.ui.upgrade() {
             show_main_toast(&ui, &message, "warn");
         }
@@ -777,22 +812,29 @@ fn delete_clips(
 fn commit_delete(deps: ClipDeps, ids: Vec<i32>) {
     let view = helpers::current_view_state(&deps.ui);
     tokio::spawn(async move {
-        let result = deps
-            .db
-            .with(|conn| {
-                let tx = conn.unchecked_transaction()?;
-                for id in &ids {
-                    cliptoo_core::db::queries::delete_clip(&tx, *id as i64)?;
-                }
-                tx.commit()?;
-                Ok(())
-            })
-            .await;
+        let result = delete_clips_from_db(&deps.db, &ids).await;
         if let Err(e) = &result {
             tracing::error!("commit_delete: delete failed: {e:#}");
         }
         deps.refresh(&view).await;
     });
+}
+
+/// Delete the given clip ids in one transaction. Also used by the quit path,
+/// which awaits it before stopping the event loop.
+pub(crate) async fn delete_clips_from_db(
+    db: &Arc<cliptoo_core::db::DbPool>,
+    ids: &[i32],
+) -> anyhow::Result<()> {
+    db.with(|conn| {
+        let tx = conn.unchecked_transaction()?;
+        for id in ids {
+            cliptoo_core::db::queries::delete_clip(&tx, *id as i64)?;
+        }
+        tx.commit()?;
+        Ok(())
+    })
+    .await
 }
 
 /// Join the selected clips into one new clip and refresh the list. Text clips
@@ -802,38 +844,42 @@ fn merge_clips(deps: ClipDeps, ids: Vec<i32>) {
     let view = helpers::current_view_state(&deps.ui);
     let count = ids.len();
     tokio::spawn(async move {
-        let mut parts = Vec::with_capacity(count);
-        let mut all_files = true;
-        for id in &ids {
-            match deps
-                .db
-                .with(|conn| {
-                    cliptoo_core::db::queries::get_clip_content_type_and_hash(conn, *id as i64)
-                })
-                .await
-            {
-                Ok((content, clip_type, _hash)) => {
+        let fetched = deps
+            .db
+            .with(|conn| {
+                let mut parts = Vec::with_capacity(count);
+                let mut all_files = true;
+                for id in &ids {
+                    let (content, clip_type, _hash) =
+                        cliptoo_core::db::queries::get_clip_content_type_and_hash(conn, *id as i64)
+                            .map_err(|e| {
+                                anyhow::anyhow!("clip {id} is no longer in the database: {e}")
+                            })?;
                     all_files &=
                         cliptoo_core::db::models::ClipType::parse(&clip_type).is_file_clip();
                     parts.push(content);
                 }
-                Err(e) => {
-                    tracing::warn!("merge: clip {id} is no longer in the database: {e}");
-                    let _ = deps.ui.upgrade_in_event_loop(|ui| {
-                        let message = ui.global::<crate::Translations>().get_clip_gone();
-                        show_main_toast(&ui, &message, "warn");
-                    });
-                    helpers::refresh_clips_live(
-                        &deps.db,
-                        &deps.ui,
-                        &deps.thumbs,
-                        &deps.favicons,
-                        &deps.tag_prefix,
-                    );
-                    return;
-                }
+                Ok((parts, all_files))
+            })
+            .await;
+        let (parts, all_files) = match fetched {
+            Ok(fetched) => fetched,
+            Err(e) => {
+                tracing::warn!("merge: {e:#}");
+                let _ = deps.ui.upgrade_in_event_loop(|ui| {
+                    let message = ui.global::<crate::Translations>().get_clip_gone();
+                    show_main_toast(&ui, &message, "warn");
+                });
+                helpers::refresh_clips_live(
+                    &deps.db,
+                    &deps.ui,
+                    &deps.thumbs,
+                    &deps.favicons,
+                    &deps.tag_prefix,
+                );
+                return;
             }
-        }
+        };
 
         let normalized = cliptoo_core::content::normalize_line_endings(&parts.join("\n"));
         let Some(classified) =
@@ -1059,3 +1105,86 @@ const DELETE_CONFIRM_WINDOW: std::time::Duration = std::time::Duration::from_sec
 
 /// How long a deleted clip stays recoverable before the database write runs.
 const UNDO_WINDOW: std::time::Duration = std::time::Duration::from_secs(8);
+
+#[cfg(test)]
+mod tests {
+    use super::{DELETE_CONFIRM_WINDOW, delete_clips_from_db, delete_confirmed};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn delete_confirmation_requires_same_ids_within_window() {
+        let now = Instant::now();
+        let ids = vec![1, 2];
+        assert!(delete_confirmed(
+            Some((ids.clone(), now)),
+            &ids,
+            now + Duration::from_secs(1)
+        ));
+        assert!(!delete_confirmed(
+            Some((vec![1], now)),
+            &ids,
+            now + Duration::from_secs(1)
+        ));
+        assert!(!delete_confirmed(
+            Some((ids.clone(), now)),
+            &ids,
+            now + DELETE_CONFIRM_WINDOW + Duration::from_millis(1)
+        ));
+        assert!(!delete_confirmed(None, &ids, now));
+    }
+
+    #[tokio::test]
+    async fn delete_transaction_removes_every_requested_clip() {
+        let dir =
+            std::env::temp_dir().join(format!("cliptoo_actions_delete_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db =
+            std::sync::Arc::new(cliptoo_core::db::DbPool::open(&dir.join("clips.db")).unwrap());
+        let mut ids = Vec::new();
+        for i in 0..3 {
+            let content = format!("clip {i}");
+            let hash = format!("hash{i}");
+            let id = db
+                .with(|conn| {
+                    cliptoo_core::db::queries::insert_or_bump(
+                        conn,
+                        &content,
+                        &content,
+                        &hash,
+                        "text",
+                        None,
+                        false,
+                        false,
+                        false,
+                        content.len() as i64,
+                        false,
+                    )?;
+                    let id: i64 = conn.query_row(
+                        "SELECT Id FROM clips WHERE ContentHash = ?1",
+                        [hash.as_str()],
+                        |row| row.get(0),
+                    )?;
+                    Ok(id)
+                })
+                .await
+                .unwrap();
+            ids.push(id as i32);
+        }
+
+        delete_clips_from_db(&db, &ids[..2]).await.unwrap();
+        let remaining: Vec<i64> = db
+            .with(|conn| {
+                let mut stmt = conn.prepare("SELECT Id FROM clips ORDER BY Id")?;
+                let rows = stmt
+                    .query_map([], |row| row.get(0))?
+                    .collect::<Result<Vec<i64>, _>>()?;
+                Ok(rows)
+            })
+            .await
+            .unwrap();
+        assert_eq!(remaining, vec![ids[2] as i64]);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

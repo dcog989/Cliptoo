@@ -130,10 +130,18 @@ impl Settings {
     /// Corrupted or unreadable files are renamed to a `.bak` before returning
     /// defaults, and the defaults are persisted in the file's place.
     pub fn load(path: &Path) -> Self {
+        Self::load_with_warnings(path).0
+    }
+
+    /// Like [`Self::load`], but returns the warnings instead of logging them.
+    /// Callers that load settings before the logger is initialised can log
+    /// them once the logger exists.
+    pub fn load_with_warnings(path: &Path) -> (Self, Vec<String>) {
+        let mut warnings = Vec::new();
         if !path.exists() {
             let defaults = Self::default();
             let _ = defaults.save(path);
-            return defaults;
+            return (defaults, warnings);
         }
 
         let raw = match std::fs::read_to_string(path) {
@@ -142,32 +150,34 @@ impl Settings {
                 // Race between the exists() check and the read; treat as first launch.
                 let defaults = Self::default();
                 let _ = defaults.save(path);
-                return defaults;
+                return (defaults, warnings);
             }
             Err(e) => {
                 // Transient I/O error (permissions, filesystem full, etc.).
                 // Move the original aside first so persisting defaults below
                 // cannot overwrite a file that may still be intact.
-                tracing::error!("settings: failed to read {:?}: {e}", path);
+                warnings.push(format!("settings: failed to read {path:?}: {e}"));
                 let _ = std::fs::rename(path, backup_path(path));
                 // Persist defaults in the file's place, like the parse-error
                 // branch, so the next launch is not mistaken for a first run.
                 let defaults = Self::default();
                 let _ = defaults.save(path);
-                return defaults;
+                return (defaults, warnings);
             }
         };
 
         match serde_json::from_str::<Self>(&raw) {
-            Ok(s) => s,
+            Ok(s) => (s, warnings),
             Err(e) => {
-                tracing::warn!("settings: parse error in {:?}: {e}; renaming to .bak", path);
+                warnings.push(format!(
+                    "settings: parse error in {path:?}: {e}; renaming to .bak"
+                ));
                 let _ = std::fs::rename(path, backup_path(path));
                 // Persist defaults in the file's place so a crash now still
                 // leaves a valid settings file instead of none.
                 let defaults = Self::default();
                 let _ = defaults.save(path);
-                defaults
+                (defaults, warnings)
             }
         }
     }
@@ -227,8 +237,10 @@ mod tests {
         let path = dir.join("cliptoo.json");
         std::fs::write(&path, "{ not valid json ").unwrap();
 
-        let s = Settings::load(&path);
+        let (s, warnings) = Settings::load_with_warnings(&path);
         assert_eq!(s.hotkey, "Ctrl+Alt+Q");
+        assert_eq!(warnings.len(), 1);
+        assert!(warnings[0].contains("parse error"));
 
         // The corrupt file was moved aside, and defaults written back.
         assert!(dir.join("cliptoo.json.bak").is_file());
