@@ -139,28 +139,29 @@ fn machine_words(content: &str) -> Vec<String> {
     words
 }
 
-/// Capitalise the first grapheme of each sentence. A sentence boundary is `.`,
-/// `!`, or `?` followed by whitespace or the end of the text, so dots inside
-/// domains, decimals, and abbreviations do not start a new sentence.
+/// Capitalise the first alphanumeric grapheme of each sentence. A sentence
+/// boundary is `.`, `!`, or `?` followed by whitespace or the end of the text,
+/// so dots inside domains, decimals, and abbreviations do not start a new
+/// sentence. Leading quotes, brackets and emoji do not consume the first-letter
+/// slot; the first letter or digit after them is the one capitalised.
 fn capitalize_sentences(content: &str) -> String {
     let mut out = String::with_capacity(content.len());
     let mut capitalise_next = true;
 
-    let mut chars = content.chars().peekable();
-    while let Some(ch) = chars.next() {
-        if capitalise_next && !ch.is_whitespace() {
-            // to_uppercase can expand to multiple chars (e.g. ß → SS).
-            for uc in ch.to_uppercase() {
-                out.push(uc);
-            }
+    let mut graphemes = content.graphemes(true).peekable();
+    while let Some(g) = graphemes.next() {
+        if capitalise_next && g.chars().any(|ch| ch.is_alphanumeric()) {
+            out.push_str(&g.to_uppercase());
             capitalise_next = false;
-        } else if matches!(ch, '.' | '!' | '?')
-            && chars.peek().is_none_or(|next| next.is_whitespace())
+        } else if g.chars().all(|ch| matches!(ch, '.' | '!' | '?'))
+            && graphemes
+                .peek()
+                .is_none_or(|next| next.chars().next().is_some_and(char::is_whitespace))
         {
-            out.push(ch);
+            out.push_str(g);
             capitalise_next = true;
         } else {
-            out.push(ch);
+            out.push_str(g);
         }
     }
     out
@@ -290,6 +291,28 @@ mod tests {
             "Visit example.com, then stop"
         );
         assert_eq!(transform("took 3.5 hours", "sentence"), "Took 3.5 hours");
+    }
+
+    /// Leading quotes, brackets and emoji do not consume the first-letter slot,
+    /// and the first grapheme cluster is uppercased as a whole.
+    #[test]
+    fn sentence_capitalise_skips_leading_punctuation_and_keeps_clusters() {
+        assert_eq!(
+            transform("\"hello\" world. (next) 'quote'", "sentence"),
+            "\"Hello\" world. (Next) 'quote'"
+        );
+        assert_eq!(
+            transform("'hello' world! 'next'", "sentence"),
+            "'Hello' world! 'Next'"
+        );
+        assert_eq!(
+            transform("\u{1F600} hello! 'world'", "sentence"),
+            "\u{1F600} Hello! 'World'"
+        );
+        assert_eq!(
+            transform("e\u{301}cole. e\u{301}cole", "sentence"),
+            "E\u{301}cole. E\u{301}cole"
+        );
     }
 
     /// kebab/snake/camel split camelCase and acronym runs like de-slug does.
