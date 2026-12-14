@@ -16,10 +16,14 @@
 import { Theme } from "Theme.slint";
 import { ClipTypeMap } from "ClipTypes.slint";
 import { InputBox } from "InputBox.slint";
+import { IconButton } from "IconButton.slint";
 
 export component Toolbar {
     callback toggle-filter-grid();
     callback menu-clicked();
+    // Pointer press on the window drag handle: return focus to the clip list's
+    // root scope so no button keeps a focused border.
+    callback background-pressed();
 
     in-out property <string> active-filter: "all";
     in-out property <string> search-text: "";
@@ -145,6 +149,11 @@ export component Toolbar {
                 WindowMoveArea {
                     TouchArea {
                         mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                                root.background-pressed();
+                            }
+                        }
                     }
                 }
             }
@@ -176,6 +185,9 @@ export component Toolbar {
                 search-touch := TouchArea {
                     width: 100%;
                     height: 100%;
+                    clicked => {
+                        search-input.focus();
+                    }
 
                     // Plain TextInput: the std-widgets LineEdit draws its own
                     // focus underline, which fights the accent border above.
@@ -263,97 +275,27 @@ export component Toolbar {
             }
 
             // ── Filter icon [4] ────────────────────────────────────
-            Rectangle {
-                horizontal-stretch: 0;
-                width: 32px;
-                height: 32px;
-                border-radius: 8px;
-                background: root.active-filter == "all" ? Theme.bg-input : Theme.accent-fill;
-                border-width: filter-focus.has-focus ? 1px : 0px;
-                border-color: Theme.accent-primary;
+            filter-button := IconButton {
+                hover-feedback: false;
+                icon: ClipTypeMap.icon-for(root.active-filter);
+                active: root.active-filter != "all";
+                label: root.filter-tooltip;
+                clicked => {
+                    root.toggle-filter-grid();
+                }
 
-                filter-focus := FocusScope {
-                    accessible-role: button;
-                    accessible-label: root.filter-tooltip;
-                    accessible-action-default => {
-                        root.toggle-filter-grid();
-                    }
-                    key-pressed(event) => {
-                        if (event.text == Key.Return || event.text == " ") {
-                            root.toggle-filter-grid();
-                            accept
-                        } else {
-                            reject
-                        }
-                    }
-
-                    Image {
-                        source: ClipTypeMap.icon-for(root.active-filter);
-                        // "All" sits on a neutral bg-input button (not the accent),
-                        // so it uses the neutral secondary foreground — accent-fg
-                        // goes black when the accent is light.
-                        colorize: root.active-filter == "all" ? Theme.fg-secondary : Theme.accent-fg;
-                        width: 20px;
-                        height: 20px;
-                        x: 6px;
-                        y: 6px;
-                    }
-
-                    TouchArea {
-                        Tooltip {
-                            text: @markdown("\{ root.filter-tooltip}");
-                        }
-
-                        clicked => {
-                            filter-focus.focus();
-                            root.toggle-filter-grid();
-                        }
-                        mouse-cursor: pointer;
-                    }
+                Tooltip {
+                    text: @markdown("\{ root.filter-tooltip}");
                 }
             }
 
             // ── Hamburger menu [5] (settings, about, ...) ─────────
-            hamburger-button := Rectangle {
-                horizontal-stretch: 0;
-                width: 32px;
-                height: 32px;
-                border-radius: 8px;
-                background: Theme.bg-input;
-                border-width: menu-focus.has-focus ? 1px : 0px;
-                border-color: Theme.accent-primary;
-
-                menu-focus := FocusScope {
-                    accessible-role: button;
-                    accessible-label: @tr("Main menu");
-                    accessible-action-default => {
-                        root.menu-clicked();
-                    }
-                    key-pressed(event) => {
-                        if (event.text == Key.Return || event.text == " ") {
-                            root.menu-clicked();
-                            accept
-                        } else {
-                            reject
-                        }
-                    }
-
-                    Image {
-                        source: @image-url("icons/menu.svg");
-                        colorize: Theme.fg-secondary;
-                        width: 20px;
-                        height: 20px;
-                        x: 6px;
-                        y: 6px;
-                    }
-
-                    TouchArea {
-                        clicked => {
-                            menu-focus.focus();
-                            root.menu-clicked();
-                        }
-                        mouse-cursor: pointer;
-                    }
+            hamburger-button := IconButton {
+                hover-feedback: false;
+                icon: @image-url("icons/menu.svg");
+                label: @tr("Main menu");
+                clicked => {
+                    root.menu-clicked();
                 }
             }
         }

@@ -10,6 +10,7 @@ export component ResizeHandles {
     callback resize-start();
     callback resize-delta(float, float);
     callback resize-ended();
+    callback focus-requested;
 
     x: 0px;
     y: 0px;
@@ -33,6 +34,7 @@ export component ResizeHandles {
             mouse-cursor: MouseCursor.e-resize;
             pointer-event(e) => {
                 if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                    root.focus-requested();
                     press-abs-x = resize-right.x + right-touch.mouse-x;
                     root.resize-start();
                 }
@@ -58,6 +60,7 @@ export component ResizeHandles {
             mouse-cursor: MouseCursor.s-resize;
             pointer-event(e) => {
                 if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                    root.focus-requested();
                     press-abs-y = resize-bottom.y + bottom-touch.mouse-y;
                     root.resize-start();
                 }
@@ -85,6 +88,7 @@ export component ResizeHandles {
             mouse-cursor: MouseCursor.se-resize;
             pointer-event(e) => {
                 if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                    root.focus-requested();
                     press-abs-x = resize-corner.x + corner-touch.mouse-x;
                     press-abs-y = resize-corner.y + corner-touch.mouse-y;
                     root.resize-start();

@@ -7,9 +7,7 @@ import { Theme } from "Theme.slint";
 export component InputBox inherits Rectangle {
     // Set when a child input holds focus.
     in property <bool> hot: false;
-    // Pointer hover, for callers whose child swallows pointer events (a
-    // TextInput does). The TouchArea below precedes @children, so it only sees
-    // hover the child does not consume.
+    // Pointer hover, supplied by the caller's TouchArea around the field.
     in property <bool> hover: false;
     in property <bool> bordered: true;
 
@@ -20,11 +18,9 @@ export component InputBox inherits Rectangle {
     border-width: root.bordered ? 1px : 0px;
     border-color: root.hot
         ? Theme.accent-primary
-        : (root.hover || field-touch.has-hover ? Theme.fg-muted : Theme.border-subtle);
+        : (root.hover ? Theme.fg-muted : Theme.border-subtle);
     background: Theme.bg-input;
     animate border-color { duration: Theme.anim-fast; }
-
-    field-touch := TouchArea { }
 
     @children
 }

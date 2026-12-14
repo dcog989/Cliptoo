@@ -22,6 +22,7 @@ export component ScrollBar {
     out property <bool> hovering: track-touch.has-hover || thumb-touch.has-hover || root.dragging || root.auto-scroll;
 
     callback position-changed(length);
+    callback focus-requested;
 
     visible: root.max-position > 0px;
 
@@ -54,6 +55,7 @@ export component ScrollBar {
 
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                root.focus-requested();
                 root.auto-scroll = true;
                 root.scroll-up = self.mouse-y < root.thumb-y;
                 if (root.scroll-up) {
@@ -82,6 +84,7 @@ export component ScrollBar {
 
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                root.focus-requested();
                 root.dragging = true;
                 // Track coordinates relative to the stationary scrollbar: the
                 // thumb moves as the position changes, so its own mouse-y is not

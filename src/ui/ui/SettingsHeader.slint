@@ -4,6 +4,7 @@
 // a Back button), plus the shortcut and Database icons that switch pages.
 
 import { Theme } from "Theme.slint";
+import { IconButton } from "IconButton.slint";
 
 export component SettingsHeader {
     in-out property <bool> on-database-page: false;
@@ -67,47 +68,12 @@ export component SettingsHeader {
                 cross-axis-alignment: center;
 
                 // Back to settings
-                Rectangle {
-                    width: 32px;
-                    height: 32px;
-                    border-radius: 8px;
-                    background: back-touch.has-hover || back-focus.has-focus ? Theme.bg-row-hover : Theme.bg-input;
-                    border-width: 1px;
-                    border-color: back-focus.has-focus ? Theme.accent-primary : back-touch.has-hover ? Theme.border-subtle : transparent;
-                    animate background { duration: Theme.anim-fast; }
-                    animate border-color { duration: Theme.anim-fast; }
-
-                    back-focus := FocusScope {
-                        accessible-role: button;
-                        accessible-label: root.tip-back;
-                        accessible-action-default => {
-                            root.back();
-                        }
-                        key-pressed(event) => {
-                            if (event.text == Key.Return || event.text == " ") {
-                                root.back();
-                                accept
-                            } else {
-                                reject
-                            }
-                        }
-
-                        Image {
-                            source: @image-url("icons/arrow-left.svg");
-                            colorize: Theme.fg-secondary;
-                            width: 18px;
-                            height: 18px;
-                            x: (parent.width - 18px) / 2;
-                            y: (parent.height - 18px) / 2;
-                        }
-
-                        back-touch := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => {
-                                back-focus.focus();
-                                root.back();
-                            }
-                        }
+                back-button := IconButton {
+                    icon: @image-url("icons/arrow-left.svg");
+                    icon-size: 18px;
+                    label: root.tip-back;
+                    clicked => {
+                        root.back();
                     }
 
                     Tooltip {
@@ -126,50 +92,14 @@ export component SettingsHeader {
 
             // Shortcuts icon — opens the Shortcuts page, closes it again when
             // already there. Mutually exclusive with the Database page.
-            Rectangle {
-                width: 32px;
-                height: 32px;
-                border-radius: 8px;
-                property <bool> hot: shortcuts-touch.has-hover && !root.on-shortcuts-page;
-                background: root.on-shortcuts-page ? Theme.accent-fill : hot || shortcuts-focus.has-focus ? Theme.bg-row-hover : Theme.bg-input;
-                border-width: 1px;
-                border-color: shortcuts-focus.has-focus ? Theme.accent-primary : hot ? Theme.border-subtle : transparent;
-                animate background { duration: Theme.anim-fast; }
-                animate border-color { duration: Theme.anim-fast; }
-
-                shortcuts-focus := FocusScope {
-                    accessible-role: button;
-                    accessible-checkable: true;
-                    accessible-checked: root.on-shortcuts-page;
-                    accessible-label: root.tip-shortcuts;
-                    accessible-action-default => {
-                        root.toggle-shortcuts();
-                    }
-                    key-pressed(event) => {
-                        if (event.text == Key.Return || event.text == " ") {
-                            root.toggle-shortcuts();
-                            accept
-                        } else {
-                            reject
-                        }
-                    }
-
-                    Image {
-                        source: @image-url("icons/keyboard.svg");
-                        colorize: root.on-shortcuts-page ? Theme.accent-fg : Theme.fg-secondary;
-                        width: 20px;
-                        height: 20px;
-                        x: 6px;
-                        y: 6px;
-                    }
-
-                    shortcuts-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => {
-                            shortcuts-focus.focus();
-                            root.toggle-shortcuts();
-                        }
-                    }
+            shortcuts-button := IconButton {
+                icon: @image-url("icons/keyboard.svg");
+                active: root.on-shortcuts-page;
+                checkable: true;
+                checked: root.on-shortcuts-page;
+                label: root.tip-shortcuts;
+                clicked => {
+                    root.toggle-shortcuts();
                 }
 
                 Tooltip {
@@ -179,50 +109,14 @@ export component SettingsHeader {
 
             // Database icon — opens the Database page on the settings page,
             // acts as a toggle back from the Database page itself.
-            Rectangle {
-                width: 32px;
-                height: 32px;
-                border-radius: 8px;
-                property <bool> hot: database-touch.has-hover && !root.on-database-page;
-                background: root.on-database-page ? Theme.accent-fill : hot || database-focus.has-focus ? Theme.bg-row-hover : Theme.bg-input;
-                border-width: 1px;
-                border-color: database-focus.has-focus ? Theme.accent-primary : hot ? Theme.border-subtle : transparent;
-                animate background { duration: Theme.anim-fast; }
-                animate border-color { duration: Theme.anim-fast; }
-
-                database-focus := FocusScope {
-                    accessible-role: button;
-                    accessible-checkable: true;
-                    accessible-checked: root.on-database-page;
-                    accessible-label: root.tip-database;
-                    accessible-action-default => {
-                        root.toggle-database();
-                    }
-                    key-pressed(event) => {
-                        if (event.text == Key.Return || event.text == " ") {
-                            root.toggle-database();
-                            accept
-                        } else {
-                            reject
-                        }
-                    }
-
-                    Image {
-                        source: @image-url("icons/database.svg");
-                        colorize: root.on-database-page ? Theme.accent-fg : Theme.fg-secondary;
-                        width: 20px;
-                        height: 20px;
-                        x: 6px;
-                        y: 6px;
-                    }
-
-                    database-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => {
-                            database-focus.focus();
-                            root.toggle-database();
-                        }
-                    }
+            database-button := IconButton {
+                icon: @image-url("icons/database.svg");
+                active: root.on-database-page;
+                checkable: true;
+                checked: root.on-database-page;
+                label: root.tip-database;
+                clicked => {
+                    root.toggle-database();
                 }
 
                 Tooltip {

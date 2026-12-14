@@ -6,9 +6,11 @@
 
 import { Theme } from "Theme.slint";
 import { InputBox } from "InputBox.slint";
+import { FocusButton } from "FocusButton.slint";
 import { ScrollView } from "std-widgets.slint";
 import { ToastHost } from "ToastNotification.slint";
 import { Translations } from "Translations.slint";
+import { WindowFocusScope } from "WindowFocusScope.slint";
 
 export component EditWindow inherits Window {
     title: @tr("Edit Clip");
@@ -78,22 +80,19 @@ export component EditWindow inherits Window {
     // up to it, mirroring the About/Settings windows.
     forward-focus: editor-focus;
 
-    editor-focus := FocusScope {
-        // Focused programmatically on open; an invisible Tab stop adds nothing.
-        focus-on-tab-navigation: false;
-        key-pressed(event) => {
-            if (event.text == Key.Escape) {
-                root.request-cancel();
-                accept
-            } else if (event.modifiers.control
+    editor-focus := WindowFocusScope {
+        escape-pressed => {
+            root.request-cancel();
+        }
+        key-pressed-event(event) => {
+            if (event.modifiers.control
                 && (event.text.to-lowercase() == "s" || event.text == Key.Return)) {
                 // Save from anywhere in the editor: the Save button is a click
                 // target, so the keyboard needs its own path.
                 root.save();
-                accept
-            } else {
-                reject
+                return true;
             }
+            return false;
         }
 
         VerticalLayout {
@@ -114,38 +113,17 @@ export component EditWindow inherits Window {
                 }
 
                 // Toggle between highlighted view and edit mode
-            Rectangle {
+            toggle-mode-button := FocusButton {
                     visible: root.clip-type == "code_snippet" || root.clip-type == "file_dev";
                     width: 28px;
                     height: 28px;
                     border-radius: 4px;
-                    border-width: toggle-focus.has-focus ? 1px : 0px;
+                    border-width: self.focused ? 1px : 0px;
                     border-color: Theme.accent-primary;
                     background: root.editing ? Theme.accent-fill : Theme.bg-input;
-                    accessible-role: button;
-                    accessible-label: @tr("Toggle code preview");
-                    accessible-action-default => {
+                    label: @tr("Toggle code preview");
+                    clicked => {
                         root.toggle-mode();
-                    }
-
-                    toggle-focus := FocusScope {
-                        visible: root.clip-type == "code_snippet" || root.clip-type == "file_dev";
-                        key-pressed(event) => {
-                            if (event.text == Key.Return || event.text == " ") {
-                                root.toggle-mode();
-                                accept
-                            } else {
-                                reject
-                            }
-                        }
-                    }
-
-                    TouchArea {
-                        clicked => {
-                            toggle-focus.focus();
-                            root.toggle-mode();
-                        }
-                        mouse-cursor: pointer;
                     }
 
                     Text {
@@ -239,6 +217,10 @@ export component EditWindow inherits Window {
                     hover: tags-touch.has-hover;
 
                     tags-touch := TouchArea {
+                        clicked => {
+                            tags-edit.focus();
+                        }
+
                         HorizontalLayout {
                             padding-left: 8px;
                             padding-right: 8px;
@@ -275,28 +257,16 @@ export component EditWindow inherits Window {
                 // Cancel — two-step when there are unsaved edits: the first click
             // re-arms the button as "Discard?" so edits are not lost silently,
             // the second actually closes.
-            Rectangle {
+            cancel-button := FocusButton {
                     width: 80px;
                     height: 30px;
                     border-radius: 6px;
-                    border-width: cancel-focus.has-focus ? 1px : 0px;
+                    border-width: self.focused ? 1px : 0px;
                     border-color: Theme.accent-primary;
                     background: root.confirm-cancel ? Theme.danger-bg : Theme.bg-input;
-                    accessible-role: button;
-                    accessible-label: root.confirm-cancel ? @tr("Discard") : @tr("Cancel");
-                    accessible-action-default => {
+                    label: root.confirm-cancel ? @tr("Discard") : @tr("Cancel");
+                    clicked => {
                         root.request-cancel();
-                    }
-
-                    cancel-focus := FocusScope {
-                        key-pressed(event) => {
-                            if (event.text == Key.Return || event.text == " ") {
-                                root.request-cancel();
-                                accept
-                            } else {
-                                reject
-                            }
-                        }
                     }
 
                     Text {
@@ -306,41 +276,21 @@ export component EditWindow inherits Window {
                         vertical-alignment: center;
                         font-size: Theme.font-size;
                     }
-
-                    TouchArea {
-                        clicked => {
-                            cancel-focus.focus();
-                            root.request-cancel();
-                        }
-                        mouse-cursor: pointer;
-                    }
                 }
 
                 // Save
-            Rectangle {
+            save-button := FocusButton {
                     width: 80px;
                     height: 30px;
                     border-radius: 6px;
                     // Accent ring on an accent fill is invisible; the save
                     // button uses the primary foreground for its focus ring.
-                    border-width: save-focus.has-focus ? 1px : 0px;
+                    border-width: self.focused ? 1px : 0px;
                     border-color: Theme.fg-primary;
                     background: Theme.accent-fill;
-                    accessible-role: button;
-                    accessible-label: @tr("Save");
-                    accessible-action-default => {
+                    label: @tr("Save");
+                    clicked => {
                         root.save();
-                    }
-
-                    save-focus := FocusScope {
-                        key-pressed(event) => {
-                            if (event.text == Key.Return || event.text == " ") {
-                                root.save();
-                                accept
-                            } else {
-                                reject
-                            }
-                        }
                     }
 
                     Text {
@@ -349,14 +299,6 @@ export component EditWindow inherits Window {
                         horizontal-alignment: center;
                         vertical-alignment: center;
                         font-size: Theme.font-size;
-                    }
-
-                    TouchArea {
-                        clicked => {
-                            save-focus.focus();
-                            root.save();
-                        }
-                        mouse-cursor: pointer;
                     }
                 }
             }

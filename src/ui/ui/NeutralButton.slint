@@ -1,0 +1,49 @@
+// NeutralButton.slint — label button on the neutral field surface with the
+// shared hover/focus outline. Supports the two-step destructive state used by
+// Database maintenance buttons.
+
+import { Theme } from "Theme.slint";
+import { FocusButton } from "FocusButton.slint";
+
+export component NeutralButton inherits FocusButton {
+    in property <length> font-size: Theme.font-size;
+    in property <bool> danger: false;
+    in property <bool> confirming: false;
+    in property <color> text-color: root.confirming
+        ? Theme.warn-fg
+        : root.danger
+        ? Theme.danger-on-bg
+        : Theme.fg-primary;
+    out property <length> label-width: label-text.preferred-width;
+
+    height: 28px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: root.focused
+        ? Theme.accent-primary
+        : root.confirming
+        ? Theme.warn-base
+        : root.hovered
+        ? (root.danger ? Theme.danger-on-bg : Theme.border-subtle)
+        : transparent;
+    background: root.confirming
+        ? Theme.warn-base.mix(Theme.bg-primary, 0.85)
+        : root.danger
+        ? Theme.danger-bg
+        : root.hovered || root.focused
+        ? Theme.bg-row-hover
+        : Theme.bg-input;
+    animate background { duration: Theme.anim-fast; }
+    animate border-color { duration: Theme.anim-fast; }
+
+    label-text := Text {
+        text: root.label;
+        color: root.text-color;
+        font-size: root.font-size;
+        width: 100%;
+        height: 100%;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}

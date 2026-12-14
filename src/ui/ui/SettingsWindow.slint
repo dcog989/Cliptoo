@@ -10,6 +10,7 @@ import { SettingsPage } from "SettingsPage.slint";
 import { ShortcutsPage } from "ShortcutsPage.slint";
 import { DatabasePage } from "DatabasePage.slint";
 import { ToastHost } from "ToastNotification.slint";
+import { WindowFocusScope } from "WindowFocusScope.slint";
 
 export component SettingsWindow inherits Window {
     title: @tr("Settings");
@@ -58,17 +59,9 @@ export component SettingsWindow inherits Window {
     // the whole window content lives *inside* the scope so key events from any
     // focused child (e.g. a text field) bubble up to it. A sibling scope
     // only sees keys the focused widget rejected.
-    settings-focus := FocusScope {
-        // Focused programmatically on open; not a Tab stop of its own, so Tab
-        // goes straight to the first control.
-        focus-on-tab-navigation: false;
-        key-pressed(event) => {
-            if (event.text == Key.Escape) {
-                root.settings-closing();
-                accept
-            } else {
-                reject
-            }
+    settings-focus := WindowFocusScope {
+        escape-pressed => {
+            root.settings-closing();
         }
 
         VerticalLayout {

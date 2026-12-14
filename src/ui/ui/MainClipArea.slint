@@ -6,6 +6,7 @@ import { ClipList } from "ClipList.slint";
 import { Toolbar } from "Toolbar.slint";
 import { Theme } from "Theme.slint";
 import { ClipData } from "ClipData.slint";
+import { WindowFocusScope } from "WindowFocusScope.slint";
 
 export component MainClipArea inherits Rectangle {
     border-radius: Theme.border-radius;
@@ -126,13 +127,11 @@ export component MainClipArea inherits Rectangle {
     public pure function selection-added() -> string { return clip-list.selection-added(); }
     public pure function selection-removed() -> string { return clip-list.selection-removed(); }
 
-    focus-scope := FocusScope {
-        // The window-level scope is focused programmatically on show; keeping it
-        // out of Tab traversal prevents an invisible, actionless Tab stop.
-        focus-on-tab-navigation: false;
+    focus-scope := WindowFocusScope {
+        handle-escape: false;
         // Captured before the search field sees them, so the menus still open
         // while the field has focus.
-        capture-key-pressed(e) => {
+        capture-key-pressed-event(e) => {
             // Context menu without a pointer: the Menu key, plus Shift+F10
             // which is the conventional keyboard binding on X11/Wayland.
             if (e.text == Key.Menu || (e.text == Key.F10 && e.modifiers.shift)) {
@@ -144,23 +143,23 @@ export component MainClipArea inherits Rectangle {
                         root.clips[root.selected-index].is-bookmarked,
                         root.clips[root.selected-index].clip-type);
                 }
-                return accept;
+                return true;
             }
             if (e.modifiers.control && e.modifiers.shift) {
                 if (e.text.to-lowercase() == "f") {
                     root.open-filter-popup();
-                    return accept;
+                    return true;
                 }
                 if (e.text.to-lowercase() == "m") {
                     root.open-hamburger-menu();
-                    return accept;
+                    return true;
                 }
             }
             // KDE convention: Ctrl+, opens Settings, also while the search
             // field has focus.
             if (e.modifiers.control && e.text == ",") {
                 root.menu-settings();
-                return accept;
+                return true;
             }
             // Quick-paste must run before the search field sees the key:
             // TextInput consumes printable digits itself, so the modifier
@@ -173,51 +172,51 @@ export component MainClipArea inherits Rectangle {
                 if (digit >= 1 && digit <= root.quick-paste-slots && root.clips.length > digit - 1) {
                     root.item-activated(root.clips[digit - 1].id);
                 }
-                return accept;
+                return true;
             }
-            reject
+            return false;
         }
-        capture-key-released(e) => {
+        capture-key-released-event(e) => {
             // Clear the quick-paste overlay when the modifier key is released,
             // even while the search field has keyboard focus.
             if (e.text == root.quick-paste-mod-text) {
                 root.quick-paste-active = false;
-                return accept;
+                return true;
             }
-            reject
+            return false;
         }
-        key-pressed(e) => {
+        key-pressed-event(e) => {
             // ── Navigation ──
             // Reached when the clip list has focus; the search field forwards
             // Up/Down itself because TextInput consumes them for the cursor.
             if (e.text == Key.UpArrow) {
                 clip-list.nav-up();
-                return accept;
+                return true;
             }
             if (e.text == Key.DownArrow) {
                 clip-list.nav-down();
-                return accept;
+                return true;
             }
             if (e.text == Key.Home) {
                 clip-list.nav-home();
-                return accept;
+                return true;
             }
             if (e.text == Key.End) {
                 clip-list.nav-end();
-                return accept;
+                return true;
             }
             if (e.text == Key.PageUp) {
                 clip-list.nav-page-up();
-                return accept;
+                return true;
             }
             if (e.text == Key.PageDown) {
                 clip-list.nav-page-down();
-                return accept;
+                return true;
             }
             // ── ESC: dismiss any open menu, then clear search, then close ──
             if (e.text == Key.Escape) {
                 if (root.popup-just-closed) {
-                    return accept;
+                    return true;
                 }
                 // When a popup menu is open, ESC goes to the popup window
                 // (each menu's esc-scope handles it), never here.
@@ -227,14 +226,14 @@ export component MainClipArea inherits Rectangle {
                 } else {
                     root.close-window();
                 }
-                return accept;
+                return true;
             }
 
             // ── Text input — only handled when the search field is NOT focused ──
             if (!toolbar.search-focused) {
                 if (e.modifiers.control && e.text.to-lowercase() == "a") {
                     clip-list.select-all();
-                    return accept;
+                    return true;
                 }
                 // Merge selected clips into one new clip.
                 if (e.modifiers.control && e.text.to-lowercase() == "m") {
@@ -245,7 +244,7 @@ export component MainClipArea inherits Rectangle {
                             clip-list.selection-added(),
                             clip-list.selection-removed());
                     }
-                    return accept;
+                    return true;
                 }
                 // Held Delete would remove one clip per repeat, so it is
                 // restricted to discrete presses. The Rust side asks for a
@@ -261,29 +260,29 @@ export component MainClipArea inherits Rectangle {
                     } else {
                         root.request-delete(root.clips[root.selected-index].id);
                     }
-                    return accept;
+                    return true;
                 }
                 if (e.modifiers.control && root.has-selection()) {
                     if (e.text.to-lowercase() == "c") {
                         root.copy-clip(root.clips[root.selected-index].id);
-                        return accept;
+                        return true;
                     }
                     if (e.text.to-lowercase() == "e") {
                         root.edit-clip(root.clips[root.selected-index].id);
-                        return accept;
+                        return true;
                     }
                 }
                 if (e.text == Key.Return) {
                     clip-list.activate();
-                    return accept;
+                    return true;
                 }
                 if (e.text == Key.Backspace && e.modifiers.control) {
                     root.search-word-backspace();
-                    return accept;
+                    return true;
                 }
                 if (e.text == Key.Backspace) {
                     root.search-backspace();
-                    return accept;
+                    return true;
                 }
                 // Only accept keys that produce printable text. Slint encodes
                 // non-printable keys (PageUp/Down, Insert, Delete, F-keys, …) as
@@ -297,12 +296,12 @@ export component MainClipArea inherits Rectangle {
                     root.search-typing = true;
                     root.search-text += e.text;
                     root.search-changed(root.search-text);
-                    return accept;
+                    return true;
                 }
             }
-            reject
+            return false;
         }
-        focus-lost(reason) => {
+        focus-lost-event(reason) => {
             // Alt may be released while the window is unfocused (e.g.
             // Alt+Tab task switcher), so key-released never fires and the
             // overlay would latch on — force it off on blur.
@@ -311,7 +310,7 @@ export component MainClipArea inherits Rectangle {
                 root.blur-closed();
             }
         }
-        focus-gained(reason) => {
+        focus-gained-event(reason) => {
             // When "always close to tray" is off, the window stays open but
             // unfocused after Alt+Tab away; switching back only restores
             // keyboard focus, not Qt/compositor activation, so the first
@@ -425,6 +424,9 @@ export component MainClipArea inherits Rectangle {
                 load-more => {
                     root.load-more();
                 }
+                focus-requested => {
+                    focus-scope.focus();
+                }
             }
 
             // Bottom bar: search + filter icon + hamburger menu
@@ -457,6 +459,9 @@ export component MainClipArea inherits Rectangle {
                 }
                 menu-clicked() => {
                     root.open-hamburger-menu();
+                }
+                background-pressed() => {
+                    focus-scope.focus();
                 }
                 active-filter: root.active-filter;
                 search-focus-changed(focused) => {

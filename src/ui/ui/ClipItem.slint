@@ -37,6 +37,7 @@ export component ClipItem {
     callback right-clicked(float, float);
     callback hovered(float, float);  // mouse-x, mouse-y in logical px relative to this row
     callback hover-exited;
+    callback focus-requested;
 
     // True after the preview timer fires; reset when the cursor leaves the row.
     // Prevents the Timer from re-firing every 300 ms while the hover continues.
@@ -360,6 +361,7 @@ export component ClipItem {
             }
             pointer-event(e) => {
                 if e.kind == PointerEventKind.down {
+                    root.focus-requested();
                     if e.button == PointerEventButton.right {
                         root.right-clicked(self.mouse-x / 1px, self.mouse-y / 1px);
                     } else if e.button == PointerEventButton.left {

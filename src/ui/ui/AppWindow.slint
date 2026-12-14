@@ -445,5 +445,8 @@ export component AppWindow inherits Window {
         resize-ended() => {
             root.resize-ended();
         }
+        focus-requested => {
+            root.reset-focus();
+        }
     }
 }
