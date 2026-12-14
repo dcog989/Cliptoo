@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use futures::StreamExt;
 use slint::ComponentHandle;
-use zbus::{Connection, MessageStream, OwnedObjectPath, OwnedVariant, Variant};
+use zbus::{MessageStream, OwnedObjectPath, OwnedVariant, Variant};
 
 const PORTAL_DEST: &str = "org.freedesktop.portal.Desktop";
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
@@ -37,7 +37,7 @@ const DIALOG_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
 /// `save = true` shows a Save dialog, `false` an Open dialog.
 /// Returns `None` if the user cancelled.
 async fn pick_path(save: bool) -> anyhow::Result<Option<std::path::PathBuf>> {
-    let conn = Connection::session().await?;
+    let conn = crate::dbus::session().await?;
     let mut stream = MessageStream::from(&conn);
 
     let method = if save { "SaveFile" } else { "OpenFile" };
