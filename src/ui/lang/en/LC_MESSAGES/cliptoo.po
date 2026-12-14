@@ -283,7 +283,7 @@ msgstr ""
 
 #: src/ui/ui/DatabasePage.slint:30 src/ui/ui/DatabasePage.slint:32
 msgctxt "DatabasePage"
-msgid "Maximum number of non-bookmarked clips kept in history, 0 = keep all (the list shows up to 1000)"
+msgid "Maximum number of non-bookmarked clips kept in history, 0 = keep all"
 msgstr ""
 
 #: src/ui/ui/DatabasePage.slint:41 src/ui/ui/DatabasePage.slint:43

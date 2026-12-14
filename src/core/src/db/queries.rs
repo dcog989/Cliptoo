@@ -94,7 +94,7 @@ pub fn next_timestamp() -> String {
 
 /// Retention ceiling the settings UI offers for `max_clips`; 0 there keeps
 /// everything.
-pub const MAX_HISTORY_CLIPS: i64 = 1000;
+pub const MAX_HISTORY_CLIPS: i64 = 10_000;
 
 /// Fractional boost applied to a bookmarked clip's BM25 `rank` (1.5× total).
 ///

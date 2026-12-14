@@ -51,10 +51,10 @@ export component DatabasePage inherits ScrollView {
 
         IntRow {
             label: @tr("Max clips");
-            tooltip-text: @tr("Maximum number of non-bookmarked clips kept in history, 0 = keep all (the list shows up to 1000)");
+            tooltip-text: @tr("Maximum number of non-bookmarked clips kept in history, 0 = keep all");
             value <=> SettingsValues.s-max-clips;
             min-val: 0;
-            max-val: 1000;
+            max-val: 10000;
             step: 100;
             committed(v) => {
                 root.setting-changed("max_clips", "\{v}");
