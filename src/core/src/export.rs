@@ -20,21 +20,23 @@
 //!
 //! Import is **additive**: rows with a `ContentHash` already in the DB are
 //! silently skipped.  Rows whose hash is not the canonical 64-char lowercase
-//! SHA-256 hex shape are rejected (see `import_reader`).  `UniqueClipsEver` is
+//! SHA-256 hex shape are rejected (see `import_rows`).  `UniqueClipsEver` is
 //! incremented by the number of new inserts.  Clip types are normalised to the
 //! canonical `ClipType` values (legacy names map to their current equivalent;
-//! unknown strings fall back to text).  Rows are read and inserted one at a
-//! time, so a history does not have to fit in memory to be restored.
+//! unknown strings fall back to text). Files over [`MAX_IMPORT_BYTES`] are
+//! refused before they are read, and parsing runs off the database lock.
 
 use anyhow::{Context, Result};
 use chrono::{DateTime, NaiveDateTime, Utc};
-use rusqlite::{Connection, OptionalExtension, params};
-use serde::de::DeserializeSeed;
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
 use crate::db::models::ClipType;
-use crate::db::queries::{EPOCH_TS_PREFIX, TIMESTAMP_FORMAT, is_pin_timestamp, next_timestamp};
+use crate::db::queries::{
+    EPOCH_TS_PREFIX, TIMESTAMP_FORMAT, add_unique_clips_ever, all_content_hashes,
+    insert_imported_clip, is_pin_timestamp, next_timestamp, timestamp_exists,
+};
 
 // ── Shared row type ───────────────────────────────────────────────────────────
 
@@ -72,61 +74,30 @@ pub struct ExportRow {
     pub is_file_uri: bool,
     #[serde(default)]
     pub is_deadhead: bool,
+    // `IsPinned` is exported explicitly; `None` only appears in older backups,
+    // where import falls back to the epoch sentinel timestamp.
+    #[serde(default)]
+    pub is_pinned: Option<bool>,
 }
 
 // ── DB read helper ────────────────────────────────────────────────────────────
 
-/// Fetch clip rows as `ExportRow`s, ordered by Timestamp DESC.
-/// `where_clause` is appended verbatim (e.g. `"WHERE IsBookmarked = 1"`).
-fn fetch_rows(conn: &Connection, where_clause: &str) -> Result<Vec<ExportRow>> {
-    let mut stmt = conn.prepare_cached(&format!(
-        "SELECT Id, Content, PreviewContent, ContentHash, ClipType,
-                SourceApp, Timestamp, IsBookmarked, WasTrimmed,
-                HasLeadingWhitespace, IsMultiline, SizeInBytes, PasteCount, Tags,
-                IsFileUri, IsDeadhead
-         FROM clips
-         {where_clause}
-         ORDER BY Timestamp DESC"
-    ))?;
-
-    let rows = stmt
-        .query_map([], |row| {
-            Ok(ExportRow {
-                id: row.get(0)?,
-                content: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
-                preview_content: row.get::<_, Option<String>>(2)?.unwrap_or_default(),
-                content_hash: row.get(3)?,
-                clip_type: row.get(4)?,
-                source_app: row.get(5)?,
-                timestamp: row.get(6)?,
-                is_bookmarked: row.get::<_, i32>(7)? != 0,
-                was_trimmed: row.get::<_, i32>(8)? != 0,
-                has_leading_whitespace: row.get::<_, i32>(9)? != 0,
-                is_multiline: row.get::<_, i32>(10)? != 0,
-                size_in_bytes: row.get(11)?,
-                paste_count: row.get(12)?,
-                tags: row.get(13)?,
-                is_file_uri: row.get::<_, i32>(14)? != 0,
-                is_deadhead: row.get::<_, i32>(15)? != 0,
-            })
-        })?
-        .collect::<std::result::Result<Vec<_>, _>>()
-        .context("fetch clips for export")?;
-
-    Ok(rows)
-}
-
 /// Fetch all clips from the DB as `ExportRow`s.
 pub fn fetch_all(conn: &Connection) -> Result<Vec<ExportRow>> {
-    fetch_rows(conn, "")
+    crate::db::queries::fetch_export_rows(conn, false)
 }
 
 /// Fetch only bookmarked clips from the DB as `ExportRow`s.
 pub fn fetch_bookmarked(conn: &Connection) -> Result<Vec<ExportRow>> {
-    fetch_rows(conn, "WHERE IsBookmarked = 1")
+    crate::db::queries::fetch_export_rows(conn, true)
 }
 
 // ── JSON ──────────────────────────────────────────────────────────────────────
+
+/// Upper bound on an import file. Streaming keeps the history itself out of
+/// memory, but one row's string fields are still allocated whole; the limit
+/// bounds that allocation and catches accidental multi-GB files.
+const MAX_IMPORT_BYTES: u64 = 256 * 1024 * 1024;
 
 /// Normalise an imported clip `Timestamp` to the canonical app format — UTC,
 /// space-separated `YYYY-MM-DD HH:MM:SS[.ffffff]`. The ordering, reorder and
@@ -190,26 +161,33 @@ pub fn is_valid_content_hash(h: &str) -> bool {
 /// skipped.  Rows whose `content_hash` is not a canonical 64-char lowercase
 /// SHA-256 hex digest are rejected (skipped with a warning).  Returns the
 /// number of rows actually inserted.
-///
-/// Runs as a single explicit transaction with existing hashes preloaded into
-/// a `HashSet`, rather than a per-row `SELECT` + autocommitted `INSERT`: for
-/// a large import that was N*2 unbatched round-trips (each one committing
-/// individually in WAL mode) instead of one lookup pass plus one transaction.
 pub fn import_json(conn: &Connection, data: &[u8]) -> Result<u64> {
-    import_reader(conn, data)
+    if data.len() as u64 > MAX_IMPORT_BYTES {
+        anyhow::bail!(
+            "import payload of {} bytes exceeds the {MAX_IMPORT_BYTES} byte limit",
+            data.len()
+        );
+    }
+    let rows: Vec<ExportRow> = serde_json::from_slice(data).context("parse import JSON")?;
+    import_rows(conn, rows)
 }
 
-/// Streaming state for one import: the open transaction, the hashes already
-/// stored, the running insert count and one "now" used to clamp bad timestamps.
-struct ImportState<'tx, 'conn> {
-    tx: &'tx rusqlite::Transaction<'conn>,
-    existing_hashes: &'tx mut std::collections::HashSet<String>,
-    inserted: &'tx mut u64,
-    import_now: String,
-}
+/// Insert parsed rows in one transaction, skipping invalid or already-stored
+/// hashes. Runs on an already-parsed history so file reading and JSON parsing
+/// stay off the database lock. The whole import is atomic: any insert error
+/// rolls back every row and the stats update.
+fn import_rows(conn: &Connection, rows: Vec<ExportRow>) -> Result<u64> {
+    let mut existing_hashes = all_content_hashes(conn)?;
 
-impl ImportState<'_, '_> {
-    fn insert(&mut self, row: ExportRow) -> Result<()> {
+    // Single transaction; an uncommitted drop rolls back automatically, so no
+    // manual ROLLBACK arms are needed on the error paths below.
+    let tx = conn
+        .unchecked_transaction()
+        .context("begin import transaction")?;
+    let import_now = next_timestamp();
+    let mut inserted: u64 = 0;
+
+    for row in rows {
         // Reject hashes that are not canonical 64-char lowercase SHA-256 hex.
         // A malformed hash would poison the thumbnail/favicon filename keys
         // derived from its first `HASH_FILENAME_PREFIX_LEN` bytes and could
@@ -220,13 +198,13 @@ impl ImportState<'_, '_> {
                 "import: skipping clip with invalid content_hash {:?} (expected 64 lowercase hex chars)",
                 row.content_hash
             );
-            return Ok(());
+            continue;
         }
 
         // Also catches duplicate hashes *within* the same import file, since
         // the set is updated below as each row is inserted.
-        if self.existing_hashes.contains(&row.content_hash) {
-            return Ok(());
+        if existing_hashes.contains(&row.content_hash) {
+            continue;
         }
 
         // Normalise the imported timestamp to the canonical shape before
@@ -234,35 +212,26 @@ impl ImportState<'_, '_> {
         // would sort above every new clip and never fall below the retention
         // cutoff, so it is clamped instead of stored.
         let timestamp = match normalize_timestamp(&row.timestamp) {
-            Some(ts) if ts <= self.import_now => ts,
+            Some(ts) if ts <= import_now => ts,
             Some(ts) => {
                 warn!(
                     "import: future timestamp {:?} for clip hash {:?}; using current time",
                     ts, row.content_hash
                 );
-                self.import_now.clone()
+                import_now.clone()
             }
             None => {
                 warn!(
                     "import: unparseable timestamp {:?} for clip hash {:?}; using current time",
                     row.timestamp, row.content_hash
                 );
-                self.import_now.clone()
+                import_now.clone()
             }
         };
         // Two clips with the same Timestamp make move up/down a no-op (the swap
         // writes equal strings). The app never writes ties, so only a foreign
         // export can hit this: give the later row a fresh timestamp.
-        let timestamp = if self
-            .tx
-            .query_row(
-                "SELECT 1 FROM clips WHERE Timestamp = ?1",
-                params![&timestamp],
-                |_| Ok(()),
-            )
-            .optional()?
-            .is_some()
-        {
+        let timestamp = if timestamp_exists(&tx, &timestamp)? {
             next_timestamp()
         } else {
             timestamp
@@ -280,119 +249,20 @@ impl ImportState<'_, '_> {
             );
         }
 
-        self.tx
-            .execute(
-                "INSERT INTO clips (
-                Content, PreviewContent, ContentHash, ClipType, SourceApp,
-                Timestamp, IsBookmarked, WasTrimmed, HasLeadingWhitespace,
-                IsMultiline, SizeInBytes, PasteCount, Tags, IsFileUri, IsDeadhead,
-                IsPinned
-             ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
-                params![
-                    row.content,
-                    row.preview_content,
-                    row.content_hash,
-                    clip_type,
-                    row.source_app,
-                    timestamp,
-                    row.is_bookmarked as i32,
-                    row.was_trimmed as i32,
-                    row.has_leading_whitespace as i32,
-                    row.is_multiline as i32,
-                    row.size_in_bytes,
-                    row.paste_count,
-                    row.tags,
-                    row.is_file_uri as i32,
-                    row.is_deadhead as i32,
-                    // The backup carries the pin sentinel timestamp but no
-                    // flag, so the pin is restored from the timestamp shape.
-                    is_pin_timestamp(&timestamp) as i32,
-                ],
-            )
+        // Older backups have no explicit pin flag; restore it from the epoch
+        // sentinel timestamp instead.
+        let is_pinned = row
+            .is_pinned
+            .unwrap_or_else(|| is_pin_timestamp(&timestamp));
+        insert_imported_clip(&tx, &row, &clip_type, &timestamp, is_pinned)
             .with_context(|| format!("insert imported clip hash={}", row.content_hash))?;
 
-        self.existing_hashes.insert(row.content_hash.clone());
-        *self.inserted += 1;
-        Ok(())
-    }
-}
-
-/// Fills [`ImportState`] from the elements of the top-level JSON array, one
-/// row at a time, so an import never has to materialise the whole history.
-struct ImportSeed<'a, 'tx, 'conn>(&'a mut ImportState<'tx, 'conn>);
-
-impl<'de, 'a, 'tx, 'conn> serde::de::DeserializeSeed<'de> for ImportSeed<'a, 'tx, 'conn> {
-    type Value = ();
-
-    fn deserialize<D: serde::Deserializer<'de>>(
-        self,
-        deserializer: D,
-    ) -> std::result::Result<(), D::Error> {
-        deserializer.deserialize_seq(ImportVisitor(self.0))
-    }
-}
-
-struct ImportVisitor<'a, 'tx, 'conn>(&'a mut ImportState<'tx, 'conn>);
-
-impl<'de, 'a, 'tx, 'conn> serde::de::Visitor<'de> for ImportVisitor<'a, 'tx, 'conn> {
-    type Value = ();
-
-    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        f.write_str("a JSON array of clips")
-    }
-
-    fn visit_seq<A: serde::de::SeqAccess<'de>>(
-        self,
-        mut seq: A,
-    ) -> std::result::Result<(), A::Error> {
-        while let Some(row) = seq.next_element::<ExportRow>()? {
-            self.0.insert(row).map_err(serde::de::Error::custom)?;
-        }
-        Ok(())
-    }
-}
-
-/// Stream rows from `reader` into one transaction, skipping invalid or
-/// already-stored hashes. The whole import is atomic: any parse or insert
-/// error rolls back every row.
-fn import_reader<R: std::io::Read>(conn: &Connection, reader: R) -> Result<u64> {
-    let mut existing_hashes: std::collections::HashSet<String> = {
-        let mut stmt = conn.prepare_cached("SELECT ContentHash FROM clips")?;
-        stmt.query_map([], |row| row.get::<_, String>(0))?
-            .collect::<std::result::Result<_, _>>()
-            .context("fetch existing hashes for import")?
-    };
-
-    // Single transaction; an uncommitted drop rolls back automatically, so no
-    // manual ROLLBACK arms are needed on the error paths below.
-    let tx = conn
-        .unchecked_transaction()
-        .context("begin import transaction")?;
-
-    let mut inserted: u64 = 0;
-    {
-        let mut state = ImportState {
-            tx: &tx,
-            existing_hashes: &mut existing_hashes,
-            inserted: &mut inserted,
-            import_now: next_timestamp(),
-        };
-        let mut deserializer = serde_json::Deserializer::from_reader(reader);
-        ImportSeed(&mut state)
-            .deserialize(&mut deserializer)
-            .map_err(|e| anyhow::anyhow!("parse import JSON: {e}"))?;
-        deserializer
-            .end()
-            .map_err(|e| anyhow::anyhow!("parse import JSON: {e}"))?;
+        existing_hashes.insert(row.content_hash.clone());
+        inserted += 1;
     }
 
     if inserted > 0 {
-        tx.execute(
-            "UPDATE stats SET Value = CAST(CAST(Value AS INTEGER) + ?1 AS TEXT)
-             WHERE Key = 'UniqueClipsEver'",
-            params![inserted as i64],
-        )
-        .context("increment UniqueClipsEver")?;
+        add_unique_clips_ever(&tx, inserted).context("increment UniqueClipsEver")?;
     }
 
     tx.commit().context("commit import transaction")?;
@@ -451,13 +321,25 @@ pub async fn import_from_file(
     db: &std::sync::Arc<crate::db::DbPool>,
     path: &std::path::Path,
 ) -> Result<u64> {
-    // Streamed row by row, so the file never has to fit in memory. Reading
-    // happens under the DB lock, like the inserts it feeds.
-    let file = tokio::fs::File::open(path)
-        .await
-        .with_context(|| format!("open import file {:?}", path))?;
-    let file = std::io::BufReader::new(file.into_std().await);
-    db.with(move |conn| import_reader(conn, file)).await
+    // Read and parse on a blocking thread, before taking the DB lock, so a
+    // large backup does not stall clipboard capture or an async worker.
+    let path = path.to_path_buf();
+    let rows = tokio::task::spawn_blocking(move || -> Result<Vec<ExportRow>> {
+        let size = std::fs::metadata(&path)
+            .with_context(|| format!("stat import file {path:?}"))?
+            .len();
+        if size > MAX_IMPORT_BYTES {
+            anyhow::bail!(
+                "import file {path:?} is {size} bytes, exceeding the {MAX_IMPORT_BYTES} byte limit"
+            );
+        }
+        let file =
+            std::fs::File::open(&path).with_context(|| format!("open import file {path:?}"))?;
+        serde_json::from_reader(std::io::BufReader::new(file)).context("parse import JSON")
+    })
+    .await
+    .context("parse import task panicked")??;
+    db.with(move |conn| import_rows(conn, rows)).await
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
@@ -484,6 +366,7 @@ mod tests {
             tags: None,
             is_file_uri: false,
             is_deadhead: false,
+            is_pinned: Some(false),
         }
     }
 
@@ -521,6 +404,7 @@ mod tests {
         let row: ExportRow = serde_json::from_str(json).unwrap();
         assert!(!row.is_file_uri);
         assert!(!row.is_deadhead);
+        assert_eq!(row.is_pinned, None);
     }
 
     /// A file clip exported with `is_file_uri` / `is_deadhead` set round-trips
@@ -532,10 +416,12 @@ mod tests {
         row.clip_type = "file_archive".to_string();
         row.is_file_uri = true;
         row.is_deadhead = true;
+        row.is_pinned = Some(true);
         let json = serde_json::to_vec_pretty(&row).unwrap();
         let back: ExportRow = serde_json::from_slice(&json).unwrap();
         assert!(back.is_file_uri);
         assert!(back.is_deadhead);
+        assert_eq!(back.is_pinned, Some(true));
     }
 
     #[test]

@@ -597,3 +597,125 @@ async fn import_clamps_future_timestamps_to_now() {
 
     clean_up(&dir);
 }
+
+/// Legacy backups have no explicit `is_pinned` field; the epoch sentinel
+/// timestamp must still restore the pin.
+#[tokio::test]
+async fn import_restores_legacy_sentinel_pin_without_flag() {
+    let dir = std::env::temp_dir().join(format!("cliptoo_imppinlegacy_{}", std::process::id()));
+    clean_up(&dir);
+    let db = Arc::new(DbPool::open(&dir).unwrap());
+
+    let json = r#"[
+        {"id": 1, "content": "pinned clip", "preview_content": "pinned clip",
+         "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         "clip_type": "text", "source_app": null,
+         "timestamp": "1970-01-01 00:00:00.999999999999999", "is_bookmarked": false,
+         "was_trimmed": false, "has_leading_whitespace": false,
+         "is_multiline": false, "size_in_bytes": 11, "paste_count": 0, "tags": null}
+    ]"#;
+    let inserted = db
+        .with(|conn| cliptoo_core::export::import_json(conn, json.as_bytes()))
+        .await
+        .unwrap();
+    assert_eq!(inserted, 1);
+
+    let is_pinned: i64 = db
+        .with(|conn| {
+            Ok(
+                conn.query_row("SELECT IsPinned FROM clips WHERE Id = 1", [], |row| {
+                    row.get(0)
+                })?,
+            )
+        })
+        .await
+        .unwrap();
+    assert_eq!(is_pinned, 1, "legacy sentinel timestamp restores the pin");
+
+    clean_up(&dir);
+}
+
+/// A failure halfway through the inserts rolls back every row and the stats
+/// update, leaving the database untouched.
+#[tokio::test]
+async fn import_rolls_back_all_rows_when_an_insert_fails() {
+    let dir = std::env::temp_dir().join(format!("cliptoo_impfail_{}", std::process::id()));
+    clean_up(&dir);
+    let db = Arc::new(DbPool::open(&dir).unwrap());
+
+    // Abort the second row's insert after the first row has already been
+    // inserted inside the import transaction.
+    db.with(|conn| {
+        conn.execute_batch(
+            "CREATE TRIGGER reject_second BEFORE INSERT ON clips
+             WHEN new.ContentHash = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+             BEGIN SELECT RAISE(ABORT, 'boom'); END;",
+        )?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+
+    let json = r#"[
+        {"id": 1, "content": "first", "preview_content": "first",
+         "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         "clip_type": "text", "source_app": null, "timestamp": "2024-01-01 00:00:00",
+         "is_bookmarked": false, "was_trimmed": false, "has_leading_whitespace": false,
+         "is_multiline": false, "size_in_bytes": 5, "paste_count": 0, "tags": null},
+        {"id": 2, "content": "second", "preview_content": "second",
+         "content_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+         "clip_type": "text", "source_app": null, "timestamp": "2024-01-02 00:00:00",
+         "is_bookmarked": false, "was_trimmed": false, "has_leading_whitespace": false,
+         "is_multiline": false, "size_in_bytes": 6, "paste_count": 0, "tags": null}
+    ]"#;
+    let result = db
+        .with(|conn| cliptoo_core::export::import_json(conn, json.as_bytes()))
+        .await;
+    assert!(result.is_err(), "insert error must fail the import");
+
+    let count: i64 = db
+        .with(|conn| Ok(conn.query_row("SELECT COUNT(*) FROM clips", [], |row| row.get(0))?))
+        .await
+        .unwrap();
+    assert_eq!(count, 0, "all rows must be rolled back");
+    let unique: String = db
+        .with(|conn| {
+            Ok(conn.query_row(
+                "SELECT Value FROM stats WHERE Key = 'UniqueClipsEver'",
+                [],
+                |row| row.get(0),
+            )?)
+        })
+        .await
+        .unwrap();
+    assert_eq!(unique, "0", "UniqueClipsEver must not change");
+
+    clean_up(&dir);
+}
+
+/// An oversized import file is refused before it is read or materialised.
+#[tokio::test]
+async fn import_rejects_oversized_files() {
+    const ONE_OVER_LIMIT: u64 = 256 * 1024 * 1024 + 1;
+
+    let dir = std::env::temp_dir().join(format!("cliptoo_impsize_{}", std::process::id()));
+    clean_up(&dir);
+    let db = Arc::new(DbPool::open(&dir).unwrap());
+
+    // Sparse file: reports the huge length without allocating real space.
+    let path = dir.with_extension("big.json");
+    let f = std::fs::File::create(&path).unwrap();
+    f.set_len(ONE_OVER_LIMIT).unwrap();
+    drop(f);
+
+    let err = cliptoo_core::export::import_from_file(&db, &path)
+        .await
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("byte limit"),
+        "unexpected error: {err}"
+    );
+
+    clean_up(&dir);
+    let _ = std::fs::remove_file(&path);
+}
