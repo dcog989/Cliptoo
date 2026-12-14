@@ -4,6 +4,8 @@
 // the window.
 
 import { Theme } from "Theme.slint";
+import { ListNav } from "ListNav.slint";
+import { MenuSurface } from "MenuSurface.slint";
 import { MenuRow } from "MenuRow.slint";
 
 export component HamburgerMenu {
@@ -17,14 +19,7 @@ export component HamburgerMenu {
 
     // Wrap around so Down at the last row lands on the first.
     public function move-selection(delta: int) {
-        let next = root.selected + delta;
-        if (next < 0) {
-            root.selected = root.row-count - 1;
-        } else if (next >= root.row-count) {
-            root.selected = 0;
-        } else {
-            root.selected = next;
-        }
+        root.selected = ListNav.move(root.selected, delta, root.row-count);
     }
 
     public function select-first() {
@@ -51,12 +46,7 @@ export component HamburgerMenu {
     // popup is content-driven yet has an explicit width (Qt backend).
     out property <length> menu-width: menu-root.preferred-width;
 
-    menu-root := Rectangle {
-        border-radius: Theme.border-radius;
-        background: Theme.bg-header;
-        border-width: 1px;
-        border-color: Theme.border-subtle;
-
+    menu-root := MenuSurface {
         VerticalLayout {
             padding: Theme.menu-padding;
             spacing: 2px;

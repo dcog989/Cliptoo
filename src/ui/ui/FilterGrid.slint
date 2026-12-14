@@ -1,5 +1,6 @@
 import { Theme } from "Theme.slint";
 import { ClipTypeMap } from "ClipTypes.slint";
+import { ListNav } from "ListNav.slint";
 
 export component FilterGrid {
     in property <string> active-filter: "all";
@@ -13,24 +14,7 @@ export component FilterGrid {
 
     // Wrap around so Left/Down at the last cell lands on the first.
     public function move-selection(delta: int) {
-        let count = ClipTypeMap.filter-keys.length;
-        if (count > 0) {
-            // selected == -1 is the untouched state: start at the top for a
-            // forward move and at the bottom for a backward one instead of
-            // adding the delta to the sentinel.
-            if (root.selected < 0) {
-                root.selected = delta >= 0 ? 0 : count - 1;
-                return;
-            }
-            let next = root.selected + delta;
-            if (next < 0) {
-                root.selected = count - 1;
-            } else if (next >= count) {
-                root.selected = 0;
-            } else {
-                root.selected = next;
-            }
-        }
+        root.selected = ListNav.move(root.selected, delta, ClipTypeMap.filter-keys.length);
     }
 
     public function activate-selected() {

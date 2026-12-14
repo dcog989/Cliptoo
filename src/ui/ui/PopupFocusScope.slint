@@ -1,0 +1,43 @@
+// PopupFocusScope.slint — focus/keyboard scaffolding shared by PopupWindow
+// menus.
+//
+// Owns the Escape-to-dismiss scope, the armed 1ms focus transfer and optional
+// key handling. Callers place the menu content inside and handle arrow/Enter
+// keys through `key-handled`.
+
+export component PopupFocusScope inherits FocusScope {
+    in-out property <bool> focus-armed: false;
+
+    callback escape-pressed;
+    // Called after focus lands so the caller can reset selection/geometry.
+    callback armed;
+    // Return true when the key was consumed.
+    callback key-handled(KeyEvent) -> bool;
+
+    width: 100%;
+    height: 100%;
+    focus-on-click: false;
+
+    key-pressed(e) => {
+        if (e.text == Key.Escape) {
+            root.escape-pressed();
+            accept
+        } else if (root.key-handled(e)) {
+            accept
+        } else {
+            reject
+        }
+    }
+
+    focus-timer := Timer {
+        interval: 1ms;
+        running: root.focus-armed;
+        triggered => {
+            root.focus();
+            root.armed();
+            root.focus-armed = false;
+        }
+    }
+
+    @children
+}

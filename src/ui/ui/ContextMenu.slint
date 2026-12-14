@@ -6,6 +6,8 @@
 
 import { Theme } from "Theme.slint";
 import { ClipTypeMap } from "ClipTypes.slint";
+import { ListNav } from "ListNav.slint";
+import { MenuSurface } from "MenuSurface.slint";
 import { MenuRow, MenuSeparator } from "MenuRow.slint";
 
 export component ContextMenu {
@@ -94,14 +96,7 @@ export component ContextMenu {
     // Wrap around so Down at the last row lands on the first.
     public function move-selection(delta: int) {
         root.delete-armed = false;
-        let next = root.selected + delta;
-        if (next < 0) {
-            root.selected = root.row-count - 1;
-        } else if (next >= root.row-count) {
-            root.selected = 0;
-        } else {
-            root.selected = next;
-        }
+        root.selected = ListNav.move(root.selected, delta, root.row-count);
     }
 
     public function select-first() {
@@ -192,15 +187,7 @@ export component ContextMenu {
         return root.row-count * Theme.menu-row-height + seps * Theme.menu-separator-height + Theme.menu-padding * 2;
     }
 
-    menu-root := Rectangle {
-        border-radius: Theme.border-radius;
-        background: Theme.bg-header;
-        border-width: 1px;
-        border-color: Theme.border-subtle;
-        drop-shadow-blur: 12px;
-        drop-shadow-color: Theme.shadow;
-        drop-shadow-offset-y: 4px;
-
+    menu-root := MenuSurface {
         VerticalLayout {
             alignment: start;
             padding: 4px;
