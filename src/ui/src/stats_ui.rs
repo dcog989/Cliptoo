@@ -77,9 +77,9 @@ pub fn refresh(
             .with(|conn| {
                 Ok(Stats {
                     total: queries::count_clips(conn)?,
-                    created: stats::get_stat(conn, stats::KEY_CREATION)?,
-                    copies: stats::get_stat(conn, stats::KEY_UNIQUE_CLIPS_EVER)?,
-                    pastes: stats::get_stat(conn, stats::KEY_PASTE_COUNT)?,
+                    created: queries::get_stat(conn, stats::KEY_CREATION)?,
+                    copies: queries::get_stat(conn, stats::KEY_UNIQUE_CLIPS_EVER)?,
+                    pastes: queries::get_stat(conn, stats::KEY_PASTE_COUNT)?,
                 })
             })
             .await;

@@ -647,6 +647,30 @@ pub fn count_clips(conn: &Connection) -> Result<i64> {
     Ok(n)
 }
 
+pub fn get_stat(conn: &Connection, key: &str) -> Result<Option<String>> {
+    let result = conn.query_row(
+        "SELECT Value FROM stats WHERE Key = ?1",
+        params![key],
+        |row| row.get(0),
+    );
+    match result {
+        Ok(v) => Ok(Some(v)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Atomically increment an integer stat.
+///
+pub fn increment_stat(conn: &Connection, key: &str) -> Result<()> {
+    conn.execute(
+        "INSERT INTO stats (Key, Value) VALUES (?1, 1)
+         ON CONFLICT(Key) DO UPDATE SET Value = CAST(CAST(Value AS INTEGER) + 1 AS TEXT)",
+        params![key],
+    )?;
+    Ok(())
+}
+
 /// Atomically counts a paste and, when `move_to_top`, timestamps the clip to
 /// the top. Also bumps the global paste counter. Always counts, whatever the
 /// reorder setting says — only the reorder is optional.
@@ -665,7 +689,7 @@ pub fn record_paste(conn: &Connection, id: i64, move_to_top: bool) -> Result<()>
             params![id],
         )?;
     }
-    crate::stats::increment_stat(&tx, crate::stats::KEY_PASTE_COUNT)?;
+    increment_stat(&tx, crate::stats::KEY_PASTE_COUNT)?;
     tx.commit()?;
     Ok(())
 }

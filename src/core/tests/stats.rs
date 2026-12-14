@@ -45,7 +45,7 @@ async fn record_paste_bumps_global_paste_counter() {
         .unwrap();
 
     let pastes = db
-        .with(|conn| stats::get_stat(conn, stats::KEY_PASTE_COUNT))
+        .with(|conn| queries::get_stat(conn, stats::KEY_PASTE_COUNT))
         .await
         .unwrap();
     assert_eq!(pastes.unwrap(), "2");
@@ -79,7 +79,7 @@ async fn record_paste_bumps_global_paste_counter() {
         .await
         .unwrap();
     let pastes = db
-        .with(|conn| stats::get_stat(conn, stats::KEY_PASTE_COUNT))
+        .with(|conn| queries::get_stat(conn, stats::KEY_PASTE_COUNT))
         .await
         .unwrap();
     assert_eq!(pastes.unwrap(), "3");
@@ -109,22 +109,22 @@ async fn increment_stat_upserts_and_accumulates() {
     let db = DbPool::open(&dir).unwrap();
 
     let key = "TestCounter";
-    db.with(|conn| stats::increment_stat(conn, key))
+    db.with(|conn| queries::increment_stat(conn, key))
         .await
         .unwrap();
-    db.with(|conn| stats::increment_stat(conn, key))
+    db.with(|conn| queries::increment_stat(conn, key))
         .await
         .unwrap();
-    db.with(|conn| stats::increment_stat(conn, key))
+    db.with(|conn| queries::increment_stat(conn, key))
         .await
         .unwrap();
 
-    let value = db.with(|conn| stats::get_stat(conn, key)).await.unwrap();
+    let value = db.with(|conn| queries::get_stat(conn, key)).await.unwrap();
     assert_eq!(value.unwrap(), "3");
 
     // A missing key reads as None.
     let missing = db
-        .with(|conn| stats::get_stat(conn, "NoSuchKey"))
+        .with(|conn| queries::get_stat(conn, "NoSuchKey"))
         .await
         .unwrap();
     assert_eq!(missing, None);

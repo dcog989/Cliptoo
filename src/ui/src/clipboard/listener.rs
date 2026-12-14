@@ -731,7 +731,10 @@ async fn insert_clip_with_stat(
             timestamp,
         )?;
         if inserted {
-            cliptoo_core::stats::increment_stat(&tx, cliptoo_core::stats::KEY_UNIQUE_CLIPS_EVER)?;
+            cliptoo_core::db::queries::increment_stat(
+                &tx,
+                cliptoo_core::stats::KEY_UNIQUE_CLIPS_EVER,
+            )?;
         }
         tx.commit()?;
         Ok(inserted)
