@@ -14,20 +14,41 @@ use slint::Color;
 /// Primary surface the accent is applied on (background).
 pub(super) const BG_PRIMARY_DARK: (u8, u8, u8) = (0x18, 0x18, 0x18);
 pub(super) const BG_PRIMARY_LIGHT: (u8, u8, u8) = (0xF5, 0xF5, 0xF5);
-
-/// The lightest surface in dark mode that accent text is drawn on.
-pub(super) const BG_INPUT_DARK: (u8, u8, u8) = (0x24, 0x24, 0x24);
-/// The darkest surface in light mode that accent text is drawn on.
-pub(super) const BG_HEADER_LIGHT: (u8, u8, u8) = (0xE8, 0xE8, 0xE8);
-
-#[cfg(test)]
 pub(super) const BG_HEADER_DARK: (u8, u8, u8) = (0x12, 0x12, 0x12);
-#[cfg(test)]
+pub(super) const BG_HEADER_LIGHT: (u8, u8, u8) = (0xE8, 0xE8, 0xE8);
 pub(super) const BG_ROW_ALT_DARK: (u8, u8, u8) = (0x1C, 0x1C, 0x1C);
-#[cfg(test)]
 pub(super) const BG_ROW_ALT_LIGHT: (u8, u8, u8) = (0xEE, 0xEE, 0xEE);
-#[cfg(test)]
+pub(super) const BG_ROW_HOVER_DARK: (u8, u8, u8) = (0x2D, 0x2D, 0x2D);
+pub(super) const BG_ROW_HOVER_LIGHT: (u8, u8, u8) = (0xE2, 0xE2, 0xE2);
+pub(super) const BG_INPUT_DARK: (u8, u8, u8) = (0x24, 0x24, 0x24);
 pub(super) const BG_INPUT_LIGHT: (u8, u8, u8) = (0xFF, 0xFF, 0xFF);
+
+/// OKLCH lightness of the accent-tinted selected-row surface, per mode.
+const ROW_SELECTED_L_DARK: f64 = 0.32;
+const ROW_SELECTED_L_LIGHT: f64 = 0.88;
+
+/// Selected-row surface derived from the accent's OKLCH components. The
+/// chroma keeps the accent's C/L ratio so the tint reads as the same accent.
+pub(super) fn selected_row_surface(
+    accent_l: f64,
+    accent_c: f64,
+    accent_h: f64,
+    is_dark: bool,
+) -> (u8, u8, u8) {
+    let row_l = if is_dark {
+        ROW_SELECTED_L_DARK
+    } else {
+        ROW_SELECTED_L_LIGHT
+    };
+    let chroma = if accent_l > 0.0 {
+        accent_c * row_l / accent_l
+    } else {
+        accent_c
+    };
+    let [r, g, b] = oklch_to_srgb_bytes(row_l, chroma, accent_h);
+    (r, g, b)
+}
+
 /// Selected-row surface for the default accent. It is derived from the picked
 /// accent in the running app, so this fixed value only anchors tests.
 #[cfg(test)]
@@ -35,36 +56,43 @@ pub(super) const BG_ROW_SELECTED_DARK: (u8, u8, u8) = (0x30, 0x29, 0x5F);
 #[cfg(test)]
 pub(super) const BG_ROW_SELECTED_LIGHT: (u8, u8, u8) = (0xD3, 0xD3, 0xFF);
 
-/// The surface the accent's text grade must survive: the lightest in dark mode
-/// and the darkest in light mode. `accent-primary` is drawn on the page, the
-/// header, the alternate row and the input field, so the worst one sets the
-/// adjustment for all of them.
-pub(super) fn text_surface(is_dark: bool) -> (u8, u8, u8) {
-    if is_dark {
-        BG_INPUT_DARK
-    } else {
-        BG_HEADER_LIGHT
-    }
-}
-
-/// Every text surface the accent is drawn on, for tests.
-#[cfg(test)]
-pub(super) fn text_surfaces(is_dark: bool) -> [(u8, u8, u8); 4] {
+/// Every surface an accent-derived colour is drawn on: page, header, alternate
+/// row, hover row, input and the accent-tinted selected row.
+pub(super) fn accent_surfaces(is_dark: bool, selected: (u8, u8, u8)) -> [(u8, u8, u8); 6] {
     if is_dark {
         [
             BG_PRIMARY_DARK,
             BG_HEADER_DARK,
             BG_ROW_ALT_DARK,
+            BG_ROW_HOVER_DARK,
             BG_INPUT_DARK,
+            selected,
         ]
     } else {
         [
             BG_PRIMARY_LIGHT,
             BG_HEADER_LIGHT,
             BG_ROW_ALT_LIGHT,
+            BG_ROW_HOVER_LIGHT,
             BG_INPUT_LIGHT,
+            selected,
         ]
     }
+}
+
+/// The worst surface from [`accent_surfaces`] for white/black contrast: the
+/// lightest in dark mode and the darkest in light mode. Calibrating against it
+/// keeps accent text above the floor on every surface it is drawn on.
+pub(super) fn worst_text_surface(is_dark: bool, selected: (u8, u8, u8)) -> (u8, u8, u8) {
+    let headroom = |bg: (u8, u8, u8)| {
+        apca_contrast(WHITE, bg)
+            .abs()
+            .max(apca_contrast(BLACK, bg).abs())
+    };
+    accent_surfaces(is_dark, selected)
+        .into_iter()
+        .min_by(|a, b| headroom(*a).total_cmp(&headroom(*b)))
+        .expect("accent surface list is non-empty")
 }
 
 /// APCA floor for accent used as text or a thin stroke (APCA's "any text /
@@ -203,6 +231,52 @@ pub(super) fn contrast_safe_accent(
     }
 }
 
+/// Background of a black or white foreground drawn on `rgb`, for tests.
+fn best_fg_contrast(rgb: (u8, u8, u8)) -> f64 {
+    apca_contrast(WHITE, rgb)
+        .abs()
+        .max(apca_contrast(BLACK, rgb).abs())
+}
+
+/// A filled accent shape must clear [`FILL_MIN_LC`] against the surface and
+/// also leave white or black foreground text (`accent-fg`) at
+/// [`TEXT_MIN_LC`]. Most picks already do; a mid-tone pick can pass the fill
+/// floor while capping its foreground around Lc 55, so push its lightness
+/// further from the surface until one foreground clears the text floor.
+pub(super) fn contrast_safe_fill(l: f64, c: f64, h: f64, bg: (u8, u8, u8)) -> [u8; 3] {
+    let fill_l = contrast_safe_lightness(l, c, h, bg, FILL_MIN_LC).unwrap_or(l);
+    let fill = oklch_to_srgb_bytes(fill_l, c, h);
+    if best_fg_contrast((fill[0], fill[1], fill[2])) >= TEXT_MIN_LC {
+        return fill;
+    }
+
+    let lighten = apca_contrast(WHITE, bg).abs() >= apca_contrast(BLACK, bg).abs();
+    let (mut low, mut high) = if lighten {
+        (fill_l, 1.0)
+    } else {
+        (0.0, fill_l)
+    };
+    let meets = |candidate_l: f64| -> bool {
+        let [r, g, b] = oklch_to_srgb_bytes(candidate_l, c, h);
+        best_fg_contrast((r, g, b)) >= TEXT_MIN_LC
+    };
+    for _ in 0..CONTRAST_SEARCH_ITERS {
+        let mid = (low + high) / 2.0;
+        if meets(mid) {
+            if lighten {
+                high = mid;
+            } else {
+                low = mid;
+            }
+        } else if lighten {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    oklch_to_srgb_bytes(if lighten { high } else { low }, c, h)
+}
+
 /// The OKLCH lightness (hue and chroma held fixed) whose APCA contrast against
 /// `bg` first reaches `min_lc`. The search moves toward whichever end of the
 /// range (white or black) has more contrast against `bg`, so a colour already
@@ -274,19 +348,28 @@ pub(super) fn bg_primary(is_dark: bool) -> (u8, u8, u8) {
 #[cfg(test)]
 mod tests {
     use super::{
-        BLACK, FILL_MIN_LC, MATCH_HIGHLIGHT_LC, TEXT_MIN_LC, WHITE, apca_contrast, apca_luma,
-        contrast_safe_accent, match_highlight, select_accent_fg, text_surface, text_surfaces,
+        BLACK, FILL_MIN_LC, MATCH_HIGHLIGHT_LC, TEXT_MIN_LC, WHITE, accent_surfaces, apca_contrast,
+        apca_luma, bg_primary, contrast_safe_accent, contrast_safe_fill, match_highlight,
+        select_accent_fg, selected_row_surface, worst_text_surface,
     };
     use cliptoo_core::color::srgb_bytes_to_oklch;
 
-    const DARK_BG: (u8, u8, u8) = (0x18, 0x18, 0x18);
-    const LIGHT_BG: (u8, u8, u8) = (0xF5, 0xF5, 0xF5);
+    const SAMPLE_ACCENTS: [(u8, u8, u8); 9] = [
+        (0x7C, 0x6E, 0xE6),
+        (0x1A, 0x23, 0x7E),
+        (0xFF, 0xE6, 0x00),
+        (0x80, 0x80, 0x80),
+        (0xA3, 0xA3, 0xA3),
+        (0xDA, 0x44, 0x53),
+        (0x1D, 0x99, 0xF3),
+        WHITE,
+        BLACK,
+    ];
 
     /// Chroma floor asserted for the highlight. Lower than
-    /// [`MATCH_HIGHLIGHT_CHROMA`] because the sRGB gamut, not the requested
-    /// chroma, is the binding constraint once [`MATCH_HIGHLIGHT_LC`] forces a
-    /// light colour: hue 285 on [`DARK_BG`] lands at L* 0.852, where the gamut
-    /// tops out at 0.076 — and the highlight reaches exactly that.
+    /// [`super::MATCH_HIGHLIGHT_CHROMA`] because the sRGB gamut, not the
+    /// requested chroma, is the binding constraint once
+    /// [`MATCH_HIGHLIGHT_LC`] forces a light colour on a dark surface.
     const MIN_MATCH_HIGHLIGHT_CHROMA: f64 = 0.07;
 
     #[test]
@@ -322,49 +405,53 @@ mod tests {
         contrast_safe_accent(rgb, l, c, h, bg, min_lc)
     }
 
+    fn selected_and_worst(rgb: (u8, u8, u8), is_dark: bool) -> ((u8, u8, u8), (u8, u8, u8)) {
+        let (l, c, h) = srgb_bytes_to_oklch(rgb.0, rgb.1, rgb.2);
+        let selected = selected_row_surface(l, c, h, is_dark);
+        (selected, worst_text_surface(is_dark, selected))
+    }
+
     #[test]
     fn adjusted_accent_meets_min_lc_on_dark_surface() {
-        for rgb in [
-            (0x7C, 0x6E, 0xE6),
-            (0x1A, 0x23, 0x7E),
-            (0xFF, 0xE6, 0x00),
-            (0x80, 0x80, 0x80),
-        ] {
-            let (_, out) = adjusted(rgb, DARK_BG, TEXT_MIN_LC);
-            let lc = apca_contrast(out, DARK_BG).abs();
+        let bg = bg_primary(true);
+        for rgb in SAMPLE_ACCENTS {
+            let (_, out) = adjusted(rgb, bg, TEXT_MIN_LC);
+            let lc = apca_contrast(out, bg).abs();
             assert!(lc >= TEXT_MIN_LC - 0.1, "rgb {rgb:?} on dark: Lc {lc}");
         }
     }
 
     #[test]
     fn adjusted_accent_meets_min_lc_on_light_surface() {
-        for rgb in [
-            (0x7C, 0x6E, 0xE6),
-            (0x1A, 0x23, 0x7E),
-            (0xFF, 0xE6, 0x00),
-            (0x80, 0x80, 0x80),
-        ] {
-            let (_, out) = adjusted(rgb, LIGHT_BG, TEXT_MIN_LC);
-            let lc = apca_contrast(out, LIGHT_BG).abs();
+        let bg = bg_primary(false);
+        for rgb in SAMPLE_ACCENTS {
+            let (_, out) = adjusted(rgb, bg, TEXT_MIN_LC);
+            let lc = apca_contrast(out, bg).abs();
             assert!(lc >= TEXT_MIN_LC - 0.1, "rgb {rgb:?} on light: Lc {lc}");
         }
     }
 
     #[test]
-    fn fill_accent_meets_min_lc_on_every_text_surface() {
+    fn fill_and_foreground_clear_their_floors_on_every_surface() {
         for is_dark in [true, false] {
-            let reference = text_surface(is_dark);
-            for rgb in [
-                (0x7C, 0x6E, 0xE6),
-                (0x1A, 0x23, 0x7E),
-                (0xFF, 0xE6, 0x00),
-                (0x80, 0x80, 0x80),
-            ] {
-                let (_, out) = adjusted(rgb, reference, FILL_MIN_LC);
-                for bg in text_surfaces(is_dark) {
-                    let lc = apca_contrast(out, bg).abs();
-                    assert!(lc >= FILL_MIN_LC - 0.1, "rgb {rgb:?} on {bg:?}: Lc {lc}");
+            for rgb in SAMPLE_ACCENTS {
+                let (l, c, h) = srgb_bytes_to_oklch(rgb.0, rgb.1, rgb.2);
+                let (selected, worst) = selected_and_worst(rgb, is_dark);
+                let fill = contrast_safe_fill(l, c, h, worst);
+                for bg in accent_surfaces(is_dark, selected) {
+                    let lc = apca_contrast((fill[0], fill[1], fill[2]), bg).abs();
+                    assert!(
+                        lc >= FILL_MIN_LC - 0.1,
+                        "fill {fill:?} for {rgb:?} on {bg:?}: Lc {lc}"
+                    );
                 }
+                let fg_lc = apca_contrast(WHITE, (fill[0], fill[1], fill[2]))
+                    .abs()
+                    .max(apca_contrast(BLACK, (fill[0], fill[1], fill[2])).abs());
+                assert!(
+                    fg_lc >= TEXT_MIN_LC - 0.1,
+                    "foreground on fill {fill:?} for {rgb:?}: Lc {fg_lc}"
+                );
             }
         }
     }
@@ -372,21 +459,14 @@ mod tests {
     #[test]
     fn accent_text_clears_every_text_surface() {
         // The text grade is computed against the worst surface it is drawn on,
-        // so it must clear the floor on the page, header, alternate row and
-        // input field. White-on-light and black-on-dark are the cases the old
-        // direction check missed.
+        // so it must clear the floor on every surface, including the hover row
+        // and the accent-tinted selected row.
         for is_dark in [true, false] {
-            let reference = text_surface(is_dark);
-            for rgb in [
-                (0x7C, 0x6E, 0xE6),
-                (0x1A, 0x23, 0x7E),
-                (0xFF, 0xE6, 0x00),
-                (0x80, 0x80, 0x80),
-                WHITE,
-                BLACK,
-            ] {
-                let (_, out) = adjusted(rgb, reference, TEXT_MIN_LC);
-                for bg in text_surfaces(is_dark) {
+            for rgb in SAMPLE_ACCENTS {
+                let (l, c, h) = srgb_bytes_to_oklch(rgb.0, rgb.1, rgb.2);
+                let (selected, worst) = selected_and_worst(rgb, is_dark);
+                let (_, out) = contrast_safe_accent(rgb, l, c, h, worst, TEXT_MIN_LC);
+                for bg in accent_surfaces(is_dark, selected) {
                     let lc = apca_contrast(out, bg).abs();
                     assert!(lc >= TEXT_MIN_LC - 0.1, "rgb {rgb:?} on {bg:?}: Lc {lc}");
                 }
@@ -397,33 +477,41 @@ mod tests {
     #[test]
     fn extreme_accents_are_pushed_to_the_usable_side() {
         // A white accent on a light page must darken, not stay white.
-        let (_, out) = adjusted(WHITE, text_surface(false), TEXT_MIN_LC);
+        let (_, worst) = selected_and_worst(WHITE, false);
+        let (_, out) = adjusted(WHITE, worst, TEXT_MIN_LC);
         assert!(apca_luma(out.0, out.1, out.2) < apca_luma(WHITE.0, WHITE.1, WHITE.2));
 
         // A black accent on a dark page must lighten, not stay black.
-        let (_, out) = adjusted(BLACK, text_surface(true), TEXT_MIN_LC);
+        let (_, worst) = selected_and_worst(BLACK, true);
+        let (_, out) = adjusted(BLACK, worst, TEXT_MIN_LC);
         assert!(apca_luma(out.0, out.1, out.2) > apca_luma(BLACK.0, BLACK.1, BLACK.2));
     }
 
     #[test]
     fn fill_accent_keeps_the_picked_color() {
         // The point of the lower fill floor: an accent that is already visible
-        // on the page must survive as a filled shape instead of being lightened
-        // into a pastel (which is what the text-grade floor did).
-        for rgb in [(0x7C, 0x6E, 0xE6), (0xDA, 0x44, 0x53), (0x1D, 0x99, 0xF3)] {
-            let (_, out) = adjusted(rgb, text_surface(true), FILL_MIN_LC);
-            assert_eq!(out, rgb, "fill accent shifted for {rgb:?}");
+        // on every surface must survive as a filled shape instead of being
+        // lightened into a pastel (which is what the text-grade floor did).
+        for rgb in [(0x1D, 0x99, 0xF3), (0xFF, 0xE6, 0x00), (0x00, 0xC8, 0x64)] {
+            let (l, c, h) = srgb_bytes_to_oklch(rgb.0, rgb.1, rgb.2);
+            let (_, worst) = selected_and_worst(rgb, true);
+            let out = contrast_safe_fill(l, c, h, worst);
+            assert_eq!(
+                out,
+                [rgb.0, rgb.1, rgb.2],
+                "fill accent shifted for {rgb:?}"
+            );
         }
     }
 
     #[test]
     fn dark_accent_lightens_and_light_accent_darkens() {
         // Navy is unreadable on the dark surface: it must lighten.
-        let (_, out) = adjusted((0x1A, 0x23, 0x7E), DARK_BG, TEXT_MIN_LC);
+        let (_, out) = adjusted((0x1A, 0x23, 0x7E), bg_primary(true), TEXT_MIN_LC);
         assert!(apca_luma(out.0, out.1, out.2) > apca_luma(0x1A, 0x23, 0x7E));
 
         // Bright yellow is unreadable on the light surface: it must darken.
-        let (_, out) = adjusted((0xFF, 0xE6, 0x00), LIGHT_BG, TEXT_MIN_LC);
+        let (_, out) = adjusted((0xFF, 0xE6, 0x00), bg_primary(false), TEXT_MIN_LC);
         assert!(apca_luma(out.0, out.1, out.2) < apca_luma(0xFF, 0xE6, 0x00));
     }
 
@@ -431,7 +519,7 @@ mod tests {
     fn hue_is_preserved_through_adjustment() {
         let rgb = (0x1A, 0x23, 0x7E);
         let (l, c, h) = srgb_bytes_to_oklch(rgb.0, rgb.1, rgb.2);
-        let (_, out) = contrast_safe_accent(rgb, l, c, h, DARK_BG, TEXT_MIN_LC);
+        let (_, out) = contrast_safe_accent(rgb, l, c, h, bg_primary(true), TEXT_MIN_LC);
         let (_, _, out_h) = srgb_bytes_to_oklch(out.0, out.1, out.2);
         let delta = (out_h - h).abs().min(360.0 - (out_h - h).abs());
         assert!(delta < 5.0, "hue drifted {h} -> {out_h}");
@@ -445,7 +533,7 @@ mod tests {
     fn match_highlight_keeps_strong_chroma() {
         // A near-grey accent hue still yields a chromatic highlight: the fixed
         // chroma floor is what separates the match from achromatic body text.
-        for bg in [DARK_BG, LIGHT_BG] {
+        for bg in [bg_primary(true), bg_primary(false)] {
             let (r, g, b) = bytes(match_highlight(285.0, bg));
             let (_, out_c, _) = srgb_bytes_to_oklch(r, g, b);
             assert!(
@@ -456,15 +544,19 @@ mod tests {
     }
 
     #[test]
-    fn match_highlight_meets_lc_on_both_surfaces() {
-        for bg in [DARK_BG, LIGHT_BG] {
-            for hue in [25.0, 85.0, 145.0, 205.0, 265.0, 325.0] {
-                let (r, g, b) = bytes(match_highlight(hue, bg));
-                let lc = apca_contrast((r, g, b), bg).abs();
-                assert!(
-                    lc >= MATCH_HIGHLIGHT_LC - 0.5,
-                    "hue {hue} on {bg:?}: Lc {lc}"
-                );
+    fn match_highlight_meets_lc_on_every_surface() {
+        for is_dark in [true, false] {
+            for rgb in SAMPLE_ACCENTS {
+                let (_, _, hue) = srgb_bytes_to_oklch(rgb.0, rgb.1, rgb.2);
+                let (selected, worst) = selected_and_worst(rgb, is_dark);
+                let (r, g, b) = bytes(match_highlight(hue, worst));
+                for bg in accent_surfaces(is_dark, selected) {
+                    let lc = apca_contrast((r, g, b), bg).abs();
+                    assert!(
+                        lc >= MATCH_HIGHLIGHT_LC - 0.5,
+                        "accent {rgb:?} on {bg:?}: Lc {lc}"
+                    );
+                }
             }
         }
     }
