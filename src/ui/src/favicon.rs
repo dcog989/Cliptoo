@@ -62,6 +62,9 @@ fn is_fetchable_url(url: &str) -> bool {
     let Ok(parsed) = url::Url::parse(url) else {
         return false;
     };
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return false;
+    }
     match parsed.host() {
         Some(url::Host::Domain(domain)) => {
             let domain = domain.trim_end_matches('.');
@@ -259,26 +262,35 @@ async fn store_favicon(
     dark: bool,
     html: Option<&str>,
 ) -> Option<PathBuf> {
+    // The local/LAN ban covers the whole fetch, including the root-icon and
+    // DuckDuckGo fallbacks: otherwise a private hostname would still be sent
+    // to the public icon proxy.
+    if !is_fetchable_url(url) {
+        return None;
+    }
     let mut fetched = false;
-    match html {
-        Some(html) => {
-            if dark && fetch_dark_favicon(client, url, fav_dir, fav_path, html).await {
-                fetched = true;
-            }
-            if !fetched && fetch_site_favicon(client, url, fav_dir, fav_path, html).await {
-                fetched = true;
-            }
+    let mut budget = MAX_FAVICON_CANDIDATES;
+    if let Some(html) = html {
+        if dark {
+            let (ok, used) = fetch_dark_favicon(client, url, fav_dir, fav_path, html, budget).await;
+            budget = budget.saturating_sub(used);
+            fetched = ok;
         }
-        // No page, so no declarations to read. The conventional root icon costs
-        // one request and is the same path a browser falls back to; sites behind
-        // a bot filter that 404s their HTML (crates.io) still serve it.
-        None => {
-            if let Some(root) = root_favicon_url(url)
-                && fetch_icon(client, &root, fav_dir, fav_path).await
-            {
-                fetched = true;
-            }
+        if !fetched
+            && budget > 0
+            && fetch_site_favicon(client, url, fav_dir, fav_path, html, budget).await
+        {
+            fetched = true;
         }
+    }
+    // The conventional root icon costs one request and is the same path a
+    // browser falls back to; sites behind a bot filter that 404s their HTML
+    // (crates.io), and pages that declare no icon, still serve it.
+    if !fetched
+        && let Some(root) = root_favicon_url(url)
+        && fetch_icon(client, &root, fav_dir, fav_path).await
+    {
+        fetched = true;
     }
     if !fetched {
         let domain = extract_domain(url)?;
@@ -294,14 +306,7 @@ async fn store_favicon(
 /// Download a page for its title and icon declarations. Local and private
 /// addresses are refused: a copied link can point at the user's own machine.
 async fn fetch_page(client: &reqwest::Client, url: &str) -> Option<String> {
-    if !is_fetchable_url(url) {
-        return None;
-    }
-    let resp = client.get(url).send().await.ok()?;
-    if !resp.status().is_success() {
-        return None;
-    }
-    let bytes = read_body_capped(resp).await?;
+    let bytes = download_bytes(client, url).await?;
     Some(String::from_utf8_lossy_owned(bytes))
 }
 
@@ -330,7 +335,8 @@ fn page_title(html: &str) -> Option<String> {
 /// varies, so each `<link>` tag is captured whole and its attributes inspected
 /// individually.
 const LINK_TAG_RE: &str = r"(?is)<link\b[^>]*>";
-const LINK_ATTR_RE: &str = r#"(?is)\b(rel|media|href|data-base-href)\s*=\s*["']([^"']*)["']"#;
+const LINK_ATTR_RE: &str =
+    r#"(?is)(?:^|\s)(rel|media|href|data-base-href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))"#;
 
 /// Extensions tried for a `-dark` sibling, matching the common asset naming.
 const DARK_PROBE_EXTENSIONS: [&str; 3] = ["png", "webp", "svg"];
@@ -339,9 +345,10 @@ const DARK_PROBE_EXTENSIONS: [&str; 3] = ["png", "webp", "svg"];
 /// inserted (`favicon.svg` → `favicon-dark.svg`).
 const ICON_EXTENSIONS: [&str; 8] = ["avif", "gif", "ico", "jpeg", "jpg", "png", "svg", "webp"];
 
-/// Every declared icon costs one probe per extension. Cap the fan-out so a
-/// page declaring many sizes does not fire dozens of requests on one hover.
-const MAX_DARK_FAVICON_PROBES: usize = 12;
+/// Every declared icon costs one HTTP request. Cap the fan-out so a hostile or
+/// sprawling page cannot pin one fetch task or fire dozens of requests on one
+/// hover.
+const MAX_FAVICON_CANDIDATES: usize = 12;
 
 /// Dark-variant favicon URL candidates from a already-downloaded page, as
 /// `(direct, probes)`. `direct` hrefs are declared dark-mode icons; `probes`
@@ -357,14 +364,17 @@ async fn fetch_dark_favicon(
     fav_dir: &Path,
     fav_path: &Path,
     html: &str,
-) -> bool {
+    max_attempts: usize,
+) -> (bool, usize) {
     let (direct, probes) = find_dark_favicon_candidates(html, base_url);
-    for url in direct.into_iter().chain(probes) {
+    let mut tried = 0;
+    for url in direct.into_iter().chain(probes).take(max_attempts) {
+        tried += 1;
         if fetch_icon(client, &url, fav_dir, fav_path).await {
-            return true;
+            return (true, tried);
         }
     }
-    false
+    (false, tried)
 }
 
 fn find_dark_favicon_candidates(html: &str, base_url: &str) -> DarkFaviconCandidates {
@@ -397,9 +407,12 @@ fn find_dark_favicon_candidates(html: &str, base_url: &str) -> DarkFaviconCandid
             }
         }
     }
+    direct.sort_unstable();
+    direct.dedup();
+    direct.truncate(MAX_FAVICON_CANDIDATES);
     probes.sort_unstable();
     probes.dedup();
-    probes.truncate(MAX_DARK_FAVICON_PROBES);
+    probes.truncate(MAX_FAVICON_CANDIDATES);
     (direct, probes)
 }
 
@@ -463,11 +476,16 @@ fn parse_link_tags(html: &str) -> Vec<LinkAttrs> {
         let mut href = None;
         let mut base = None;
         for a in attr_re.captures_iter(tag.as_str()) {
-            match &a[1] {
-                "rel" => rel = Some(a[2].to_ascii_lowercase()),
-                "media" => media = Some(a[2].to_ascii_lowercase()),
-                "href" => href = Some(a[2].to_string()),
-                "data-base-href" => base = Some(a[2].to_string()),
+            let value = a
+                .get(2)
+                .or_else(|| a.get(3))
+                .or_else(|| a.get(4))
+                .map_or("", |m| m.as_str());
+            match a[1].to_ascii_lowercase().as_str() {
+                "rel" => rel = Some(value.to_ascii_lowercase()),
+                "media" => media = Some(value.to_ascii_lowercase()),
+                "href" => href = Some(value.to_string()),
+                "data-base-href" => base = Some(value.to_string()),
                 _ => {}
             }
         }
@@ -487,11 +505,16 @@ async fn fetch_site_favicon(
     fav_dir: &Path,
     fav_path: &Path,
     html: &str,
+    max_attempts: usize,
 ) -> bool {
     // The spec's default icon is the last `rel="icon"` without a `sizes`
     // attribute; try from the end so an overriding declaration wins, then work
     // backwards through the rest.
-    for url in site_favicon_hrefs(html, base_url).into_iter().rev() {
+    for url in site_favicon_hrefs(html, base_url)
+        .into_iter()
+        .rev()
+        .take(max_attempts)
+    {
         if fetch_icon(client, &url, fav_dir, fav_path).await {
             return true;
         }
@@ -502,6 +525,7 @@ async fn fetch_site_favicon(
 /// Collect the site's non-dark declared icon URLs, in document order.
 fn site_favicon_hrefs(html: &str, base_url: &str) -> Vec<String> {
     let mut hrefs = Vec::new();
+    let mut seen = HashSet::new();
     for (rel, media, href, _) in parse_link_tags(html) {
         let Some(rel) = rel else {
             continue;
@@ -519,10 +543,15 @@ fn site_favicon_hrefs(html: &str, base_url: &str) -> Vec<String> {
         if href.starts_with("data:") {
             continue;
         }
-        if let Some(url) = resolve_url(base_url, href) {
+        if let Some(url) = resolve_url(base_url, href)
+            && seen.insert(url.clone())
+        {
             hrefs.push(url);
         }
     }
+    // Keep the last declarations: they override earlier ones.
+    let skip = hrefs.len().saturating_sub(MAX_FAVICON_CANDIDATES);
+    hrefs.drain(..skip);
     hrefs
 }
 
@@ -729,7 +758,10 @@ pub fn check_pending_favicons(ui: &crate::AppWindow, db: &Arc<DbPool>, favicons_
         let mut outcomes = Vec::new();
         let mut reload_keys = HashSet::new();
         let mut completed = 0usize;
-        while let Some(Some((clip_id, key, fetched))) = stream.next().await {
+        while let Some(item) = stream.next().await {
+            let Some((clip_id, key, fetched)) = item else {
+                continue;
+            };
             outcomes.push((clip_id, fetched));
             if fetched && let Some(key) = key {
                 reload_keys.insert(key);
@@ -788,6 +820,48 @@ mod tests {
         assert_eq!(tags[2].2.as_deref(), Some("//cdn.example.com/icon.svg"));
         // Non-icon stylesheet carries the data-base-href.
         assert_eq!(tags[3].3.as_deref(), Some("https://github.com/foo/bar"));
+    }
+
+    #[test]
+    fn parses_uppercase_and_unquoted_icon_links() {
+        let html = r#"
+            <LINK REL="icon" HREF="/upper.ico">
+            <link rel=icon href=/unquoted.ico data-base-href=https://github.com/foo/bar>
+        "#;
+        let tags = parse_link_tags(html);
+        assert_eq!(tags.len(), 2);
+        assert_eq!(tags[0].0.as_deref(), Some("icon"));
+        assert_eq!(tags[0].2.as_deref(), Some("/upper.ico"));
+        assert_eq!(tags[1].0.as_deref(), Some("icon"));
+        assert_eq!(tags[1].2.as_deref(), Some("/unquoted.ico"));
+        assert_eq!(tags[1].3.as_deref(), Some("https://github.com/foo/bar"));
+    }
+
+    #[test]
+    fn caps_and_dedups_favicon_candidates() {
+        let mut dark_html = String::new();
+        for i in 0..100 {
+            dark_html.push_str(&format!(
+                r#"<link rel="icon" media="(prefers-color-scheme: dark)" href="/dark{i}.svg">"#
+            ));
+        }
+        let (direct, probes) = find_dark_favicon_candidates(&dark_html, "https://example.com/");
+        assert_eq!(direct.len(), MAX_FAVICON_CANDIDATES);
+        assert!(probes.is_empty());
+
+        let mut site_html = String::new();
+        for i in 0..50 {
+            site_html.push_str(&format!(r#"<link rel="icon" href="/icon{i}.png">"#));
+        }
+        for _ in 0..50 {
+            site_html.push_str(r#"<link rel="icon" href="/repeat.png">"#);
+        }
+        let hrefs = site_favicon_hrefs(&site_html, "https://example.com/");
+        assert_eq!(hrefs.len(), MAX_FAVICON_CANDIDATES);
+        let mut unique = hrefs.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(unique.len(), hrefs.len(), "candidates must be deduplicated");
     }
 
     #[test]
@@ -966,6 +1040,7 @@ mod tests {
             "http://[::ffff:127.0.0.1]/",
             "http://[::ffff:100.64.0.1]/",
             "http://localhost.:8080/admin",
+            "ftp://example.com/file",
             "not a url",
         ] {
             assert!(!is_fetchable_url(url), "for {url}");
