@@ -91,6 +91,19 @@ pub fn percent_decode_path(s: &str) -> String {
     String::from_utf8(out).unwrap_or_else(|_| s.to_string())
 }
 
+/// Collapse runs of blank lines, keeping each remaining line verbatim.
+/// Shared by the HTML and RTF strippers so both produce the same preview shape.
+fn collapse_blank_lines(s: &str) -> String {
+    let mut out = String::new();
+    for line in s.lines().filter(|l| !l.trim().is_empty()) {
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str(line);
+    }
+    out
+}
+
 /// Parse a single hex digit; `None` for anything else or end of input.
 #[inline]
 pub(crate) fn hex_val(b: Option<&u8>) -> Option<u8> {
