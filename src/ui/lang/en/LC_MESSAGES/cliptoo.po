@@ -311,9 +311,9 @@ msgctxt "DatabasePage"
 msgid "Confirm Clear History!!"
 msgstr ""
 
-#: src/ui/ui/DatabasePage.slint:62 src/ui/ui/DatabasePage.slint:64
+#: src/ui/ui/DatabasePage.slint
 msgctxt "DatabasePage"
-msgid "Delete all clips from the clipboard history"
+msgid "Delete all clips except pinned and bookmarked"
 msgstr ""
 
 #: src/ui/ui/DatabasePage.slint:66 src/ui/ui/DatabasePage.slint:68
@@ -331,14 +331,14 @@ msgctxt "DatabasePage"
 msgid "Deadhead"
 msgstr ""
 
-#: src/ui/ui/DatabasePage.slint:97
+#: src/ui/ui/DatabasePage.slint
 msgctxt "DatabasePage"
-msgid "Confirm Deadhead?"
+msgid "Delete clips with missing files?"
 msgstr ""
 
-#: src/ui/ui/DatabasePage.slint:72 src/ui/ui/DatabasePage.slint:74
+#: src/ui/ui/DatabasePage.slint
 msgctxt "DatabasePage"
-msgid "Remove clips referencing files that no longer exist on disk"
+msgid "Remove clips referencing files that no longer exist on disk, except pinned and bookmarked"
 msgstr ""
 
 #: src/ui/ui/DatabasePage.slint:76 src/ui/ui/DatabasePage.slint:78
@@ -1344,12 +1344,17 @@ msgstr ""
 
 #: src/ui/ui/DatabasePage.slint
 msgctxt "DatabasePage"
-msgid "Clear all history?"
+msgid "Clear unpinned, unbookmarked clips?"
 msgstr ""
 
 #: src/ui/ui/DatabasePage.slint
 msgctxt "DatabasePage"
 msgid "Clear caches"
+msgstr ""
+
+#: src/ui/ui/DatabasePage.slint
+msgctxt "DatabasePage"
+msgid "Clear all caches?"
 msgstr ""
 
 #: src/ui/ui/DatabasePage.slint

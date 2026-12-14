@@ -26,7 +26,7 @@ export component DatabasePage inherits ScrollView {
     }
 
     function activate(key: string) {
-        let destructive = key == "clear-history" || key == "deadhead";
+        let destructive = key == "clear-history" || key == "clear-caches" || key == "deadhead";
         if (destructive && root.armed != key) {
             root.armed = key;
         } else {
@@ -82,20 +82,20 @@ export component DatabasePage inherits ScrollView {
                 {
                     key: "clear-history",
                     label: @tr("Clear history"),
-                    confirm-label: @tr("Clear all history?"),
-                    tip: @tr("Delete all clips from the clipboard history")
+                    confirm-label: @tr("Clear unpinned, unbookmarked clips?"),
+                    tip: @tr("Delete all clips except pinned and bookmarked")
                 },
                 {
                     key: "clear-caches",
                     label: @tr("Clear caches"),
-                    confirm-label: "",
+                    confirm-label: @tr("Clear all caches?"),
                     tip: @tr("Clear cached previews, thumbnails, and favicons")
                 },
                 {
                     key: "deadhead",
                     label: @tr("Deadhead"),
-                    confirm-label: @tr("Confirm Deadhead?"),
-                    tip: @tr("Remove clips referencing files that no longer exist on disk")
+                    confirm-label: @tr("Delete clips with missing files?"),
+                    tip: @tr("Remove clips referencing files that no longer exist on disk, except pinned and bookmarked")
                 },
                 {
                     key: "reclassify",
