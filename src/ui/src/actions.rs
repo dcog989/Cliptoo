@@ -325,6 +325,7 @@ pub fn setup_clip_actions(
                     edit.set_initial_tags(tags.into());
                     edit.set_clip_type(clip_type.into());
                     edit.set_meta_info(meta.into());
+                    crate::edit::begin_edit_session();
                     match file_snapshot {
                         Some((mtime, size)) => crate::edit::remember_file_snapshot(id, mtime, size),
                         None => crate::edit::forget_file_snapshot(),
