@@ -35,7 +35,7 @@ export component ContextMenuHost {
     callback move-to-bottom(int);
     callback move-up-one(int);
     callback move-down-one(int);
-    callback send-to-clip(int, string);    // id, app name
+    callback send-to-clip(int, int);       // id, app index
     callback delete-clip(int);
     callback delete-selection();           // multi-selection: delete every selected clip
     callback merge-selection();            // multi-selection: merge into one clip
@@ -52,6 +52,8 @@ export component ContextMenuHost {
     // Main menu geometry mirrored out of the popup; the flyouts position
     // themselves from it.
     property <length> main-w: 0px;
+    property <length> main-x: 0px;
+    property <length> main-y: 0px;
     property <length> format-row-y: 0px;
     property <length> send-row-y: 0px;
     // The flyouts are separate native windows, so fractional display scaling
@@ -104,9 +106,25 @@ export component ContextMenuHost {
 
     function send-activate-selected() {
         if (root.send-selected >= 0 && root.send-selected < root.send-row-count()) {
-            root.send-to-clip(root.ctx-clip-id, root.send-to-apps[root.send-selected]);
+            root.send-to-clip(root.ctx-clip-id, root.send-selected);
             root.close-all();
         }
+    }
+
+    // Place a flyout beside the main menu, flipping left when the right side
+    // has no room and clamping it inside the app window.
+    pure function flyout-x(width: length) -> length {
+        let right = root.main-x + root.main-w - root.flyout-overlap;
+        let left = root.main-x - width + root.flyout-overlap;
+        let wanted = right + width <= root.window-width ? right : left;
+        let max-x = Math.max(0px, root.window-width - width);
+        return Math.max(0px, Math.min(wanted, max-x)) - root.main-x;
+    }
+
+    pure function flyout-y(anchor-y: length, height: length) -> length {
+        let wanted = root.main-y + anchor-y - Theme.menu-padding;
+        let max-y = Math.max(0px, root.window-height - height);
+        return Math.max(0px, Math.min(wanted, max-y)) - root.main-y;
     }
 
     main-popup := PopupWindow {
@@ -265,10 +283,10 @@ export component ContextMenuHost {
         // ── Format flyout ───────────────────────────────────────────────────
         format-flyout := PopupWindow {
             close-policy: PopupClosePolicy.close-on-click-outside;
-            x: root.main-w - root.flyout-overlap;
+            x: root.flyout-x(fmt-menu.menu-width);
             // The anchor is the row's offset inside the main menu; the flyout's
             // own top padding would otherwise push its first row that far down.
-            y: root.format-row-y - Theme.menu-padding;
+            y: root.flyout-y(root.format-row-y, fmt-menu.menu-height);
             width: fmt-menu.menu-width;
             height: fmt-menu.menu-height;
 
@@ -341,10 +359,10 @@ export component ContextMenuHost {
         // ── Send To flyout ──────────────────────────────────────────────────
         send-flyout := PopupWindow {
             close-policy: PopupClosePolicy.close-on-click-outside;
-            x: root.main-w - root.flyout-overlap;
+            x: root.flyout-x(send-menu-root.preferred-width);
             // Same offset as the Format flyout: align the first row, not the
             // boxes' top edges.
-            y: root.send-row-y - Theme.menu-padding;
+            y: root.flyout-y(root.send-row-y, send-menu-root.preferred-height);
             width: send-menu-root.preferred-width;
             height: send-menu-root.preferred-height;
 
@@ -410,7 +428,7 @@ export component ContextMenuHost {
                             label: app-name;
                             selected: root.send-selected == idx;
                             clicked => {
-                                root.send-to-clip(root.ctx-clip-id, app-name);
+                                root.send-to-clip(root.ctx-clip-id, idx);
                                 root.close-all();
                             }
                         }
@@ -434,8 +452,12 @@ export component ContextMenuHost {
             running: root.main-focus-armed;
             triggered() => {
                 esc-scope.focus();
+                main-menu.selected = -1;
+                main-menu.delete-armed = false;
                 // Mirror the geometry the flyouts position themselves from.
                 root.main-w = main-menu.menu-width;
+                root.main-x = Math.max(0px, Math.min(root.ctx-menu-x, root.window-width - (main-menu.menu-width + 4px)));
+                root.main-y = Math.max(0px, Math.min(root.ctx-menu-anchor-y, root.window-height - main-menu.menu-height));
                 root.format-row-y = main-menu.format-anchor-y;
                 root.send-row-y = main-menu.send-anchor-y;
                 root.main-focus-armed = false;

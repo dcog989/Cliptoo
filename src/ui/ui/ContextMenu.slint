@@ -279,10 +279,10 @@ export component ContextMenu {
             MenuSeparator { }
 
             MenuRow {
-                label: root.delete-armed
+                label: root.multi-selection
+                    ? (root.delete-armed ? @tr("Delete selection?") : @tr("Delete selection"))
+                    : root.delete-armed
                     ? @tr("Delete clip?")
-                    : root.multi-selection
-                    ? @tr("Delete selection")
                     : @tr("Delete");
                 icon: @image-url("icons/trash-2.svg");
                 is-danger: true;

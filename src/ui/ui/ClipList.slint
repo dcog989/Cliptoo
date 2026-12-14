@@ -136,7 +136,7 @@ export component ClipList {
 
     // True while a multi-row selection exists; a single row is plain selection.
     public pure function has-multi-selection() -> bool {
-        return root.sel-hi >= 0;
+        return root.sel-hi >= 0 && root.sel-count > 1;
     }
 
     // Selection spec consumed by the key handler's bulk actions: the row range

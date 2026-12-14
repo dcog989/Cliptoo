@@ -162,19 +162,31 @@ pub fn setup_clip_actions(
         );
     }
 
-    // ── Bulk delete from the context menu ────────────────────────────────
-    // The menu already armed the row on the first click, so this deletes at
-    // once instead of arming again in Rust.
+    // ── Snapshot the context menu selection ─────────────────────────────
+    // Resolve the live selection range to clip ids when the menu opens, so a
+    // model refresh while the menu is open cannot retarget its bulk actions.
     {
-        let del_deps = deps.clone();
-        ui.on_delete_selection(
+        let snap_ui = ui.as_weak();
+        ui.on_snapshot_selection(
             move |lo: i32, hi: i32, added: slint::SharedString, removed: slint::SharedString| {
-                let ids = selection_ids(&del_deps.ui, lo, hi, &added, &removed);
-                if !ids.is_empty() {
-                    delete_clips(del_deps.clone(), ids);
-                }
+                let ids = selection_ids(&snap_ui, lo, hi, &added, &removed);
+                slint::SharedString::from(format_selection_ids(&ids))
             },
         );
+    }
+
+    // ── Bulk delete from the context menu ────────────────────────────────
+    // The menu already armed the row on the first click, so this deletes at
+    // once instead of arming again in Rust. The menu passes the id list it
+    // snapshotted when it opened.
+    {
+        let del_deps = deps.clone();
+        ui.on_delete_selection(move |ids: slint::SharedString| {
+            let ids = parse_selection_ids(ids.as_str());
+            if !ids.is_empty() {
+                delete_clips(del_deps.clone(), ids);
+            }
+        });
     }
 
     // ── Undo a delete (toast action) ─────────────────────────────────────
@@ -206,6 +218,15 @@ pub fn setup_clip_actions(
                 }
             },
         );
+    }
+    {
+        let merge_ids_deps = deps.clone();
+        ui.on_merge_selection_ids(move |ids: slint::SharedString| {
+            let ids = parse_selection_ids(ids.as_str());
+            if ids.len() >= 2 {
+                merge_clips(merge_ids_deps.clone(), ids);
+            }
+        });
     }
 
     // ── Window shown again: pick up what changed while it was hidden ────
@@ -485,16 +506,18 @@ pub fn setup_clip_actions(
     {
         let sendto_deps = deps.clone();
         let sendto_settings = settings.clone();
-        ui.on_send_to_clip(move |id: i32, app_path: slint::SharedString| {
+        ui.on_send_to_clip(move |id: i32, app_index: i32| {
             let deps = sendto_deps.clone();
-            let app_path = app_path.to_string();
-            let resolved_path = {
-                let s = sendto_settings.borrow();
-                s.send_to_apps
-                    .iter()
-                    .find(|a| a.name == app_path || a.path == app_path)
+            let resolved_path = usize::try_from(app_index).ok().and_then(|index| {
+                sendto_settings
+                    .borrow()
+                    .send_to_apps
+                    .get(index)
                     .map(|a| a.path.clone())
-                    .unwrap_or_else(|| app_path.clone())
+            });
+            let Some(resolved_path) = resolved_path else {
+                tracing::warn!("Send-to index {app_index} is no longer in settings");
+                return;
             };
             tokio::spawn(async move {
                 match deps
@@ -633,6 +656,17 @@ fn request_delete(deps: ClipDeps, ids: Vec<i32>) {
     }
 }
 
+fn parse_selection_ids(tokens: &str) -> Vec<i32> {
+    tokens
+        .split(',')
+        .filter_map(|t| t.parse::<i32>().ok())
+        .collect()
+}
+
+fn format_selection_ids(ids: &[i32]) -> String {
+    ids.iter().map(i32::to_string).collect::<Vec<_>>().join(",")
+}
+
 /// Resolve the ClipList selection spec (row range minus removed ids, plus
 /// added ids) against the current model. Model order is kept so a merge joins
 /// the clips in the order they appear in the list.
@@ -649,14 +683,8 @@ fn selection_ids(
     if hi < 0 {
         return Vec::new();
     }
-    let parse = |tokens: &str| -> Vec<i32> {
-        tokens
-            .split(',')
-            .filter_map(|t| t.parse::<i32>().ok())
-            .collect()
-    };
-    let added = parse(added);
-    let removed = parse(removed);
+    let added = parse_selection_ids(added);
+    let removed = parse_selection_ids(removed);
     let model = ui.get_clips();
     let mut ids = Vec::new();
     for index in 0..model.row_count() {

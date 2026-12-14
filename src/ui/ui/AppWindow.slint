@@ -68,14 +68,16 @@ export component AppWindow inherits Window {
     callback menu-about();
     // Phase-5 callbacks
     callback transform-clip(int, string);       // id, transform key
-    callback send-to-clip(int, string);         // id, app_path (or name)
+    callback send-to-clip(int, int);            // id, app index
     callback maintenance-action(string);        // "clear-history" | "clear-caches" | "deadhead" | "reclassify" | "compact" | "export" | "export-bookmarks" | "import"
     callback delete-clip(int);                 // delete clip by id (context menu)
     callback undo-delete();                    // restore a just-deleted clip
-    callback delete-selection(int, int, string, string);  // bulk delete from the context menu
+    callback snapshot-selection(int, int, string, string) -> string;  // live selection range + added/removed -> id list
+    callback delete-selection(string);         // bulk delete from the context menu: snapshot id list
     callback request-delete(int);              // Delete key: arm, then confirm on a second press
     callback request-delete-selection(int, int, string, string);  // bulk delete: range + added/removed ids
     callback merge-selection(int, int, string, string);           // merge selected: range + added/removed ids
+    callback merge-selection-ids(string);      // merge selected from the context menu: snapshot id list
     callback refresh-clips();                  // window shown: re-query the current view
     callback copy-clip(int);                   // copy clip to clipboard without pasting
     callback toggle-bookmark(int, bool);        // id, current is-bookmarked (Slint passes current state; Rust flips it)
@@ -173,6 +175,7 @@ export component AppWindow inherits Window {
     // Populated by Rust from settings.send_to_apps, and rebuilt when that
     // setting changes.
     in property <[string]> ctx-send-to-apps: [];
+    property <string> ctx-selected-ids: "";
 
     // Re-anchors keyboard focus to the clip area's focus-scope. forward-focus
     // only applies the *first* time the window is activated (Slint focus docs);
@@ -299,6 +302,11 @@ export component AppWindow inherits Window {
             // over the clip the menu is for).
             root.dismiss-preview();
             root.popup-opening = true;
+            root.ctx-selected-ids = root.snapshot-selection(
+                main-clip-area.selection-lo(),
+                main-clip-area.selection-hi(),
+                main-clip-area.selection-added(),
+                main-clip-area.selection-removed());
             ctx-menu-host.multi-selection = main-clip-area.has-multi-selection();
             ctx-menu-host.open-at(id, x, y, bookmarked, ctype);
             root.popup-opening = false;
@@ -366,25 +374,17 @@ export component AppWindow inherits Window {
         move-down-one(id) => {
             root.move-down-one(id);
         }
-        send-to-clip(id, app-name) => {
-            root.send-to-clip(id, app-name);
+        send-to-clip(id, app-index) => {
+            root.send-to-clip(id, app-index);
         }
         delete-clip(id) => {
             root.delete-clip(id);
         }
         delete-selection() => {
-            root.delete-selection(
-                main-clip-area.selection-lo(),
-                main-clip-area.selection-hi(),
-                main-clip-area.selection-added(),
-                main-clip-area.selection-removed());
+            root.delete-selection(root.ctx-selected-ids);
         }
         merge-selection() => {
-            root.merge-selection(
-                main-clip-area.selection-lo(),
-                main-clip-area.selection-hi(),
-                main-clip-area.selection-added(),
-                main-clip-area.selection-removed());
+            root.merge-selection-ids(root.ctx-selected-ids);
         }
     }
 

@@ -1514,6 +1514,11 @@ msgstr ""
 
 #: src/ui/ui/ContextMenu.slint
 msgctxt "ContextMenu"
+msgid "Delete selection?"
+msgstr ""
+
+#: src/ui/ui/ContextMenu.slint
+msgctxt "ContextMenu"
 msgid "Delete clip?"
 msgstr ""
 
