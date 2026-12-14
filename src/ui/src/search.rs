@@ -117,6 +117,7 @@ pub fn setup_search(
             filter: current_filter,
             loaded_rows: 0,
             reset_selection: true,
+            reveal_selection: false,
         };
         // A newer keystroke invalidates this timer's work.
         let generation = search_generation.arm();
@@ -193,6 +194,7 @@ pub fn setup_filter(
             filter: filter.to_string(),
             loaded_rows: 0,
             reset_selection: true,
+            reveal_selection: false,
         };
         tokio::spawn(async move {
             crate::helpers::refresh_clips(&db, &ui, &td, &fd, &view, &pfx).await;

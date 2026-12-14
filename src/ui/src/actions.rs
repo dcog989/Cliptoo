@@ -884,11 +884,12 @@ fn merge_clips(deps: ClipDeps, ids: Vec<i32>) {
 /// for "move to top", which also loads the clip so Ctrl+V pastes it.
 fn move_clip(
     deps: ClipDeps,
-    view: helpers::ViewState,
+    mut view: helpers::ViewState,
     id: i32,
     how: helpers::RowMove,
     copy_rich: Option<bool>,
 ) {
+    view.reveal_selection = true;
     let in_place = deps
         .ui
         .upgrade()

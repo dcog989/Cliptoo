@@ -33,6 +33,9 @@ pub struct ViewState {
     pub filter: String,
     pub loaded_rows: i64,
     pub reset_selection: bool,
+    /// Scroll the selected row into view after the new model lands (used by
+    /// reorders, matching the in-place model path's scroll).
+    pub reveal_selection: bool,
 }
 
 /// Snapshot the list's view on the UI thread, so a background refresh triggered
@@ -49,6 +52,7 @@ pub fn current_view_state(ui: &slint::Weak<crate::AppWindow>) -> ViewState {
         filter: ui.get_active_filter().to_string(),
         loaded_rows: ui.get_clips().row_count() as i64,
         reset_selection: false,
+        reveal_selection: false,
     }
 }
 
@@ -162,6 +166,7 @@ pub async fn refresh_clips(
         let query = view.query.clone();
         let filter = view.filter.clone();
         let reset_selection = view.reset_selection;
+        let reveal_selection = view.reveal_selection;
         let _ = ui.upgrade_in_event_loop(move |ui| {
             // The window closed while the query ran. Rebuilding the list would
             // repopulate a hidden window (and re-decode its thumbnails).
@@ -207,6 +212,9 @@ pub async fn refresh_clips(
             });
             ui.set_selected_index(new_idx.map(|i| i as i32).unwrap_or(0));
             model_changed();
+            if reveal_selection {
+                ui.invoke_scroll_selected_into_view();
+            }
             crate::favicon::check_pending_favicons(&ui, &db2, &fd);
             crate::thumbnail_cache::check_pending_thumbnails(&ui, &db2, &td, &fd, &prefix);
         });
