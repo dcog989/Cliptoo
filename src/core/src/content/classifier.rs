@@ -50,11 +50,22 @@ impl ContentProcessor {
     /// preview, and computes `content_hash` from the **trimmed** result so that
     /// suppression and DB dedup both agree on the same hash.
     pub fn process(normalized: &str, is_copied_file: bool) -> Option<ClassifiedContent> {
-        // Step 1: trim detection
-        let trimmed = normalized.trim();
-        let was_trimmed = trimmed != normalized;
-        let has_leading_whitespace = normalized.chars().next().is_some_and(char::is_whitespace);
-        let content = trimmed.to_string();
+        // Step 1: trim detection. Copied file paths may legally start or end
+        // with whitespace; trimming one would point at a different file, so
+        // keep the payload verbatim and only reject whitespace-only input.
+        let (content, was_trimmed, has_leading_whitespace) = if is_copied_file {
+            if normalized.trim().is_empty() {
+                return None;
+            }
+            (normalized.to_string(), false, false)
+        } else {
+            let trimmed = normalized.trim();
+            (
+                trimmed.to_string(),
+                trimmed != normalized,
+                normalized.chars().next().is_some_and(char::is_whitespace),
+            )
+        };
         // Step 2: discard empty
         if content.is_empty() {
             return None;
@@ -113,7 +124,7 @@ impl ContentProcessor {
         };
 
         let size_in_bytes = content.len() as i64;
-        let is_multiline = content.contains('\n');
+        let is_multiline = Self::has_line_break(&content);
         // RTF and HTML clips preview as their stripped plain text; everything
         // else as-is.
         let preview_content = match clip_type {
@@ -350,30 +361,30 @@ impl ContentProcessor {
         // Require at least this percentage of lines to carry structural tokens.
         const CODE_SCORE_PERCENT: usize = 30;
 
-        let lines: Vec<&str> = s.lines().collect();
-        if lines.len() < CODE_MIN_LINES {
+        let line_count = s.lines().count();
+        if line_count < CODE_MIN_LINES {
             return false;
         }
         let mut score: usize = 0;
-        for (idx, line) in lines.iter().enumerate() {
+        for (idx, line) in s.lines().enumerate() {
             if Self::is_code_line(line) {
                 score += 1;
             }
             let processed = idx + 1;
-            let best_possible = score + (lines.len() - processed);
+            let best_possible = score + (line_count - processed);
             // Both thresholds met already — score only grows from here, the
             // total line count is fixed, so the outcome cannot change.
-            if score >= CODE_MIN_SCORE && score * 100 >= lines.len() * CODE_SCORE_PERCENT {
+            if score >= CODE_MIN_SCORE && score * 100 >= line_count * CODE_SCORE_PERCENT {
                 return true;
             }
             // Even if every remaining line scored 1, a threshold is unreachable.
             if best_possible < CODE_MIN_SCORE
-                || best_possible * 100 < lines.len() * CODE_SCORE_PERCENT
+                || best_possible * 100 < line_count * CODE_SCORE_PERCENT
             {
                 return false;
             }
         }
-        score >= CODE_MIN_SCORE && score * 100 >= lines.len() * CODE_SCORE_PERCENT
+        score >= CODE_MIN_SCORE && score * 100 >= line_count * CODE_SCORE_PERCENT
     }
 
     fn is_code_line(l: &str) -> bool {
@@ -715,5 +726,28 @@ mod tests {
         let block = "/definitely/not/a/clip.jpg\n/definitely/not/a/screen.webp";
         let c = ContentProcessor::process(block, true).unwrap();
         assert_eq!(c.clip_type, ClipType::Text);
+    }
+
+    #[test]
+    fn copied_path_with_trailing_space_is_preserved() {
+        let dir = temp_dir("trailing_space");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("report ");
+        std::fs::write(&path, b"x").unwrap();
+        let raw = path.to_str().unwrap();
+        let c = ContentProcessor::process(raw, true).unwrap();
+        assert_eq!(c.clip_type, ClipType::FileText);
+        assert_eq!(c.content, raw);
+        assert!(!c.was_trimmed);
+        assert!(!c.has_leading_whitespace);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn unicode_line_separators_mark_multiline() {
+        for s in ["a\rb", "a\u{2028}b", "a\u{2029}b"] {
+            let c = ContentProcessor::process(s, false).unwrap();
+            assert!(c.is_multiline, "for {s:?}");
+        }
     }
 }
