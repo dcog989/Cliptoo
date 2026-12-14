@@ -126,11 +126,15 @@ impl ContentProcessor {
         let size_in_bytes = content.len() as i64;
         let is_multiline = Self::has_line_break(&content);
         // RTF and HTML clips preview as their stripped plain text; everything
-        // else as-is.
+        // else as-is. A link is stored untruncated: the row's favicon is keyed
+        // by `url_cache_key(preview_content)`, so a cut URL would hash to a
+        // different cache file than the fetch stored. A URL has no whitespace
+        // to collapse, and the row elides it anyway.
         let preview_content = match clip_type {
             ClipType::Rtf | ClipType::Html => {
                 crate::content::preview::build_preview(rich_plain.as_deref().unwrap_or_default())
             }
+            ClipType::Link => content.clone(),
             _ => crate::content::preview::build_preview(&content),
         };
         let content_hash = crate::content::hash::sha256_hex(&content);
@@ -678,6 +682,16 @@ mod tests {
             let c = ContentProcessor::process(url, false).unwrap();
             assert_eq!(c.clip_type, ClipType::Link, "for {url}");
         }
+    }
+
+    #[test]
+    fn long_link_preview_is_not_truncated() {
+        // The favicon cache is keyed from `preview_content`, so a cut URL would
+        // look up a different cache file than the fetch wrote.
+        let url = format!("https://example.com/{}", "a".repeat(300));
+        let c = ContentProcessor::process(&url, false).unwrap();
+        assert_eq!(c.clip_type, ClipType::Link);
+        assert_eq!(c.preview_content, c.content);
     }
 
     #[test]

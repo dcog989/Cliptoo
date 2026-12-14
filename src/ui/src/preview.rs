@@ -126,7 +126,8 @@ fn position_preview(app: &crate::AppWindow, preview: &crate::PreviewWindow, x: f
 /// Preview for a code-snippet clip: the snippet text in a fixed-width popup.
 fn show_code_preview(ctx: &PreviewContext) {
     ctx.preview.set_preview_clip_type("code_snippet".into());
-    ctx.preview.set_preview_text(ctx.content.into());
+    ctx.preview
+        .set_preview_text(bounded_preview(ctx.content).into());
 }
 
 /// Preview for a link clip: the URL plus the cached or fetched page title and
@@ -152,10 +153,20 @@ fn show_link_preview(ctx: &PreviewContext) {
     let generation = ctx.request_generation;
     let generation_cell = ctx.generation;
     let has_cached_title = cached_title.is_some();
+    let ledger_id = i64::from(clip_id);
     tokio::spawn(async move {
         // A newer hover (or a dismissal) already replaced this request: never
         // start its network work.
         if generation_cell.load(Ordering::Relaxed) != generation {
+            return;
+        }
+        // Honour the failure budget the list's batch fetch keeps. Without this
+        // check, a page whose title and icon never arrive is downloaded again
+        // on every hover.
+        if cliptoo_core::favicon_failures::exhausted(
+            &cliptoo_core::favicon_failures::load(&fd),
+            ledger_id,
+        ) {
             return;
         }
         let Ok(_permit) = hover_fetch_limit().acquire().await else {
@@ -174,6 +185,11 @@ fn show_link_preview(ctx: &PreviewContext) {
             }
             (t, f)
         };
+        if fav_path.is_none() {
+            // Record the failure so repeated hovers stop re-downloading the
+            // page; a later success by the batch fetch clears the count.
+            cliptoo_core::favicon_failures::record(&fd, &[(ledger_id, false)]);
+        }
         let _ = preview_w.upgrade_in_event_loop(move |preview| {
             // Ignore the result if a newer request has taken over the popup.
             if generation_cell.load(Ordering::Relaxed) != generation {
@@ -536,6 +552,14 @@ fn show_text_file_preview(ctx: &PreviewContext) {
 /// decoded contents and whether it was truncated. Errors (missing path, no
 /// permission, or binary content) signal the caller to keep the path-only view.
 fn read_text_file_preview(path: &str) -> std::io::Result<(String, bool)> {
+    // Only regular files: a FIFO or device path (a `file_generic` clip) would
+    // block the read until a writer appears and pin a blocking thread for good.
+    if !std::fs::metadata(path)?.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "not a regular file",
+        ));
+    }
     let mut file = std::fs::File::open(path)?;
     let mut buf = Vec::with_capacity(FILE_TEXT_PREVIEW_MAX_BYTES);
     file.by_ref()
@@ -665,7 +689,10 @@ pub fn setup_dismiss_preview(app: &crate::AppWindow, preview: &crate::PreviewWin
 
 #[cfg(test)]
 mod tests {
-    use super::{FILE_TEXT_PREVIEW_MAX_BYTES, file_info, read_text_file_preview, scan_folder_info};
+    use super::{
+        FILE_TEXT_PREVIEW_MAX_BYTES, PREVIEW_TEXT_MAX_BYTES, bounded_preview, file_info,
+        read_text_file_preview, scan_folder_info,
+    };
     use std::io::Write;
 
     fn temp_dir(label: &str) -> std::path::PathBuf {
@@ -712,6 +739,25 @@ mod tests {
     #[test]
     fn missing_file_errors() {
         assert!(read_text_file_preview("/definitely/not/a/file.txt").is_err());
+    }
+
+    #[test]
+    fn rejects_paths_that_are_not_regular_files() {
+        // A FIFO or device path must never reach `File::open`: the read would
+        // block until a writer connects.
+        let dir = temp_dir("not_file");
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(read_text_file_preview(dir.to_str().unwrap()).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn bounded_preview_caps_the_tooltip_text() {
+        assert_eq!(bounded_preview("short"), "short");
+        let long = "\u{00e9}".repeat(PREVIEW_TEXT_MAX_BYTES);
+        let out = bounded_preview(&long);
+        assert!(out.ends_with('\u{2026}'));
+        assert!(out.len() <= PREVIEW_TEXT_MAX_BYTES + '\u{2026}'.len_utf8());
     }
 
     #[test]
