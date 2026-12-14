@@ -88,13 +88,7 @@ pub fn setup_edit_window(
     let edit_win = crate::EditWindow::new().expect("EditWindow creation");
 
     // A lazily created window missed the startup theme fill.
-    let (is_dark, system_accent) = crate::theme::cached_resolved_theme();
-    crate::theme::fill_theme(
-        &edit_win.global::<crate::Theme>(),
-        &settings.borrow(),
-        is_dark,
-        system_accent,
-    );
+    crate::theme::fill_cached_theme(&edit_win.global::<crate::Theme>(), &settings.borrow());
     crate::theme::register_edit_theme_filler(theme_fillers, &edit_win.as_weak());
 
     let main_ui = ui.as_weak();

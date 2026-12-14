@@ -7,13 +7,10 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
 
 use slint::{ComponentHandle, SharedString};
 
 use crate::paste::PasteSuppressionSet;
-
-const RAISE_DELAY: Duration = Duration::from_millis(100);
 
 /// Bumped on each decode request and when the QR window closes, so a late
 /// result from an older request cannot replace a newer one or reopen it.
@@ -112,13 +109,7 @@ fn create_qr_window(
     let qr_win = crate::QrWindow::new().expect("QrWindow creation");
 
     // A lazily created window missed the startup theme fill.
-    let (is_dark, system_accent) = crate::theme::cached_resolved_theme();
-    crate::theme::fill_theme(
-        &qr_win.global::<crate::Theme>(),
-        &settings.borrow(),
-        is_dark,
-        system_accent,
-    );
+    crate::theme::fill_cached_theme(&qr_win.global::<crate::Theme>(), &settings.borrow());
     crate::theme::register_qr_theme_filler(theme_fillers, &qr_win.as_weak());
 
     // Escape and the Close button both route through `closing`, so this is the
@@ -205,10 +196,5 @@ fn show_results(
     }
     // Qt's show() does not raise; the context-menu popup is still receding, so
     // defer the raise past its close.
-    let weak = qr_win.as_weak();
-    slint::Timer::single_shot(RAISE_DELAY, move || {
-        if let Some(qr_win) = weak.upgrade() {
-            crate::drag::activate_window(&qr_win);
-        }
-    });
+    crate::window::raise_after_popup(&qr_win);
 }

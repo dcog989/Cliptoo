@@ -385,13 +385,7 @@ pub fn setup_clip_actions(
 
                     // Slint globals are per-window-instance: the editor has its
                     // own `Theme` global that must be (re-)filled before showing.
-                    let (is_dark, system_accent) = crate::theme::cached_resolved_theme();
-                    crate::theme::fill_theme(
-                        &edit.global::<crate::Theme>(),
-                        &s_snap,
-                        is_dark,
-                        system_accent,
-                    );
+                    crate::theme::fill_cached_theme(&edit.global::<crate::Theme>(), &s_snap);
 
                     let _ = edit.show();
                 });

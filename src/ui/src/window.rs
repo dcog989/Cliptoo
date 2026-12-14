@@ -6,6 +6,10 @@ use std::time::Duration;
 /// compositor processes the unmap and treats the window as newly mapped.
 const SUMMON_REMAP_DELAY: Duration = Duration::from_millis(50);
 
+/// Delay before raising a child window that was opened from a closing popup,
+/// so the popup has time to recede before activation.
+const CHILD_RAISE_DELAY: Duration = Duration::from_millis(100);
+
 /// Hide the main window. Also clears `window-visible`, which stops the
 /// blur-detection poll (AppWindow.slint `focus-poll` is gated on it).
 pub fn hide_window(ui: &crate::AppWindow) {
@@ -59,6 +63,17 @@ pub fn show_window(ui: &crate::AppWindow) -> Result<(), slint::PlatformError> {
         ui.invoke_refresh_clips();
     }
     result
+}
+
+/// Raise a child window after the popup that opened it has receded. Qt's
+/// `show()` does not raise, so defer activation briefly.
+pub fn raise_after_popup<C: slint::ComponentHandle + 'static>(window: &C) {
+    let weak = window.as_weak();
+    slint::Timer::single_shot(CHILD_RAISE_DELAY, move || {
+        if let Some(win) = weak.upgrade() {
+            crate::drag::activate_window(&win);
+        }
+    });
 }
 
 /// Minimize for a paste that must not close to the tray: the target app takes

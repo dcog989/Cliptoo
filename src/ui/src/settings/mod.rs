@@ -357,13 +357,7 @@ fn create_settings_window(
 
     // A lazily created window missed the startup theme fill; fill it before any
     // handler reads a token.
-    let (is_dark, system_accent) = crate::theme::cached_resolved_theme();
-    crate::theme::fill_theme(
-        &settings_win.global::<crate::Theme>(),
-        &settings.borrow(),
-        is_dark,
-        system_accent,
-    );
+    crate::theme::fill_cached_theme(&settings_win.global::<crate::Theme>(), &settings.borrow());
     setup_hotkey_status(&settings_win, hotkey_status_rx);
 
     setup_close_persistence(&settings_win, ui, settings, &dirs.settings_path);

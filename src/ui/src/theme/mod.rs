@@ -269,6 +269,14 @@ pub fn cached_resolved_theme() -> ResolvedTheme {
         .unwrap_or((true, None))
 }
 
+/// Fill a window's `Theme` global from the cached resolved theme. Used by
+/// lazily created child windows and re-shown editors that missed the startup
+/// fill.
+pub fn fill_cached_theme(theme: &crate::Theme, settings: &Settings) {
+    let (is_dark, system_accent) = cached_resolved_theme();
+    fill_theme(theme, settings, is_dark, system_accent);
+}
+
 /// Resolve the dark-mode and system-accent context for the given settings.
 /// The caller writes [`cache_resolved_theme`] after deciding the result is the
 /// newest one, so a slow older resolve cannot replace a newer cached value.

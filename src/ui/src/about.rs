@@ -37,14 +37,8 @@ fn present_about(about_win: &crate::AboutWindow, main_ui: &crate::AppWindow) {
     main_ui.set_about_open(true);
     let _ = about_win.show();
     // Qt's show() doesn't raise; after the hamburger popup closes the About
-    // window can land under the main window. Defer the raise so the popup has
-    // time to recede.
-    let aw = about_win.as_weak();
-    slint::Timer::single_shot(Duration::from_millis(100), move || {
-        if let Some(win) = aw.upgrade() {
-            crate::drag::activate_window(&win);
-        }
-    });
+    // window can land under the main window.
+    crate::window::raise_after_popup(about_win);
 }
 
 fn create_about_window(
@@ -57,13 +51,7 @@ fn create_about_window(
     let about_win = crate::AboutWindow::new().expect("AboutWindow creation");
 
     // A lazily created window missed the startup theme fill.
-    let (is_dark, system_accent) = crate::theme::cached_resolved_theme();
-    crate::theme::fill_theme(
-        &about_win.global::<crate::Theme>(),
-        &settings.borrow(),
-        is_dark,
-        system_accent,
-    );
+    crate::theme::fill_cached_theme(&about_win.global::<crate::Theme>(), &settings.borrow());
     crate::theme::register_about_theme_filler(theme_fillers, &about_win.as_weak());
 
     about_win.set_version(env!("CARGO_PKG_VERSION").into());
