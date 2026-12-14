@@ -1000,6 +1000,11 @@ msgctxt "QrWindow"
 msgid "1 QR code decoded"
 msgstr ""
 
+#: src/ui/ui/QrWindow.slint:107
+msgctxt "QrWindow"
+msgid "{} QR codes decoded"
+msgstr ""
+
 #: src/ui/ui/QrWindow.slint:142
 msgctxt "QrWindow"
 msgid "Copy"

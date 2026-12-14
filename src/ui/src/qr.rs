@@ -85,11 +85,13 @@ pub fn setup_qr(
                 }
                 if let Some(error) = error {
                     tracing::warn!("QR decode failed: {error}");
+                    clear_qr_results(&ui, &qr_win);
                     let message = ui.global::<crate::Translations>().get_err_qr_read();
                     crate::actions::show_main_toast(&ui, &message, "error");
                     return;
                 }
                 if codes.is_empty() {
+                    clear_qr_results(&ui, &qr_win);
                     let message = ui.global::<crate::Translations>().get_no_qr_code();
                     crate::actions::show_main_toast(&ui, &message, "info");
                     return;
@@ -166,6 +168,17 @@ fn create_qr_window(
     });
 
     qr_win
+}
+
+/// Drop a previous decode's codes and hide the window when a newer decode
+/// found nothing or failed.
+fn clear_qr_results(ui: &crate::AppWindow, qr_win: &slint::Weak<crate::QrWindow>) {
+    if let Some(win) = qr_win.upgrade() {
+        let empty: Vec<crate::QrResult> = Vec::new();
+        win.set_codes(slint::ModelRc::new(slint::VecModel::from(empty)));
+        let _ = win.hide();
+    }
+    ui.set_qr_open(false);
 }
 
 fn show_results(
