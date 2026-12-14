@@ -237,6 +237,8 @@ fn install_dir() -> String {
 
 /// GitHub's latest-release endpoint. The User-Agent is mandatory there.
 const LATEST_RELEASE_API: &str = "https://api.github.com/repos/dcog989/Cliptoo/releases/latest";
+/// Release page base URL; a tag is appended as `/releases/tag/{tag}`.
+const RELEASE_PAGE_BASE: &str = "https://github.com/dcog989/Cliptoo/releases/tag";
 const UPDATE_CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The latest release's tag, or None when the network or the API failed.
@@ -259,12 +261,14 @@ async fn fetch_latest_tag() -> Option<String> {
     tag_name(&body)
 }
 
-/// Pull `"tag_name":"v2.24.0"` out of the release JSON. serde_json is not a
-/// dependency of this crate and one field does not justify adding it.
+/// Pull the `tag_name` value out of the release JSON. serde_json is not a
+/// dependency of this crate and one field does not justify adding it. GitHub
+/// pretty-prints its JSON, so whitespace may surround the colon and value.
 fn tag_name(body: &str) -> Option<String> {
-    const KEY: &str = "\"tag_name\":\"";
-    let start = body.find(KEY)? + KEY.len();
-    let rest = &body[start..];
+    const KEY: &str = "\"tag_name\"";
+    let (_, rest) = body.split_once(KEY)?;
+    let rest = rest.trim_start().strip_prefix(':')?;
+    let rest = rest.trim_start().strip_prefix('"')?;
     let end = rest.find('"')?;
     Some(rest[..end].to_string())
 }
@@ -291,7 +295,7 @@ fn is_newer_tag(latest: &str, current: &str) -> bool {
 }
 
 fn release_page_url(tag: &str) -> String {
-    format!("{}/releases/tag/{tag}", env!("CARGO_PKG_REPOSITORY"))
+    format!("{RELEASE_PAGE_BASE}/{tag}")
 }
 
 #[cfg(test)]
@@ -302,6 +306,8 @@ mod tests {
     fn tag_name_and_newer_tag() {
         let body = r#"{"url":"x","tag_name":"v2.24.0","html_url":"y"}"#;
         assert_eq!(tag_name(body).as_deref(), Some("v2.24.0"));
+        let pretty = "{\n  \"url\": \"x\",\n  \"tag_name\": \"v2.24.4\",\n  \"html_url\": \"y\"\n}";
+        assert_eq!(tag_name(pretty).as_deref(), Some("v2.24.4"));
         assert_eq!(tag_name("{}"), None);
 
         assert!(is_newer_tag("v2.24.0", "2.23.0"));
@@ -310,5 +316,13 @@ mod tests {
         assert!(!is_newer_tag("v2.23", "2.23.0"));
         assert!(!is_newer_tag("v2.22.9", "2.23.0"));
         assert!(is_newer_tag("v3.0.0-rc1", "2.23.0"));
+    }
+
+    #[test]
+    fn release_page_url_points_at_the_repository() {
+        assert_eq!(
+            release_page_url("v2.24.4"),
+            "https://github.com/dcog989/Cliptoo/releases/tag/v2.24.4"
+        );
     }
 }
