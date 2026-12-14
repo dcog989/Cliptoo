@@ -12,7 +12,7 @@ use tracing::warn;
 
 use crate::db::DbPool;
 use crate::db::models::ClipType;
-use crate::image::HASH_FILENAME_PREFIX_LEN;
+use crate::image::hash_key;
 use crate::url::url_cache_key;
 
 /// Files touched since (pass start - this slack) are left alone. An image
@@ -106,17 +106,16 @@ pub async fn prune_cache(
             })? {
                 let Ok((id, hash)) = row else { continue };
                 live_ids.insert(id);
-                let end = hash.len().min(HASH_FILENAME_PREFIX_LEN);
-                if hash.is_char_boundary(end) {
-                    prefixes.insert(hash[..end].to_string());
-                } else {
+                match hash_key(&hash) {
+                    Some(prefix) => {
+                        prefixes.insert(prefix.to_string());
+                    }
                     // Corrupt/legacy hash (e.g. imported before hash
-                    // validation): the prefix slice would split a multibyte
-                    // UTF-8 char. It can never have keyed a real thumbnail, so
+                    // validation): it can never have keyed a real thumbnail, so
                     // it is not a known prefix.
-                    warn!(
-                        "prune_cache: clip has non-UTF-8-boundary ContentHash; ignoring: {hash:?}"
-                    );
+                    None => {
+                        warn!("prune_cache: clip has an unusable ContentHash; ignoring: {hash:?}")
+                    }
                 }
             }
             let favicon_keys = known_favicon_keys(conn)?;
