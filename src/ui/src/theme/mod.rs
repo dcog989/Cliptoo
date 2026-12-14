@@ -52,6 +52,11 @@ fn rgb((r, g, b): (u8, u8, u8)) -> Color {
     Color::from_rgb_u8(r, g, b)
 }
 
+/// Whether white text has at least as much APCA contrast as black on `rgb`.
+pub(crate) fn prefer_white_text(rgb: (u8, u8, u8)) -> bool {
+    select_accent_fg(rgb)
+}
+
 /// Parse a `#RRGGBB` hex string (leading `#` optional) into `(r, g, b)`.
 /// Returns `DEFAULT_ACCENT` for malformed input.
 pub(crate) fn parse_accent_hex(hex: &str) -> (u8, u8, u8) {
@@ -360,6 +365,14 @@ mod tests {
         BG_HEADER_DARK, BG_HEADER_LIGHT, TEXT_MIN_LC, apca_contrast, bg_primary,
     };
     use super::{DANGER_FG_DARK, DANGER_FG_LIGHT, LINK_FG_DARK, LINK_FG_LIGHT};
+
+    #[test]
+    fn swatch_text_uses_apca_not_luma_threshold() {
+        // APCA rates white above black on mid-grey (#888888), while the old
+        // gamma-space luma threshold picked black.
+        assert!(super::prefer_white_text((0x88, 0x88, 0x88)));
+        assert!(!super::prefer_white_text((0xFF, 0xE6, 0x00)));
+    }
 
     #[test]
     fn page_status_colours_clear_the_text_floor() {

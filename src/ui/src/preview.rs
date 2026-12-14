@@ -452,10 +452,19 @@ fn show_color_preview(ctx: &PreviewContext) {
     ctx.preview.set_preview_clip_type("color".into());
     ctx.preview
         .set_preview_text(bounded_preview(ctx.content).into());
-    let color = cliptoo_core::color::ColorParser::try_parse(ctx.content)
-        .map(|c| slint::Color::from_argb_u8(c.a, c.r, c.g, c.b))
-        .unwrap_or(slint::Color::from_argb_u8(0, 0, 0, 0));
+    let (color, white_text) = match cliptoo_core::color::ColorParser::try_parse(ctx.content) {
+        Some(c) => (
+            slint::Color::from_argb_u8(c.a, c.r, c.g, c.b),
+            crate::theme::prefer_white_text((c.r, c.g, c.b)),
+        ),
+        None => (slint::Color::from_argb_u8(0, 0, 0, 0), true),
+    };
     ctx.preview.set_preview_color(color);
+    ctx.preview.set_preview_text_color(if white_text {
+        slint::Color::from_rgb_u8(255, 255, 255)
+    } else {
+        slint::Color::from_rgb_u8(0, 0, 0)
+    });
 }
 
 /// Preview for RTF clips: show the stripped plain text, not raw markup.

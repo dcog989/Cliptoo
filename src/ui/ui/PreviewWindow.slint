@@ -15,6 +15,7 @@ export component PreviewWindow inherits Window {
     in property <string> preview-clip-type: "text";
     in property <string> preview-text: "";
     in property <color> preview-color: #888888;
+    in property <color> preview-text-color: #ffffff;
     in property <image> preview-image;
     in property <image> preview-favicon;
     in property <string> preview-web-title: "";
@@ -29,6 +30,7 @@ export component PreviewWindow inherits Window {
         preview-clip-type: root.preview-clip-type;
         preview-text: root.preview-text;
         preview-color: root.preview-color;
+        preview-text-color: root.preview-text-color;
         preview-image: root.preview-image;
         preview-favicon: root.preview-favicon;
         preview-web-title: root.preview-web-title;
