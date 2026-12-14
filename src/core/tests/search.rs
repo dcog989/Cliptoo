@@ -61,6 +61,9 @@ async fn type_filter_matches_only_that_type() {
     let (dir, db) = temp_db("search_filter").await;
     common::insert_clip(&db, "hello world", "hash_hello", "text").await;
     common::insert_clip(&db, "#ff0000", "hash_color", "color").await;
+    common::insert_clip(&db, r"{\rtf1 hello}", "hash_rtf", "rtf").await;
+    common::insert_clip(&db, "<b>hello</b>", "hash_html", "html").await;
+    common::insert_clip(&db, "/tmp/glossary.bin", "hash_generic", "file_generic").await;
 
     let color = db
         .with(|conn| cliptoo_core::db::queries::search_clips(conn, "", "color", 10, 0, None))
@@ -76,11 +79,32 @@ async fn type_filter_matches_only_that_type() {
     assert_eq!(text.len(), 1);
     assert_eq!(text[0].clip_type.as_str(), "text");
 
+    // "rtf" is a filter key, not a ClipType value: it covers both rich-text
+    // content types. "file" is the key for the generic file type. Either arm
+    // going missing falls back to "no filter", i.e. the whole list.
+    let rich = db
+        .with(|conn| cliptoo_core::db::queries::search_clips(conn, "", "rtf", 10, 0, None))
+        .await
+        .unwrap();
+    assert_eq!(rich.len(), 2, "rich text covers rtf and html");
+    assert!(
+        rich.iter()
+            .all(|c| matches!(c.clip_type.as_str(), "rtf" | "html")),
+        "unexpected rich-text result: {rich:?}"
+    );
+
+    let file = db
+        .with(|conn| cliptoo_core::db::queries::search_clips(conn, "", "file", 10, 0, None))
+        .await
+        .unwrap();
+    assert_eq!(file.len(), 1, "the file filter must filter");
+    assert_eq!(file[0].clip_type.as_str(), "file_generic");
+
     let unknown = db
         .with(|conn| cliptoo_core::db::queries::search_clips(conn, "", "not_a_type", 10, 0, None))
         .await
         .unwrap();
-    assert_eq!(unknown.len(), 2, "an unknown filter must not filter");
+    assert_eq!(unknown.len(), 5, "an unknown filter must not filter");
 
     clean_up(&dir);
 }
@@ -101,6 +125,48 @@ async fn content_snippet_carries_the_highlight_sentinels() {
         context.contains(cliptoo_core::db::queries::FTS_HL_OPEN)
             && context.contains(cliptoo_core::db::queries::FTS_HL_CLOSE),
         "snippet must carry the highlight sentinels: {context:?}"
+    );
+
+    clean_up(&dir);
+}
+
+/// A clip over the snippet size cap is still listed, but without a highlight:
+/// computing `snippet()` would read the whole multi-MB content of every match.
+#[tokio::test]
+async fn content_snippet_is_skipped_for_oversized_clips() {
+    let (dir, db) = temp_db("search_snippet_cap").await;
+    // Comfortably over MAX_SNIPPET_CONTENT_BYTES (16 KiB).
+    let big = format!("needle {}", "word ".repeat(4000));
+    common::insert_clip(&db, &big, "hash_big", "text").await;
+    common::insert_clip(&db, "needle small", "hash_small", "text").await;
+
+    let clips = db
+        .with(|conn| cliptoo_core::db::queries::search_clips(conn, "needle", "all", 10, 0, None))
+        .await
+        .unwrap();
+    assert_eq!(clips.len(), 2, "both matches are still listed");
+
+    let big = clips
+        .iter()
+        .find(|c| c.content_hash == "hash_big")
+        .expect("the oversized clip is listed");
+    assert!(
+        big.match_context.is_none(),
+        "an oversized clip must not carry a snippet: {:?}",
+        big.match_context
+    );
+
+    let small = clips
+        .iter()
+        .find(|c| c.content_hash == "hash_small")
+        .expect("the small clip is listed");
+    assert!(
+        small
+            .match_context
+            .as_deref()
+            .is_some_and(|c| c.contains(cliptoo_core::db::queries::FTS_HL_OPEN)),
+        "a clip under the cap keeps its highlight: {:?}",
+        small.match_context
     );
 
     clean_up(&dir);
