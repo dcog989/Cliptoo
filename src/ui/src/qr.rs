@@ -138,7 +138,7 @@ fn create_qr_window(
         // The UI only offers Open for http(s) payloads; re-check here so an
         // arbitrary scheme can never reach xdg-open through this path.
         if payload.starts_with("http://") || payload.starts_with("https://") {
-            crate::helpers::open_with_default(payload.as_str());
+            crate::external::open_with_default(payload.as_str());
         }
     });
 

@@ -9,93 +9,10 @@ use slint::{ComponentHandle, Model};
 /// scroll depth, and keeps each UI-thread thumbnail decode short.
 const CLIP_PAGE_SIZE: i64 = 100;
 
-/// User agent sent with every page and favicon request.
-pub const USER_AGENT: &str = concat!("Cliptoo/", env!("CARGO_PKG_VERSION"));
-
-/// Largest page or icon body accepted for a link preview. A page can be
-/// arbitrarily large, and any app can put a URL on the clipboard, so the body
-/// is capped instead of being read into memory in full.
-pub const MAX_FETCH_BYTES: usize = 2 * 1024 * 1024;
-
-/// Read a response body up to [`MAX_FETCH_BYTES`]. `None` when the response
-/// declares or streams more than that.
-pub async fn read_body_capped(resp: reqwest::Response) -> Option<Vec<u8>> {
-    if resp
-        .content_length()
-        .is_some_and(|len| len > MAX_FETCH_BYTES as u64)
-    {
-        return None;
-    }
-    let mut out = Vec::new();
-    let mut resp = resp;
-    loop {
-        match resp.chunk().await {
-            Ok(Some(chunk)) => {
-                if out.len() + chunk.len() > MAX_FETCH_BYTES {
-                    return None;
-                }
-                out.extend_from_slice(&chunk);
-            }
-            Ok(None) => return Some(out),
-            Err(_) => return None,
-        }
-    }
-}
-
-/// Whether a link-preview fetch may target this URL. A copied link can point
-/// at the user's own machine or LAN (a pasted URL, or a page that puts one on
-/// the clipboard); the preview must not probe those. Callers must apply this
-/// to redirect targets too.
-///
-/// shortcut: only the literal host is checked, so a public name that resolves
-/// to a private address still gets fetched; pin the resolved IP if this ever
-/// runs somewhere other than the user's own desktop.
-pub fn is_fetchable_url(url: &str) -> bool {
-    let Ok(parsed) = url::Url::parse(url) else {
-        return false;
-    };
-    match parsed.host() {
-        Some(url::Host::Domain(domain)) => {
-            let domain = domain.trim_end_matches('.');
-            domain != "localhost" && !domain.ends_with(".localhost")
-        }
-        Some(url::Host::Ipv4(ip)) => {
-            !(ip.is_private() || ip.is_loopback() || ip.is_link_local() || ip.is_unspecified())
-        }
-        Some(url::Host::Ipv6(ip)) => {
-            // `::ffff:127.0.0.1` is loopback on the wire but not per flag, and
-            // `::` is "any address", which Linux connects to localhost.
-            let mapped = ip.to_ipv4_mapped().is_some_and(|v4| {
-                v4.is_private() || v4.is_loopback() || v4.is_link_local() || v4.is_unspecified()
-            });
-            !(ip.is_loopback()
-                || ip.is_unique_local()
-                || ip.is_unicast_link_local()
-                || ip.is_unspecified()
-                || mapped)
-        }
-        None => false,
-    }
-}
-
-/// Open a path or URL with the desktop's default handler. The child is reaped
-/// on a detached thread: dropping a `Child` without `wait` leaves a zombie in a
-/// process that stays up for the whole session.
-pub fn open_with_default(target: &str) {
-    match std::process::Command::new("xdg-open").arg(target).spawn() {
-        Ok(mut child) => {
-            std::thread::spawn(move || {
-                let _ = child.wait();
-            });
-        }
-        Err(e) => tracing::warn!("xdg-open {target}: {e}"),
-    }
-}
-
-/// Bumped whenever the clip model is replaced or changed in place. A background
-/// query takes it before reading the DB and drops its result when the model
-/// moved on, so a slow refresh cannot re-add a deleted row or append a page
-/// that belongs to the previous list.
+/// Bumped whenever the clip model is replaced or changed in place, and when a
+/// new refresh starts so older in-flight refreshes are superseded. A background
+/// query checks it before applying its result, so a slow refresh cannot re-add
+/// a deleted row or append a page that belongs to the previous list.
 static MODEL_GENERATION: AtomicU64 = AtomicU64::new(0);
 
 fn model_generation() -> u64 {
@@ -147,12 +64,12 @@ pub fn refresh_clips_live(
     ui: &slint::Weak<crate::AppWindow>,
     td: &Path,
     fd: &Path,
-    tag_prefix: Option<&str>,
+    tag_prefix: &str,
 ) {
     let db = db.clone();
     let td = td.to_path_buf();
     let fd = fd.to_path_buf();
-    let prefix = tag_prefix.map(str::to_string);
+    let prefix = tag_prefix.to_string();
     let weak = ui.clone();
     let _ = weak.upgrade_in_event_loop(move |ui| {
         if !ui.get_window_visible() {
@@ -161,9 +78,31 @@ pub fn refresh_clips_live(
         let view = current_view_state(&ui.as_weak());
         let ui = ui.as_weak();
         tokio::spawn(async move {
-            refresh_clips(&db, &ui, &td, &fd, &view, prefix.as_deref()).await;
+            refresh_clips(&db, &ui, &td, &fd, &view, &prefix).await;
         });
     });
+}
+
+/// Whether a query result still matches the live model generation and view.
+fn result_is_current(
+    result_generation: u64,
+    current_generation: u64,
+    result_query: &str,
+    result_filter: &str,
+    current_query: &str,
+    current_filter: &str,
+) -> bool {
+    result_generation == current_generation
+        && result_query == current_query
+        && result_filter == current_filter
+}
+
+/// Trim a `limit + 1` query result back to `limit` rows and report whether
+/// older rows exist beyond it.
+fn split_page<T>(mut rows: Vec<T>, limit: usize) -> (Vec<T>, bool) {
+    let has_more = rows.len() > limit;
+    rows.truncate(limit);
+    (rows, has_more)
 }
 
 /// Query the DB for clips and replace the UI model.
@@ -177,21 +116,22 @@ pub async fn refresh_clips(
     td: &Path,
     fd: &Path,
     view: &ViewState,
-    tag_prefix: Option<&str>,
+    tag_prefix: &str,
 ) {
     let limit = view.loaded_rows.max(CLIP_PAGE_SIZE);
-    // Taken before the query: a mutation that lands while it runs bumps the
-    // generation, and this now-stale snapshot is dropped instead of undoing it.
-    let generation = model_generation();
+    // Reserve a new generation before the query: a newer refresh invalidates
+    // this one, so an older snapshot can never apply after a newer refresh
+    // started (and any in-flight page load belongs to the previous model).
+    let generation = MODEL_GENERATION.fetch_add(1, Ordering::Relaxed) + 1;
     let result = db
         .with(|conn| {
             cliptoo_core::db::queries::search_clips(
                 conn,
                 &view.query,
                 &view.filter,
-                limit,
+                limit + 1,
                 0,
-                tag_prefix,
+                Some(tag_prefix),
             )
         })
         .await;
@@ -210,27 +150,32 @@ pub async fn refresh_clips(
         });
     }
     if let Ok(clips) = result {
-        // A full result means older rows exist beyond it; the list appends the
-        // next one as it nears the end (see `load_more_clips_live`).
-        let has_more = clips.len() as i64 >= limit;
+        // One extra row was fetched to know whether older rows exist beyond
+        // the page; the list appends the next page as it nears the end.
+        let (clips, has_more) = split_page(clips, limit as usize);
         let db2 = db.clone();
         let td = td.to_path_buf();
         let fd = fd.to_path_buf();
+        let prefix = tag_prefix.to_string();
         // Snapshot the view so a result built for a query/filter the user has
         // since left is dropped instead of overwriting the newer list.
         let query = view.query.clone();
         let filter = view.filter.clone();
         let reset_selection = view.reset_selection;
         let _ = ui.upgrade_in_event_loop(move |ui| {
-            if model_generation() != generation {
-                return;
-            }
             // The window closed while the query ran. Rebuilding the list would
             // repopulate a hidden window (and re-decode its thumbnails).
             if !ui.get_window_visible() {
                 return;
             }
-            if ui.get_search_text().as_str() != query || ui.get_active_filter().as_str() != filter {
+            if !result_is_current(
+                generation,
+                model_generation(),
+                &query,
+                &filter,
+                ui.get_search_text().as_str(),
+                ui.get_active_filter().as_str(),
+            ) {
                 return;
             }
             // Capture the currently selected clip so a background refresh
@@ -258,7 +203,7 @@ pub async fn refresh_clips(
             ui.set_selected_index(new_idx.map(|i| i as i32).unwrap_or(0));
             model_changed();
             crate::favicon::check_pending_favicons(&ui, &db2, &fd);
-            crate::thumbnail_cache::check_pending_thumbnails(&ui, &db2, &td, &fd);
+            crate::thumbnail_cache::check_pending_thumbnails(&ui, &db2, &td, &fd, &prefix);
         });
     }
 }
@@ -294,7 +239,7 @@ pub fn load_more_clips_live(
     ui: &slint::Weak<crate::AppWindow>,
     td: &Path,
     fd: &Path,
-    tag_prefix: Option<&str>,
+    tag_prefix: &str,
     pending: Arc<AtomicBool>,
 ) {
     let Some(window) = ui.upgrade() else {
@@ -311,7 +256,7 @@ pub fn load_more_clips_live(
     let ui = ui.clone();
     let td = td.to_path_buf();
     let fd = fd.to_path_buf();
-    let prefix = tag_prefix.map(str::to_string);
+    let prefix = tag_prefix.to_string();
     tokio::spawn(async move {
         let result = db
             .with(|conn| {
@@ -319,9 +264,9 @@ pub fn load_more_clips_live(
                     conn,
                     &query,
                     &filter,
-                    CLIP_PAGE_SIZE,
+                    CLIP_PAGE_SIZE + 1,
                     offset,
-                    prefix.as_deref(),
+                    Some(&prefix),
                 )
             })
             .await;
@@ -333,18 +278,22 @@ pub fn load_more_clips_live(
                 return;
             }
         };
-        // A short page ends the view: the list stops asking for more.
-        let has_more = clips.len() as i64 >= CLIP_PAGE_SIZE;
+        let (clips, has_more) = split_page(clips, CLIP_PAGE_SIZE as usize);
         let done = pending.clone();
+        let prefix_for_ui = prefix.clone();
         let sent = ui.upgrade_in_event_loop(move |ui| {
             done.store(false, Ordering::Relaxed);
             // Drop a page built for a view the user has since left, or for a
             // model that has since been replaced: mixing it into the new model
             // would interleave two result sets (or skip rows).
-            if model_generation() != generation
-                || ui.get_search_text().as_str() != query
-                || ui.get_active_filter().as_str() != filter
-            {
+            if !result_is_current(
+                generation,
+                model_generation(),
+                &query,
+                &filter,
+                ui.get_search_text().as_str(),
+                ui.get_active_filter().as_str(),
+            ) {
                 return;
             }
             ui.set_clips_has_more(has_more);
@@ -355,11 +304,12 @@ pub fn load_more_clips_live(
                     break;
                 }
             }
-            model_changed();
+            // Do not bump the generation here: a page append must not discard
+            // an in-flight refresh that carries newer rows from the database.
             // Rows appended by scrolling were never scanned for missing
             // icons/thumbnails; fetch and generate them now that they are shown.
             crate::favicon::check_pending_favicons(&ui, &db, &fd);
-            crate::thumbnail_cache::check_pending_thumbnails(&ui, &db, &td, &fd);
+            crate::thumbnail_cache::check_pending_thumbnails(&ui, &db, &td, &fd, &prefix_for_ui);
         });
         if sent.is_err() {
             pending.store(false, Ordering::Relaxed);
@@ -446,26 +396,37 @@ pub fn apply_row_move(ui: &crate::AppWindow, id: i32, how: RowMove) {
     restore_selection(ui, previous_selection, 0);
 }
 
+/// Resolve clip ids to distinct model row indexes in descending order, safe to
+/// remove in sequence, plus the lowest index for selection fallback.
+fn removal_order(
+    ids: &[i32],
+    mut index_of: impl FnMut(i32) -> Option<usize>,
+) -> Option<(Vec<usize>, usize)> {
+    if ids.is_empty() {
+        return None;
+    }
+    let mut indexes = Vec::with_capacity(ids.len());
+    for id in ids {
+        indexes.push(index_of(*id)?);
+    }
+    indexes.sort_unstable();
+    indexes.dedup();
+    let fallback = indexes[0];
+    indexes.reverse();
+    Some((indexes, fallback))
+}
+
 /// Remove clip rows from the UI model in place, keeping the selected clip
 /// selected and otherwise landing on the position of the first removed row.
 /// Returns false when a row is not in the model, so the caller re-queries
 /// instead of trusting a partial removal.
 pub fn remove_rows_by_id(ui: &crate::AppWindow, ids: &[i32]) -> bool {
-    if ids.is_empty() {
-        return false;
-    }
     let model = ui.get_clips();
-    let mut indexes: Vec<usize> = Vec::with_capacity(ids.len());
-    for id in ids {
-        match row_index_of(&model, *id) {
-            Some(index) => indexes.push(index),
-            None => return false,
-        }
-    }
-    indexes.sort_unstable();
-    let fallback = indexes[0];
+    let Some((indexes, fallback)) = removal_order(ids, |id| row_index_of(&model, id)) else {
+        return false;
+    };
     let previous_selection = selected_clip_id(ui);
-    for index in indexes.into_iter().rev() {
+    for index in indexes {
         if let Err(e) = model.remove_row(index) {
             tracing::warn!("remove_rows_by_id: remove row {index} failed: {e}");
             return false;
@@ -477,6 +438,22 @@ pub fn remove_rows_by_id(ui: &crate::AppWindow, ids: &[i32]) -> bool {
     ui.invoke_reset_selection();
     restore_selection(ui, previous_selection, fallback);
     true
+}
+
+/// Apply a bookmark change to the visible row and stamp the model generation
+/// so an in-flight refresh cannot overwrite it with the pre-toggle snapshot.
+pub fn set_bookmark_in_model(ui: &crate::AppWindow, id: i32, bookmarked: bool) {
+    let model = ui.get_clips();
+    for i in 0..model.row_count() {
+        if let Some(mut data) = model.row_data(i)
+            && data.id == id
+        {
+            data.is_bookmarked = bookmarked;
+            model.set_row_data(i, data);
+            model_changed();
+            return;
+        }
+    }
 }
 
 fn row_index_of(model: &slint::ModelRc<crate::ClipData>, id: i32) -> Option<usize> {
@@ -491,15 +468,18 @@ fn selected_clip_id(ui: &crate::AppWindow) -> Option<i32> {
     ui.get_clips().row_data(index as usize).map(|d| d.id)
 }
 
+fn pick_selection(previous: Option<usize>, fallback: usize, row_count: usize) -> usize {
+    previous.unwrap_or_else(|| fallback.min(row_count.saturating_sub(1)))
+}
+
 /// Re-point `selected-index` at `previous`'s new row, or at `fallback` (clamped
 /// to the model) when it is gone. `fallback` 0 keeps the old top-of-list
 /// behaviour; a removal passes the removed row's index so the selection stays
 /// where the user was instead of jumping to an off-screen first row.
 fn restore_selection(ui: &crate::AppWindow, previous: Option<i32>, fallback: usize) {
     let model = ui.get_clips();
-    let index = previous
-        .and_then(|id| row_index_of(&model, id))
-        .unwrap_or_else(|| fallback.min(model.row_count().saturating_sub(1)));
+    let previous_index = previous.and_then(|id| row_index_of(&model, id));
+    let index = pick_selection(previous_index, fallback, model.row_count());
     ui.set_selected_index(index as i32);
 }
 
@@ -512,7 +492,9 @@ fn swap_rows(model: &slint::ModelRc<crate::ClipData>, a: usize, b: usize) {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_fetchable_url, is_full_unfiltered_view};
+    use super::{
+        is_full_unfiltered_view, pick_selection, removal_order, result_is_current, split_page,
+    };
 
     #[test]
     fn only_the_unfiltered_full_list_is_timestamp_ordered() {
@@ -523,37 +505,39 @@ mod tests {
     }
 
     #[test]
-    fn accepts_public_hosts() {
-        for url in [
-            "https://github.com/foo",
-            "http://example.com",
-            "https://[2001:db8::1]/x",
-        ] {
-            assert!(is_fetchable_url(url), "for {url}");
-        }
+    fn a_result_must_match_both_generation_and_view() {
+        assert!(result_is_current(2, 2, "foo", "all", "foo", "all"));
+        assert!(!result_is_current(1, 2, "foo", "all", "foo", "all"));
+        assert!(!result_is_current(2, 2, "old", "all", "new", "all"));
+        assert!(!result_is_current(2, 2, "foo", "all", "foo", "text"));
     }
 
     #[test]
-    fn refuses_local_and_private_hosts() {
-        for url in [
-            "http://localhost:8080/admin",
-            "http://app.localhost/",
-            "http://127.0.0.1/",
-            "http://10.1.2.3/",
-            "http://172.16.0.1/",
-            "http://192.168.1.1/",
-            "http://169.254.169.254/latest/meta-data/",
-            "http://[::1]/",
-            "http://[fd00::1]/",
-            // Addresses that Linux routes to localhost even though the IP
-            // predicates do not flag them as loopback.
-            "http://0.0.0.0:8080/",
-            "http://[::]/",
-            "http://[::ffff:127.0.0.1]/",
-            "http://localhost.:8080/admin",
-            "not a url",
-        ] {
-            assert!(!is_fetchable_url(url), "for {url}");
-        }
+    fn extra_row_marks_more_and_is_dropped() {
+        let (rows, more) = split_page(vec![1, 2, 3], 2);
+        assert_eq!(rows, vec![1, 2]);
+        assert!(more);
+        let (rows, more) = split_page(vec![1, 2], 2);
+        assert_eq!(rows, vec![1, 2]);
+        assert!(!more);
+    }
+
+    #[test]
+    fn removal_order_is_descending_and_deduplicated() {
+        let order = removal_order(&[5, 2, 5], |id| match id {
+            5 => Some(4),
+            2 => Some(1),
+            _ => None,
+        });
+        assert_eq!(order, Some((vec![4, 1], 1)));
+        assert_eq!(removal_order(&[], |_| Some(0)), None);
+        assert_eq!(removal_order(&[9], |_| None), None);
+    }
+
+    #[test]
+    fn selection_falls_back_within_model_bounds() {
+        assert_eq!(pick_selection(Some(3), 0, 5), 3);
+        assert_eq!(pick_selection(None, 5, 3), 2);
+        assert_eq!(pick_selection(None, 0, 0), 0);
     }
 }

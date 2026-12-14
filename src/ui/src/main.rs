@@ -18,6 +18,7 @@ mod decode_limit;
 mod desktop_integration;
 mod drag;
 mod edit;
+mod external;
 mod favicon;
 mod helpers;
 mod hotkeys;
@@ -214,7 +215,7 @@ async fn main() -> Result<()> {
 
     search::setup_search(&ui, &db, &dirs, &tag_prefix);
 
-    search::setup_filter(&ui, &db, &dirs);
+    search::setup_filter(&ui, &db, &dirs, &tag_prefix);
 
     preview::setup_preview(&ui, &preview_win, &db, &dirs, image_preview_size.clone());
     preview::setup_dismiss_preview(&ui, &preview_win);
@@ -267,6 +268,7 @@ async fn main() -> Result<()> {
         dirs.thumbnails_dir.clone(),
         dirs.favicons_dir.clone(),
         dirs.images_dir.clone(),
+        tag_prefix.clone(),
         suppression.clone(),
         blacklist_state.clone(),
         image_preview_size.clone(),

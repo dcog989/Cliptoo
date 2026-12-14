@@ -264,6 +264,7 @@ pub fn check_pending_thumbnails(
     db: &std::sync::Arc<cliptoo_core::db::DbPool>,
     thumbnails_dir: &Path,
     favicons_dir: &Path,
+    tag_prefix: &str,
 ) {
     let model = ui.get_clips();
     let mut pending = Vec::new();
@@ -294,6 +295,7 @@ pub fn check_pending_thumbnails(
     let db = db.clone();
     let td = thumbnails_dir.to_path_buf();
     let fd = favicons_dir.to_path_buf();
+    let tag_prefix = tag_prefix.to_string();
     let weak = ui.as_weak();
     tokio::spawn(async move {
         let mut written = false;
@@ -339,7 +341,7 @@ pub fn check_pending_thumbnails(
         }
         if written {
             let _ = weak.upgrade_in_event_loop(move |ui| {
-                crate::helpers::refresh_clips_live(&db, &ui.as_weak(), &td, &fd, None);
+                crate::helpers::refresh_clips_live(&db, &ui.as_weak(), &td, &fd, &tag_prefix);
             });
         }
     });

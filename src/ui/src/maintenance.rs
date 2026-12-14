@@ -139,9 +139,9 @@ pub fn setup_manual_maintenance(
         let settings = maint_settings.clone();
         let ui = maint_ui.clone();
         let settings_win = maint_win.clone();
-        let (max_clips, max_age_days) = {
+        let (max_clips, max_age_days, tag_prefix) = {
             let s = settings.borrow();
-            (s.max_clips, s.max_age_days)
+            (s.max_clips, s.max_age_days, s.tag_prefix.clone())
         };
         // Read the translated text on the UI thread; the spawned task must not
         // touch Slint properties.
@@ -186,7 +186,7 @@ pub fn setup_manual_maintenance(
                     &id_dir,
                 )
                 .await;
-                crate::helpers::refresh_clips_live(&db, &ui, &td2, &fd, None);
+                crate::helpers::refresh_clips_live(&db, &ui, &td2, &fd, &tag_prefix);
                 crate::stats_ui::refresh(settings_win.clone(), db.clone(), db_path.clone());
                 return;
             }
@@ -265,7 +265,7 @@ pub fn setup_manual_maintenance(
                         Some(path) => {
                             let count = cliptoo_core::export::import_from_file(&db, &path).await?;
                             let msg = format!("Imported {count} clips from {}", path.display());
-                            crate::helpers::refresh_clips_live(&db, &ui, &td2, &fd, None);
+                            crate::helpers::refresh_clips_live(&db, &ui, &td2, &fd, &tag_prefix);
                             Ok(Some(msg))
                         }
                         None => Ok(None),
@@ -319,7 +319,7 @@ pub fn setup_manual_maintenance(
                     "import" | "compact" | "export" | "export-bookmarks"
                 );
                 if need_refresh {
-                    crate::helpers::refresh_clips_live(&db, &ui, &td2, &fd, None);
+                    crate::helpers::refresh_clips_live(&db, &ui, &td2, &fd, &tag_prefix);
                 }
                 // The statistics section is on screen (this action came from
                 // it), so refresh it for every action that changed the DB.

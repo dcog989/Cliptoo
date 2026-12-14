@@ -285,7 +285,7 @@ pub fn setup_edit_window(
                         return;
                     }
 
-                    helpers::refresh_clips(&db, &ui, &td, &fd, &view, Some(&pfx)).await;
+                    helpers::refresh_clips(&db, &ui, &td, &fd, &view, &pfx).await;
                     let _ = win.upgrade_in_event_loop(move |win| {
                         let _ = win.hide();
                         if let Some(ui) = main_ui.upgrade() {

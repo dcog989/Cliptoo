@@ -13,9 +13,6 @@ type PendingDelete = std::rc::Rc<std::cell::Cell<Option<(Vec<i32>, std::time::In
 struct UndoableDelete {
     ids: Vec<i32>,
     deps: ClipDeps,
-    // False when the rows could not be removed from the model (filtered/paged
-    // view); the database delete then needs a re-query to make them disappear.
-    removed_in_place: bool,
 }
 
 thread_local! {
@@ -30,7 +27,7 @@ pub fn flush_pending_delete() {
     let entry = UNDOABLE_DELETE.with(|p| p.borrow_mut().take());
     DELETE_GENERATION.with(|g| g.set(g.get() + 1));
     if let Some(entry) = entry {
-        commit_delete(entry.deps, entry.ids, entry.removed_in_place);
+        commit_delete(entry.deps, entry.ids);
     }
 }
 
@@ -54,7 +51,7 @@ impl ClipDeps {
             &self.thumbs,
             &self.favicons,
             view,
-            Some(&self.tag_prefix),
+            &self.tag_prefix,
         )
         .await;
     }
@@ -67,7 +64,7 @@ impl ClipDeps {
             &self.ui,
             &self.thumbs,
             &self.favicons,
-            Some(&self.tag_prefix),
+            &self.tag_prefix,
         );
     }
 }
@@ -232,16 +229,7 @@ pub fn setup_clip_actions(
                     return;
                 }
                 let _ = ui.upgrade_in_event_loop(move |ui| {
-                    let model = ui.get_clips();
-                    for i in 0..model.row_count() {
-                        if let Some(mut data) = model.row_data(i)
-                            && data.id == id
-                        {
-                            data.is_bookmarked = !current;
-                            model.set_row_data(i, data);
-                            break;
-                        }
-                    }
+                    helpers::set_bookmark_in_model(&ui, id, !current);
                 });
             });
         });
@@ -591,7 +579,7 @@ pub fn setup_clip_actions(
                 &more_deps.ui,
                 &more_deps.thumbs,
                 &more_deps.favicons,
-                Some(&more_deps.tag_prefix),
+                &more_deps.tag_prefix,
                 more_pending.clone(),
             );
         });
@@ -744,11 +732,10 @@ fn delete_clips(
         compare_left_id.set(None);
     }
 
-    let mut removed_in_place = false;
     if let Some(ui) = deps.ui.upgrade() {
         // Remove the rows in place when they are in the model (every visible
         // delete is); a filtered or paged view still holds its visible rows.
-        removed_in_place = helpers::remove_rows_by_id(&ui, &ids);
+        let _ = helpers::remove_rows_by_id(&ui, &ids);
         let global = ui.global::<crate::Translations>();
         let message = global.invoke_deleted(ids.len() as i32);
         let undo = global.get_undo();
@@ -764,7 +751,6 @@ fn delete_clips(
         *p.borrow_mut() = Some(UndoableDelete {
             ids: ids.clone(),
             deps: deps.clone(),
-            removed_in_place,
         });
     });
 
@@ -775,7 +761,7 @@ fn delete_clips(
         }
         let entry = UNDOABLE_DELETE.with(|p| p.borrow_mut().take());
         if let Some(entry) = entry {
-            commit_delete(entry.deps, entry.ids, entry.removed_in_place);
+            commit_delete(entry.deps, entry.ids);
         }
         if let Some(ui) = timer_deps.ui.upgrade() {
             ui.set_toast_action_label("".into());
@@ -783,13 +769,14 @@ fn delete_clips(
     });
 }
 
-/// Delete the clips from the database. When the rows could not be removed from
-/// the model (or the write failed), re-query so the list cannot claim a delete
-/// landed.
-fn commit_delete(deps: ClipDeps, ids: Vec<i32>, removed_in_place: bool) {
+/// Delete the clips from the database, then re-query. The re-query is needed
+/// even when the rows were already removed from the model: a refresh during
+/// the Undo window could have put them back (the rows still existed in the DB),
+/// and a failed delete must restore optimistically removed rows.
+fn commit_delete(deps: ClipDeps, ids: Vec<i32>) {
     let view = helpers::current_view_state(&deps.ui);
     tokio::spawn(async move {
-        let db_ok = deps
+        let result = deps
             .db
             .with(|conn| {
                 let tx = conn.unchecked_transaction()?;
@@ -799,11 +786,11 @@ fn commit_delete(deps: ClipDeps, ids: Vec<i32>, removed_in_place: bool) {
                 tx.commit()?;
                 Ok(())
             })
-            .await
-            .is_ok();
-        if !removed_in_place || !db_ok {
-            deps.refresh(&view).await;
+            .await;
+        if let Err(e) = &result {
+            tracing::error!("commit_delete: delete failed: {e:#}");
         }
+        deps.refresh(&view).await;
     });
 }
 
@@ -840,7 +827,7 @@ fn merge_clips(deps: ClipDeps, ids: Vec<i32>) {
                         &deps.ui,
                         &deps.thumbs,
                         &deps.favicons,
-                        Some(&deps.tag_prefix),
+                        &deps.tag_prefix,
                     );
                     return;
                 }
@@ -1003,7 +990,7 @@ fn report_missing_clip(deps: &ClipDeps, id: i32, error: &anyhow::Error) {
         &deps.ui,
         &deps.thumbs,
         &deps.favicons,
-        Some(&deps.tag_prefix),
+        &deps.tag_prefix,
     );
     let _ = deps.ui.upgrade_in_event_loop(|ui| {
         let message = ui.global::<crate::Translations>().get_clip_gone();

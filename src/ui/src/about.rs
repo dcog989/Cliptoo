@@ -148,7 +148,7 @@ fn create_about_window(
 
     // Open a link from the header (website, releases, new issue).
     about_win.on_open_url(|url: SharedString| {
-        crate::helpers::open_with_default(url.as_str());
+        crate::external::open_with_default(url.as_str());
     });
 
     // Check GitHub for a newer release. Once one is found the same button
@@ -159,7 +159,7 @@ fn create_about_window(
         let release_url: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
         about_win.on_update_action(move || {
             if let Some(url) = release_url.lock().ok().and_then(|url| url.clone()) {
-                crate::helpers::open_with_default(&url);
+                crate::external::open_with_default(&url);
                 return;
             }
             if checking.swap(true, Ordering::Relaxed) {
@@ -200,7 +200,7 @@ fn create_about_window(
 
     // Open a path (install/data/cache/logs dir) in the default file manager.
     about_win.on_open_folder(|path: SharedString| {
-        crate::helpers::open_with_default(path.as_str());
+        crate::external::open_with_default(path.as_str());
     });
 
     // Opening the About window must not trigger blur-to-tray on the main
@@ -243,7 +243,7 @@ const UPDATE_CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 async fn fetch_latest_tag() -> Option<String> {
     let client = reqwest::Client::builder()
         .timeout(UPDATE_CHECK_TIMEOUT)
-        .user_agent(crate::helpers::USER_AGENT)
+        .user_agent(crate::external::USER_AGENT)
         .build()
         .ok()?;
     let body = client

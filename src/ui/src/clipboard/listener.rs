@@ -71,6 +71,7 @@ pub async fn run_listener(
     thumbnails_dir: PathBuf,
     favicons_dir: PathBuf,
     images_dir: PathBuf,
+    tag_prefix: String,
     suppression: Arc<PasteSuppressionSet>,
     blacklist_state: Arc<std::sync::Mutex<Vec<String>>>,
     preview_max_dim: Arc<std::sync::atomic::AtomicU32>,
@@ -437,6 +438,7 @@ pub async fn run_listener(
                                 let ui2 = ui.clone();
                                 let td2 = thumbnails_dir.clone();
                                 let fd2 = favicons_dir.clone();
+                                let tag_prefix2 = tag_prefix.clone();
                                 std::mem::drop(tokio::spawn(async move {
                                     let _permit = crate::decode_limit::permit().await;
                                     let store = tokio::task::spawn_blocking(move || {
@@ -450,10 +452,16 @@ pub async fn run_listener(
                                         }
                                     });
                                     let _ = store.await;
-                                    refresh_clips_live(&db2, &ui2, &td2, &fd2, None);
+                                    refresh_clips_live(&db2, &ui2, &td2, &fd2, &tag_prefix2);
                                 }));
                             } else {
-                                refresh_clips_live(&db, &ui, &thumbnails_dir, &favicons_dir, None);
+                                refresh_clips_live(
+                                    &db,
+                                    &ui,
+                                    &thumbnails_dir,
+                                    &favicons_dir,
+                                    &tag_prefix,
+                                );
                             }
                         }
                     }
@@ -544,6 +552,7 @@ pub async fn run_listener(
                             let td2 = thumbnails_dir.clone();
                             let fd2 = favicons_dir.clone();
                             let max_dim = preview_max_dim.clone();
+                            let tag_prefix2 = tag_prefix.clone();
                             std::mem::drop(tokio::spawn(async move {
                                 let _permit = crate::decode_limit::permit().await;
                                 let store = tokio::task::spawn_blocking(move || {
@@ -559,10 +568,16 @@ pub async fn run_listener(
                                     }
                                 });
                                 let _ = store.await;
-                                refresh_clips_live(&db2, &ui2, &td2, &fd2, None);
+                                refresh_clips_live(&db2, &ui2, &td2, &fd2, &tag_prefix2);
                             }));
                         } else {
-                            refresh_clips_live(&db, &ui, &thumbnails_dir, &favicons_dir, None);
+                            refresh_clips_live(
+                                &db,
+                                &ui,
+                                &thumbnails_dir,
+                                &favicons_dir,
+                                &tag_prefix,
+                            );
                         }
                     }
                     ClipboardPayload::Image {
@@ -604,6 +619,7 @@ pub async fn run_listener(
                         let ui2 = ui.clone();
                         let td2 = thumbnails_dir.clone();
                         let fd2 = favicons_dir.clone();
+                        let tag_prefix2 = tag_prefix.clone();
                         let max_dim = preview_max_dim.clone();
                         // The full-res PNG is what the row's Content references,
                         // so it must exist on disk before the row is recorded; a
@@ -671,7 +687,7 @@ pub async fn run_listener(
                             } else {
                                 debug!("existing image clip updated: {}", &hash[..12]);
                             }
-                            refresh_clips_live(&db2, &ui2, &td2, &fd2, None);
+                            refresh_clips_live(&db2, &ui2, &td2, &fd2, &tag_prefix2);
                         }));
                     }
                 }
