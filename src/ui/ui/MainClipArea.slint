@@ -105,6 +105,10 @@ export component MainClipArea inherits Rectangle {
     public function reset-selection() {
         clip-list.reset-selection();
     }
+    // Brings the selected row back into the viewport after a model edit moves it.
+    public function scroll-selected-into-view() {
+        clip-list.scroll-selected-into-view();
+    }
 
     // True when selected-index points at a row. The key handler indexes clips[]
     // with it, so an empty or stale list must not reach the lookup.
@@ -158,16 +162,31 @@ export component MainClipArea inherits Rectangle {
                 root.menu-settings();
                 return accept;
             }
-            reject
-        }
-        key-pressed(e) => {
-            // Track the quick-paste modifier key (encoded in e.text) for
-            // the overlay. Only the modifier's own press flips it on, so a
-            // subsequent digit press keeps the overlay active.
+            // Quick-paste must run before the search field sees the key:
+            // TextInput consumes printable digits itself, so the modifier
+            // and 1–9 keys are captured here, before the focused child.
             if (e.text == root.quick-paste-mod-text) {
                 root.quick-paste-active = true;
             }
-
+            if (root.quick-paste-active && e.text >= "1" && e.text <= "\{root.quick-paste-slots}") {
+                let digit = Math.floor(e.text.to-float());
+                if (digit >= 1 && digit <= root.quick-paste-slots && root.clips.length > digit - 1) {
+                    root.item-activated(root.clips[digit - 1].id);
+                }
+                return accept;
+            }
+            reject
+        }
+        capture-key-released(e) => {
+            // Clear the quick-paste overlay when the modifier key is released,
+            // even while the search field has keyboard focus.
+            if (e.text == root.quick-paste-mod-text) {
+                root.quick-paste-active = false;
+                return accept;
+            }
+            reject
+        }
+        key-pressed(e) => {
             // ── Navigation ──
             // Reached when the clip list has focus; the search field forwards
             // Up/Down itself because TextInput consumes them for the cursor.
@@ -207,15 +226,6 @@ export component MainClipArea inherits Rectangle {
                     root.search-changed("");
                 } else {
                     root.close-window();
-                }
-                return accept;
-            }
-
-            // ── Quick-paste: modifier held + digit 1–9 ──
-            if (root.quick-paste-active && e.text >= "1" && e.text <= "\{root.quick-paste-slots}") {
-                let digit = Math.floor(e.text.to-float());
-                if (digit >= 1 && digit <= root.quick-paste-slots && root.clips.length > digit - 1) {
-                    root.item-activated(root.clips[digit - 1].id);
                 }
                 return accept;
             }
@@ -289,13 +299,6 @@ export component MainClipArea inherits Rectangle {
                     root.search-changed(root.search-text);
                     return accept;
                 }
-            }
-            reject
-        }
-        key-released(e) => {
-            // Clear quick-paste overlay when the modifier key is released.
-            if (e.text == root.quick-paste-mod-text) {
-                root.quick-paste-active = false;
             }
             reject
         }

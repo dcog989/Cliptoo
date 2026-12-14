@@ -38,6 +38,9 @@ export component ClipList {
     private property <int> sel-hi: -1;
     private property <string> sel-added: "";
     private property <string> sel-removed: "";
+    // Number of rows currently selected. The list always keeps at least one
+    // row selected, so shortcuts never act on an unhighlighted cursor row.
+    private property <int> sel-count: 0;
     // Mirrors the window's popup state so rows end their hover session while a
     // menu owns the pointer (see ClipItem.popup-open).
     in property <bool> popup-open: false;
@@ -52,10 +55,12 @@ export component ClipList {
     callback load-more;              // viewport neared the end of the loaded rows
     callback clear-search;           // empty-state "Clear search" action
 
-    // A new model (search, filter, ingest) drops the multi-selection; Rust
-    // re-points selected-index right after.
+    // A new model (search, filter, ingest) drops the multi-selection and any
+    // hover preview that belonged to the old rows; Rust re-points selected-index
+    // right after.
     changed clips => {
         root.reset-selection();
+        root.dismiss-preview();
     }
 
     pure function id-token(id: int) -> string {
@@ -83,6 +88,7 @@ export component ClipList {
         root.sel-hi = -1;
         root.sel-added = "";
         root.sel-removed = "";
+        root.sel-count = root.clips.length > 0 ? 1 : 0;
     }
 
     // Collapses the selection to one cursor row (nav, hover, click).
@@ -93,20 +99,27 @@ export component ClipList {
         root.sel-hi = -1;
         root.sel-added = "";
         root.sel-removed = "";
+        root.sel-count = 1;
     }
 
     function toggle-row(idx: int) {
         let id = root.clips[idx].id;
         if (root.row-selected(id, idx)) {
+            if (root.sel-count <= 1) {
+                return;
+            }
             if (root.in-range(idx)) {
                 root.sel-removed += root.id-token(id);
             } else {
                 root.sel-added = root.sel-added.replace-all(root.id-token(id), "");
             }
+            root.sel-count -= 1;
         } else if (root.in-range(idx)) {
             root.sel-removed = root.sel-removed.replace-all(root.id-token(id), "");
+            root.sel-count += 1;
         } else {
             root.sel-added += root.id-token(id);
+            root.sel-count += 1;
         }
     }
 
@@ -117,6 +130,7 @@ export component ClipList {
             root.sel-hi = root.clips.length - 1;
             root.sel-added = "";
             root.sel-removed = "";
+            root.sel-count = root.clips.length;
         }
     }
 
@@ -141,11 +155,16 @@ export component ClipList {
             root.sel-hi = max(anchor, idx);
             root.sel-added = "";
             root.sel-removed = "";
+            root.sel-count = root.sel-hi - root.sel-lo + 1;
             root.selected-index = idx;
         } else if (ctrl) {
             if (root.sel-hi < 0) {
+                if (idx == root.selected-index) {
+                    return;
+                }
                 root.sel-lo = root.selected-index;
                 root.sel-hi = root.selected-index;
+                root.sel-count = 1;
             }
             root.sel-anchor = idx;
             root.toggle-row(idx);
@@ -156,7 +175,7 @@ export component ClipList {
         }
     }
 
-    function scroll-selected-into-view() {
+    public function scroll-selected-into-view() {
         list-view.ensure-row-visible(root.selected-index, ScrollBehavior.instant);
     }
 

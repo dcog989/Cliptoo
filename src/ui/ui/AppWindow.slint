@@ -137,6 +137,11 @@ export component AppWindow inherits Window {
     // window is visible. popup-opening is set by the popup-open handlers so the
     // guard is already true the moment a host popup's show() runs.
     property <bool> popup-open: root.popup-opening || ctx-menu-host.popup-open || hamburger-host.popup-open || filter-popup.popup-open || root.settings-open || root.about-open || root.edit-open || root.qr-open;
+    changed popup-open => {
+        if (root.popup-open) {
+            root.dismiss-preview();
+        }
+    }
     property <bool> popup-opening: false;
     // Only the PopupWindow menus (not the Settings/About/Edit child windows).
     // MainClipArea's blur poll keys its popup-open branch off this so blurring
@@ -196,6 +201,10 @@ export component AppWindow inherits Window {
     // replaces the clips property, which resets the selection on its own.
     public function reset-selection() {
         main-clip-area.reset-selection();
+    }
+    // Scrolls the clip list so the selected row is visible after a reorder.
+    public function scroll-selected-into-view() {
+        main-clip-area.scroll-selected-into-view();
     }
     // Closes every PopupWindow menu (context/hamburger/filter) at once. Called
     // from Rust on blur so a menu can't linger as its own top-level window

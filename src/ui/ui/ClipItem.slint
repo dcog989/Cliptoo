@@ -42,6 +42,16 @@ export component ClipItem {
     // Prevents the Timer from re-firing every 300 ms while the hover continues.
     property <bool> preview-triggered: false;
 
+    // The row instance can be rebound to a different clip after an in-place
+    // model edit; dismiss the old clip's preview and re-arm the hover latch.
+    private property <int> shown-clip-id: clip-data.id;
+    changed shown-clip-id => {
+        if (root.preview-triggered) {
+            root.preview-triggered = false;
+            root.hover-exited();
+        }
+    }
+
     // Modifiers captured on mouse-down; `clicked` carries no event argument.
     property <bool> click-ctrl: false;
     property <bool> click-shift: false;
