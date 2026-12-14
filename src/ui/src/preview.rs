@@ -47,18 +47,16 @@ pub fn register_preview_window(window: &crate::PreviewWindow) {
     PREVIEW_WINDOW.with(|slot| *slot.borrow_mut() = Some(window.as_weak()));
 }
 
-/// Release the tooltip's payload and park it off-screen instead of hiding it.
-/// Hiding a Wayland surface and showing it again allocates a fresh shm buffer
-/// per hover; keeping it mapped reuses one.
-fn park_preview(window: &crate::PreviewWindow) {
+/// Release the tooltip's payload and hide it. Leaving it mapped off-screen
+/// breaks later hovers on Wayland: a mapped tooltip cannot be moved back on
+/// screen by setting its position, so every preview after the first stays hidden.
+fn hide_tooltip(window: &crate::PreviewWindow) {
     window.set_preview_text("".into());
     window.set_preview_image(slint::Image::default());
     window.set_preview_favicon(slint::Image::default());
     window.set_preview_web_title("".into());
     window.set_preview_file_info("".into());
-    window
-        .window()
-        .set_position(slint::LogicalPosition::new(-10000.0, -10000.0));
+    let _ = window.hide();
 }
 
 /// Hide the hover preview without a window handle. Called when the main window
@@ -69,7 +67,7 @@ pub fn hide_preview() {
     PREVIEW_GENERATION.fetch_add(1, Ordering::Relaxed);
     PREVIEW_WINDOW.with(|slot| {
         if let Some(window) = slot.borrow().as_ref().and_then(|w| w.upgrade()) {
-            park_preview(&window);
+            hide_tooltip(&window);
         }
     });
 }
@@ -693,7 +691,7 @@ pub fn setup_dismiss_preview(app: &crate::AppWindow, preview: &crate::PreviewWin
         // it (e.g. the pointer has already moved to the search box).
         PREVIEW_GENERATION.fetch_add(1, Ordering::Relaxed);
         if let Some(preview) = preview.upgrade() {
-            park_preview(&preview);
+            hide_tooltip(&preview);
         }
     });
 }
