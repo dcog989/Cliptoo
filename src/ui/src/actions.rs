@@ -975,6 +975,7 @@ pub(crate) fn show_main_toast_action(
     ui.set_toast_severity(severity.into());
     ui.set_toast_action_label(action_label.into());
     ui.set_toast_visible(true);
+    ui.invoke_restart_toast();
 }
 
 /// A paste failed, likely after the window was already hidden for it. Bring

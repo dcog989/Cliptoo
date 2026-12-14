@@ -212,6 +212,10 @@ export component AppWindow inherits Window {
         hamburger-host.close-all();
         filter-popup.close-all();
     }
+    // Restart the toast's auto-dismiss clock after Rust re-shows it.
+    public function restart-toast() {
+        toast-host.restart-timer();
+    }
 
     // ── Layout ────────────────────────────────────────────────────────────────
     //
@@ -417,7 +421,7 @@ export component AppWindow inherits Window {
 
     // ── Toast notification overlay ────────────────────────────────────────
     // Floated over the clip list, centered horizontally, 16px above the toolbar.
-    ToastHost {
+    toast-host := ToastHost {
         bottom-offset: root.toolbar-height + 12px;
         message: root.toast-message;
         severity: root.toast-severity;

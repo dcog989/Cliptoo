@@ -32,6 +32,7 @@ fn apply_toast(win: &crate::SettingsWindow, message: &str, severity: &str, actio
     win.set_toast_severity(severity.into());
     win.set_toast_action_label(action_label.into());
     win.set_toast_visible(true);
+    win.invoke_restart_toast();
 }
 
 /// Toast with one action button (e.g. Undo). The action callback is wired on

@@ -322,6 +322,7 @@ pub fn setup_edit_window(
                             win.set_toast_message(message);
                             win.set_toast_severity(severity.into());
                             win.set_toast_visible(true);
+                            win.invoke_restart_toast();
                         });
                         return;
                     }

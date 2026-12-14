@@ -50,6 +50,11 @@ export component EditWindow inherits Window {
     callback cancel-clicked;
     callback toggle-mode;
 
+    // Restart the toast's auto-dismiss clock after Rust re-shows it.
+    public function restart-toast() {
+        toast-host.restart-timer();
+    }
+
     // ESC and the Cancel button share the two-step discard guard: the first
     // press/click arms "Discard?" when there are unsaved edits, the second
     // actually cancels.
@@ -358,7 +363,7 @@ export component EditWindow inherits Window {
 
     // Error toast for a failed save; floats above the action buttons so it is
     // visible while the window stays open.
-    ToastHost {
+    toast-host := ToastHost {
         bottom-offset: 70px;
         message: root.toast-message;
         severity: root.toast-severity;

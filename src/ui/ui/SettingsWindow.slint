@@ -48,6 +48,11 @@ export component SettingsWindow inherits Window {
     callback font-picker();
     callback database-page-shown();
 
+    // Restart the toast's auto-dismiss clock after Rust re-shows it.
+    public function restart-toast() {
+        toast-host.restart-timer();
+    }
+
     forward-focus: settings-focus;
     // Keyboard focus scope. Its `key-pressed` handles ESC to close the window;
     // the whole window content lives *inside* the scope so key events from any
@@ -143,7 +148,7 @@ export component SettingsWindow inherits Window {
     }
 
     // ── Toast notification overlay ─────────────────────────────────────
-    ToastHost {
+    toast-host := ToastHost {
         bottom-offset: 16px;
         message: root.toast-message;
         severity: root.toast-severity;
