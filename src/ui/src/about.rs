@@ -113,8 +113,8 @@ fn create_about_window(
             let suppression = suppression.clone();
             let weak = aw.clone();
             let copies = copies.clone();
+            let generation = copies.fetch_add(1, Ordering::Relaxed) + 1;
             tokio::spawn(async move {
-                let generation = copies.fetch_add(1, Ordering::Relaxed) + 1;
                 // May run glxinfo, so it must not block the event loop.
                 let Ok(info) = tokio::task::spawn_blocking(crate::system_info::summary).await
                 else {
@@ -127,6 +127,9 @@ fn create_about_window(
                     .inspect_err(|e| tracing::error!("system info copy failed: {e:#}"))
                     .is_ok();
                 let _ = weak.upgrade_in_event_loop(move |win| {
+                    if copies.load(Ordering::Relaxed) != generation {
+                        return;
+                    }
                     let translations = win.global::<crate::Translations>();
                     win.set_copy_status(if copied {
                         translations.get_system_info_copied()
