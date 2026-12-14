@@ -25,6 +25,15 @@ export component MainClipArea inherits Rectangle {
     // Set from Rust on every show/hide of the main window. Gates the
     // focus-poll timer so it never runs while the window is hidden.
     in property <bool> window-visible: false;
+    // True once a key typed into search in this show session. The field looks
+    // focused (caret, accent border) from then on, but not at launch or after
+    // a hide/show cycle: focus-scope owns the keys, not the TextInput.
+    property <bool> search-typing: false;
+    changed window-visible => {
+        if (root.window-visible) {
+            root.search-typing = false;
+        }
+    }
     property <int> quick-paste-slots: 9;
     // Encoded KeyEvent.text produced by the quick-paste modifier key
     // (Alt=U+0012, AltGr/right-alt=U+0013, Control=U+0011); computed in
@@ -274,6 +283,8 @@ export component MainClipArea inherits Rectangle {
                     && !(e.text >= "\u{f700}" && e.text <= "\u{f7ff}")
                     && !(e.text >= "\u{0000}" && e.text <= "\u{001f}")
                     && !(e.text >= "\u{007f}" && e.text <= "\u{009f}")) {
+                    // First keystroke focuses the box visually (caret, accent).
+                    root.search-typing = true;
                     root.search-text += e.text;
                     root.search-changed(root.search-text);
                     return accept;
@@ -415,6 +426,10 @@ export component MainClipArea inherits Rectangle {
 
             // Bottom bar: search + filter icon + hamburger menu
             toolbar := Toolbar {
+                // Type-to-search goes through focus-scope, so the caret (and
+                // focused border) follow the first typed key rather than
+                // search-input, which is deliberately unfocused on show.
+                caret-active: root.window-visible && root.search-typing && focus-scope.has-focus;
                 search-text <=> root.search-text;
                 search-changed(s) => {
                     root.search-changed(s);
