@@ -632,14 +632,27 @@ pub async fn run_listener(
                             let _permit = crate::decode_limit::permit().await;
                             let store_hash = hash.clone();
                             let store = tokio::task::spawn_blocking(move || -> Result<()> {
-                                cliptoo_core::image::store_image(&images, &store_hash, &data)?;
+                                // A duplicate copy is already on disk: skip the
+                                // decode entirely, as before the stores were
+                                // merged.
+                                if cliptoo_core::image::image_files_exist(
+                                    &images,
+                                    &thumbnails,
+                                    &store_hash,
+                                )? {
+                                    return Ok(());
+                                }
+                                // One decode for both stores: the PNG and the
+                                // two thumbnails come from the same frame.
+                                let img = cliptoo_core::image::decode_image(&data)?;
+                                cliptoo_core::image::store_image_from(&images, &store_hash, &img)?;
                                 // Thumbnail failure is non-fatal: the row still
                                 // references a real PNG, and thumbnails are
                                 // regenerated on demand (preview.rs).
-                                if let Err(e) = cliptoo_core::image::store_both_thumbnails(
+                                if let Err(e) = cliptoo_core::image::store_both_thumbnails_from(
                                     &thumbnails,
                                     &store_hash,
-                                    &data,
+                                    &img,
                                     max_dim.load(std::sync::atomic::Ordering::Relaxed),
                                 ) {
                                     tracing::warn!("store_both_thumbnails: {e}");

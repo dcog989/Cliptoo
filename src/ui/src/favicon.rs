@@ -569,7 +569,7 @@ fn save_favicon(fav_path: &Path, bytes: &[u8]) -> bool {
     {
         return false;
     }
-    if let Some(img) = cliptoo_core::image::decode_raster(bytes) {
+    if let Some(img) = cliptoo_core::image::decode_icon(bytes) {
         let icon = cliptoo_core::image::resize_to(&img, FAVICON_MAX_DIM);
         return cliptoo_core::image::save_atomic(&icon, fav_path, image::ImageFormat::WebP).is_ok();
     }

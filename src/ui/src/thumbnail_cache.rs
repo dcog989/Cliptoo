@@ -150,11 +150,13 @@ fn reload_favicons_where(ui: &crate::AppWindow, favicons_dir: &Path, keep: &dyn 
 /// file_image clips and SVG source clips (via LRU cache) and the favicon for
 /// link clips. Must be called on the UI thread because `slint::Image` is not Send.
 pub fn convert(db_clip: DbClipData, thumbnails_dir: &Path, favicons_dir: &Path) -> crate::ClipData {
-    // SVG source clips stay Text/CodeSnippet for preview and paste, but get a
-    // rasterised list-cell thumbnail written at ingest time.
-    let is_svg_source = matches!(db_clip.clip_type, ClipType::Text | ClipType::CodeSnippet)
-        && cliptoo_core::content::is_svg_markup(&db_clip.preview_content);
-    let thumbnail = if db_clip.clip_type == ClipType::FileImage || is_svg_source {
+    // Clipboard images and SVG source clips get a list-cell thumbnail. A text
+    // or snippet clip's preview is capped, so a long prolog can hide the `<svg`
+    // root (see `is_svg_markup`); a hash-named cache file can only have been
+    // written for this clip, so its existence is the test.
+    let thumbnail = if db_clip.clip_type == ClipType::FileImage
+        || matches!(db_clip.clip_type, ClipType::Text | ClipType::CodeSnippet)
+    {
         thumbnail(thumbnails_dir, &db_clip.content_hash)
     } else {
         Image::default()
@@ -279,9 +281,14 @@ pub fn check_pending_thumbnails(
             continue;
         }
         let ct = data.clip_type.as_str();
+        // A text/snippet row only has a thumbnail when its full content is SVG
+        // markup. The preview it is matched on is capped, so a truncated one is
+        // a candidate too; the background pass re-checks the full content
+        // before decoding anything.
         let can_have_thumbnail = ct == "file_image"
             || ((ct == "text" || ct == "code_snippet")
-                && cliptoo_core::content::is_svg_markup(&data.preview_content));
+                && (cliptoo_core::content::is_svg_markup(&data.preview_content)
+                    || data.preview_truncated));
         if can_have_thumbnail && attempted.insert(data.id as i64) {
             pending.push(data.id as i64);
         }
