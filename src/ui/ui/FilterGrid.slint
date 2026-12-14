@@ -15,6 +15,13 @@ export component FilterGrid {
     public function move-selection(delta: int) {
         let count = ClipTypeMap.filter-keys.length;
         if (count > 0) {
+            // selected == -1 is the untouched state: start at the top for a
+            // forward move and at the bottom for a backward one instead of
+            // adding the delta to the sentinel.
+            if (root.selected < 0) {
+                root.selected = delta >= 0 ? 0 : count - 1;
+                return;
+            }
             let next = root.selected + delta;
             if (next < 0) {
                 root.selected = count - 1;
