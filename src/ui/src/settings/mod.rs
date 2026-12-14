@@ -14,6 +14,11 @@ mod parse;
 mod pickers;
 pub(crate) mod theme_apply;
 
+/// Minimum height of the Settings window. Must match `min-height` in
+/// `SettingsWindow.slint`; used so a WM-forced minimum is not mistaken for a
+/// user resize when the window closes.
+const MIN_SETTINGS_HEIGHT: f32 = 400.0;
+
 /// Show a toast on the settings window (its bottom overlay). Severity is
 /// "info" | "warn" | "error". Shared so every action reports failures the
 /// same way.
@@ -118,12 +123,13 @@ fn setup_close_persistence(
     });
 }
 
-/// Push every persisted setting into the window's properties.
+/// Push every persisted setting into the window's properties. Returns true
+/// when a stored choice had to be rewritten to its canonical option.
 fn init_settings_properties(
     settings_win: &crate::SettingsWindow,
     settings: &std::rc::Rc<std::cell::RefCell<cliptoo_core::Settings>>,
     settings_path: &std::path::Path,
-) {
+) -> bool {
     let mut s = settings.borrow_mut();
     // A stored value that no longer matches its option list (hand edit, or an
     // option renamed between versions) is rewritten to the fallback option, so
@@ -170,6 +176,7 @@ fn init_settings_properties(
     v.set_s_blacklist_apps(s.blacklisted_apps.join(", ").into());
     v.set_s_max_clips(s.max_clips as i32);
     v.set_s_max_age_days(s.max_age_days as i32);
+    rewritten
 }
 
 /// Forward maintenance actions from the settings window to the main window.
@@ -223,7 +230,8 @@ fn present_settings(
         } else {
             main_height
         }
-    };
+    }
+    .max(MIN_SETTINGS_HEIGHT);
     win.set_stored_height(height);
     win.set_opened_height(height);
     // preferred-* is only read by the backend the first time a window is shown,
@@ -262,6 +270,7 @@ fn report_hotkey_status(
         return;
     };
     if status == crate::hotkeys::HotkeyStatus::Registered {
+        let _ = sw.upgrade_in_event_loop(move |win| clear_hotkey_error(&win));
         return;
     }
     let _ = sw.upgrade_in_event_loop(move |win| {
@@ -273,6 +282,21 @@ fn report_hotkey_status(
         };
         show_toast_now(&win, message.as_str(), "error");
     });
+}
+
+/// Hide the hotkey error toast (invalid or failed bind), leaving any other
+/// error toast untouched.
+pub(super) fn clear_hotkey_error(win: &crate::SettingsWindow) {
+    if !win.get_toast_visible() || win.get_toast_severity().as_str() != "error" {
+        return;
+    }
+    let tr = win.global::<crate::Translations>();
+    let message = win.get_toast_message();
+    let invalid = tr.get_err_hotkey_invalid();
+    let bind = tr.get_err_hotkey_bind();
+    if message.as_str() == invalid.as_str() || message.as_str() == bind.as_str() {
+        win.set_toast_visible(false);
+    }
 }
 
 /// Register the Settings open handler. The window itself is built on the first
@@ -343,7 +367,19 @@ fn create_settings_window(
     setup_hotkey_status(&settings_win, hotkey_status_rx);
 
     setup_close_persistence(&settings_win, ui, settings, &dirs.settings_path);
-    init_settings_properties(&settings_win, settings, &dirs.settings_path);
+    if init_settings_properties(&settings_win, settings, &dirs.settings_path) {
+        // The normalised values were written back; apply them to the running
+        // app too so the controls and behaviour cannot disagree until restart.
+        ui.set_quick_paste_mod(settings.borrow().quick_paste_modifier.clone().into());
+        theme_apply::reapply_theme(
+            &ui.as_weak(),
+            &settings_win.as_weak(),
+            settings,
+            dirs.favicons_dir.clone(),
+            db,
+            theme_fillers.clone(),
+        );
+    }
     setup_maintenance_forwarding(&settings_win, ui);
     pickers::setup_clear_accent(
         &settings_win,

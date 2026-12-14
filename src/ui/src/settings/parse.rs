@@ -55,30 +55,54 @@ fn derive_app_name(path: &str) -> String {
         .to_string()
 }
 
+/// Split `Name: path` from a bare path. A bare path may itself contain a
+/// colon, so prefer the documented `Name: ` separator and only fall back to a
+/// plain colon when the left side looks like a name rather than a path.
+fn split_named_entry(entry: &str) -> Option<(&str, &str)> {
+    if let Some((name, path)) = entry.split_once(": ") {
+        return Some((name, path));
+    }
+    let (name, path) = entry.split_once(':')?;
+    let name = name.trim();
+    if name.contains('/') || name.starts_with('~') || name.starts_with('.') {
+        return None;
+    }
+    Some((name, path))
+}
+
+/// Parse one comma-separated entry into a `SendToApp`. Returns `None` when a
+/// named entry has an empty path (nothing to launch).
+fn parse_send_to_entry(entry: &str) -> Option<cliptoo_core::SendToApp> {
+    match split_named_entry(entry) {
+        Some((name, path)) => {
+            let name = name.trim();
+            let path = path.trim();
+            if path.is_empty() {
+                return None;
+            }
+            Some(cliptoo_core::SendToApp {
+                name: if name.is_empty() {
+                    derive_app_name(path)
+                } else {
+                    name.to_string()
+                },
+                path: path.to_string(),
+            })
+        }
+        None => Some(cliptoo_core::SendToApp {
+            name: derive_app_name(entry),
+            path: entry.to_string(),
+        }),
+    }
+}
+
 /// Parse a comma-separated list of `Name: path` entries into `SendToApp`
 /// structs. A bare path (no colon) derives its name from the file name.
 pub(super) fn parse_send_to_apps(raw: &str) -> Vec<cliptoo_core::SendToApp> {
     raw.split(',')
         .map(|entry| entry.trim())
         .filter(|entry| !entry.is_empty())
-        .map(|entry| match entry.split_once(':') {
-            Some((name, path)) => {
-                let name = name.trim();
-                let path = path.trim();
-                cliptoo_core::SendToApp {
-                    name: if name.is_empty() {
-                        derive_app_name(path)
-                    } else {
-                        name.to_string()
-                    },
-                    path: path.to_string(),
-                }
-            }
-            None => cliptoo_core::SendToApp {
-                name: derive_app_name(entry),
-                path: entry.to_string(),
-            },
-        })
+        .filter_map(parse_send_to_entry)
         .collect()
 }
 
@@ -107,6 +131,27 @@ pub(super) fn parse_blacklist(raw: &str) -> Vec<String> {
         .filter(|s| !s.is_empty())
         .map(ToOwned::to_owned)
         .collect()
+}
+
+/// Parse a non-negative integer setting value, rejecting malformed input.
+pub(super) fn parse_u32(raw: &str) -> Option<u32> {
+    raw.parse().ok()
+}
+
+/// Parse the history-limit setting and clamp it to the UI ceiling.
+pub(super) fn clamp_max_clips(raw: &str) -> Option<u32> {
+    parse_u32(raw).map(|v| v.min(cliptoo_core::db::queries::MAX_HISTORY_CLIPS as u32))
+}
+
+/// Normalise a captured hotkey and keep it only when it has a bindable key.
+/// On failure returns the cleaned value for display/logging.
+pub(super) fn validate_hotkey(raw: &str) -> Result<String, String> {
+    let cleaned = clean_hotkey_text(raw);
+    if crate::hotkeys::has_bindable_key(&cleaned) {
+        Ok(cleaned)
+    } else {
+        Err(cleaned)
+    }
 }
 
 /// Decode a Slint key-event text into a readable key name. Slint encodes
@@ -236,6 +281,50 @@ mod tests {
         // rendered back with the explicit `name: path` form.
         let apps = parse_send_to_apps("/opt/tools/meld");
         assert_eq!(format_send_to_apps(&apps), "meld: /opt/tools/meld");
+    }
+
+    #[test]
+    fn parse_send_to_apps_drops_empty_paths_and_keeps_colon_paths() {
+        let apps = parse_send_to_apps("code:, /opt/foo:bar, ok: /usr/bin/ok");
+        assert_eq!(apps.len(), 2);
+        assert_eq!(apps[0].name, "foo:bar");
+        assert_eq!(apps[0].path, "/opt/foo:bar");
+        assert_eq!(apps[1].name, "ok");
+        assert_eq!(apps[1].path, "/usr/bin/ok");
+
+        // A derived colon name must still format back to the same entry.
+        let round = parse_send_to_apps(&format_send_to_apps(&apps));
+        assert_eq!(round.len(), 2);
+        assert_eq!(round[0].name, "foo:bar");
+        assert_eq!(round[0].path, "/opt/foo:bar");
+        assert_eq!(round[1].path, "/usr/bin/ok");
+    }
+
+    #[test]
+    fn parse_u32_rejects_malformed_numbers() {
+        assert_eq!(parse_u32("300"), Some(300));
+        assert_eq!(parse_u32("-1"), None);
+        assert_eq!(parse_u32("1.5"), None);
+        assert_eq!(parse_u32(""), None);
+        assert_eq!(parse_u32("abc"), None);
+    }
+
+    #[test]
+    fn clamp_max_clips_caps_at_the_history_limit() {
+        assert_eq!(clamp_max_clips("500"), Some(500));
+        assert_eq!(clamp_max_clips("0"), Some(0));
+        assert_eq!(
+            clamp_max_clips("99999"),
+            Some(cliptoo_core::db::queries::MAX_HISTORY_CLIPS as u32)
+        );
+        assert_eq!(clamp_max_clips("-5"), None);
+    }
+
+    #[test]
+    fn validate_hotkey_rejects_unbindable_values() {
+        assert_eq!(validate_hotkey("Ctrl+Alt+q"), Ok("Ctrl+Alt+Q".to_string()));
+        assert_eq!(validate_hotkey("Ctrl+"), Err("CTRL".to_string()));
+        assert_eq!(validate_hotkey(""), Err(String::new()));
     }
 
     #[test]

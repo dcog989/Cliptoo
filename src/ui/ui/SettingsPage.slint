@@ -261,7 +261,7 @@ export component SettingsPage inherits ScrollView {
 
         TextRow {
             label: @tr("Send to apps");
-            tooltip-text: @tr("Comma-separated list of apps that can open a clip. Format: “Name: command”. Arguments cannot contain commas");
+            tooltip-text: @tr("Comma-separated list of apps that can open a clip. Format: “Name: executable path or command name”");
             value <=> SettingsValues.s-send-to-apps;
             committed(v) => {
                 root.setting-changed("send_to_apps", v);

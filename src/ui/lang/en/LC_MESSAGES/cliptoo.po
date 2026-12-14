@@ -776,7 +776,7 @@ msgstr ""
 
 #: src/ui/ui/SettingsPage.slint:303 src/ui/ui/SettingsPage.slint:250
 msgctxt "SettingsPage"
-msgid "Comma-separated list of apps that can open a clip. Format: “Name: command”. Arguments cannot contain commas"
+msgid "Comma-separated list of apps that can open a clip. Format: “Name: executable path or command name”"
 msgstr ""
 
 #: src/ui/ui/SettingsPage.slint:311 src/ui/ui/SettingsPage.slint:258

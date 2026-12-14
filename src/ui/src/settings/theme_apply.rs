@@ -11,6 +11,16 @@ use slint::ComponentHandle;
 /// the windows after a newer one has already been requested.
 static THEME_REAPPLY_REQUEST: AtomicU64 = AtomicU64::new(0);
 
+/// Reserve the next theme generation, invalidating every in-flight resolve.
+pub(super) fn next_theme_request() -> u64 {
+    THEME_REAPPLY_REQUEST.fetch_add(1, Ordering::Relaxed) + 1
+}
+
+/// Whether `request` is still the newest theme generation.
+pub(super) fn theme_request_is_current(request: u64) -> bool {
+    THEME_REAPPLY_REQUEST.load(Ordering::Relaxed) == request
+}
+
 /// Suffixes of the cached hover-preview images written by `cliptoo_core::image`
 /// (see `store_both_thumbnails_for_file`). Used to invalidate them when the
 /// preview size setting changes.
@@ -90,31 +100,37 @@ pub(super) fn invalidate_image_previews(thumbnails_dir: std::path::PathBuf) {
 pub(super) fn reapply_theme(
     main_ui: &slint::Weak<crate::AppWindow>,
     settings_win_ui: &slint::Weak<crate::SettingsWindow>,
-    settings: &cliptoo_core::Settings,
+    settings: &std::rc::Rc<std::cell::RefCell<cliptoo_core::Settings>>,
     favicons_dir: std::path::PathBuf,
     db: &std::sync::Arc<cliptoo_core::db::DbPool>,
     fillers: crate::theme::ThemeFillers,
 ) {
     let main_weak = main_ui.clone();
     let settings_weak = settings_win_ui.clone();
-    let s_snap = settings.clone();
+    let live_settings = settings.clone();
     let db = db.clone();
-    let request = THEME_REAPPLY_REQUEST.fetch_add(1, Ordering::Relaxed) + 1;
-    tokio::spawn(async move {
+    let request = next_theme_request();
+    // Runs on the UI thread so it can read live settings after the portal
+    // lookup without moving the non-Send settings handle off this thread.
+    let scheduled = slint::spawn_local(async move {
         let prev_dark = crate::theme::cached_resolved_theme().0;
+        let s_snap = live_settings.borrow().clone();
         let (is_dark, system_accent) = crate::theme::resolve_theme(&s_snap).await;
-        let _ = main_weak.upgrade_in_event_loop(move |ui| {
-            // A newer change replaced this resolve while it was in flight; its
-            // result is the one to keep.
-            if THEME_REAPPLY_REQUEST.load(Ordering::Relaxed) != request {
-                return;
-            }
-            // Only the newest resolve writes the cache, so a slow older lookup
-            // cannot leave a stale theme behind for the editor to read.
-            crate::theme::cache_resolved_theme(is_dark, system_accent);
+        // A newer change replaced this resolve while it was in flight; its
+        // result is the one to keep.
+        if !theme_request_is_current(request) {
+            return;
+        }
+        // Fill from the live settings, not the snapshot the resolve started
+        // with: edits made while the portal lookup ran must not be undone.
+        let s_live = live_settings.borrow().clone();
+        // Only the newest resolve writes the cache, so a slow older lookup
+        // cannot leave a stale theme behind for the editor to read.
+        crate::theme::cache_resolved_theme(is_dark, system_accent);
+        if let Some(ui) = main_weak.upgrade() {
             crate::theme::fill_theme(
                 &ui.global::<crate::Theme>(),
-                &s_snap,
+                &s_live,
                 is_dark,
                 system_accent,
             );
@@ -128,19 +144,32 @@ pub(super) fn reapply_theme(
                 // next list refresh.
                 crate::favicon::check_pending_favicons(&ui, &db, &favicons_dir);
             }
-            if let Some(win) = settings_weak.upgrade() {
-                crate::theme::fill_theme(
-                    &win.global::<crate::Theme>(),
-                    &s_snap,
-                    is_dark,
-                    system_accent,
-                );
+        }
+        if let Some(win) = settings_weak.upgrade() {
+            crate::theme::fill_theme(
+                &win.global::<crate::Theme>(),
+                &s_live,
+                is_dark,
+                system_accent,
+            );
+            // Keep the accent swatch in step with the resolved system accent
+            // (and with any other change made while resolving).
+            let g = win.global::<crate::SettingsValues>();
+            if s_live.accent_color.trim().is_empty() {
+                g.set_s_accent_color(crate::theme::default_accent_color());
+                g.set_s_accent_custom(false);
+            } else {
+                g.set_s_accent_color(crate::theme::accent_hex_to_color(&s_live.accent_color));
+                g.set_s_accent_custom(true);
             }
-            // The About and preview windows hold their own `Theme` globals; they
-            // register here and are re-filled with the same resolved values.
-            crate::theme::apply_theme_fillers(&fillers, &s_snap, is_dark, system_accent);
-        });
+        }
+        // The About and preview windows hold their own `Theme` globals; they
+        // register here and are re-filled with the same resolved values.
+        crate::theme::apply_theme_fillers(&fillers, &s_live, is_dark, system_accent);
     });
+    if let Err(e) = scheduled {
+        tracing::warn!("theme reapply: failed to schedule on the event loop: {e}");
+    }
 }
 
 /// Re-resolve the theme when the desktop portal reports an appearance change.
@@ -191,7 +220,7 @@ pub(crate) fn watch_system_theme(
                 reapply_theme(
                     &main_ui,
                     &settings_win,
-                    &snapshot,
+                    &settings,
                     favicons_dir.clone(),
                     &db,
                     fillers.clone(),
