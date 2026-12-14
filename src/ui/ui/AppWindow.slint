@@ -69,8 +69,6 @@ export component AppWindow inherits Window {
     // Phase-5 callbacks
     callback transform-clip(int, string);       // id, transform key
     callback send-to-clip(int, string);         // id, app_path (or name)
-    callback compare-set-left(int);             // remember id as compare-left
-    callback compare-right(int);               // diff compare-left vs id
     callback maintenance-action(string);        // "clear-history" | "clear-caches" | "deadhead" | "reclassify" | "compact" | "export" | "export-bookmarks" | "import"
     callback delete-clip(int);                 // delete clip by id (context menu)
     callback undo-delete();                    // restore a just-deleted clip

@@ -759,16 +759,6 @@ msgctxt "SettingsPage"
 msgid "External Apps"
 msgstr ""
 
-#: src/ui/ui/SettingsPage.slint:293 src/ui/ui/SettingsPage.slint:240
-msgctxt "SettingsPage"
-msgid "Diff tool path"
-msgstr ""
-
-#: src/ui/ui/SettingsPage.slint:294 src/ui/ui/SettingsPage.slint:241
-msgctxt "SettingsPage"
-msgid "Command used to compare two text clips"
-msgstr ""
-
 #: src/ui/ui/SettingsPage.slint:302 src/ui/ui/SettingsPage.slint:249
 msgctxt "SettingsPage"
 msgid "Send To apps"
@@ -1155,11 +1145,6 @@ msgstr ""
 #: src/ui/ui/Translations.slint
 msgctxt "Translations"
 msgid "Could not merge the clips. Try again."
-msgstr ""
-
-#: src/ui/ui/Translations.slint
-msgctxt "Translations"
-msgid "Could not compare the clips. Check the diff tool path in Settings."
 msgstr ""
 
 #: src/ui/ui/Translations.slint

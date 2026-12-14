@@ -251,15 +251,6 @@ export component SettingsPage inherits ScrollView {
         }
 
         TextRow {
-            label: @tr("Diff tool path");
-            tooltip-text: @tr("Command used to compare two text clips");
-            value <=> SettingsValues.s-diff-tool-path;
-            committed(v) => {
-                root.setting-changed("compare_tool_path", v);
-            }
-        }
-
-        TextRow {
             label: @tr("Send to apps");
             tooltip-text: @tr("Comma-separated list of apps that can open a clip. Format: “Name: executable path or command name”");
             value <=> SettingsValues.s-send-to-apps;

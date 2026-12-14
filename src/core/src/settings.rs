@@ -62,7 +62,6 @@ pub struct Settings {
     pub tag_prefix: String,
 
     // External tools
-    pub compare_tool_path: String,
     pub send_to_apps: Vec<SendToApp>,
     pub blacklisted_apps: Vec<String>,
 
@@ -103,7 +102,6 @@ impl Default for Settings {
             max_clips: 1000,
             max_age_days: 30,
             tag_prefix: DEFAULT_TAG_PREFIX.to_string(),
-            compare_tool_path: String::new(),
             send_to_apps: vec![],
             blacklisted_apps: vec![],
             start_with_system: true,

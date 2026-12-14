@@ -210,7 +210,6 @@ pub(super) fn setup_setting_commit(
                 }
                 "paste_as_plain_text" => s.paste_as_plain_text = value == "true",
                 "paste_moves_to_top" => s.paste_moves_clip_to_top = value == "true",
-                "compare_tool_path" => s.compare_tool_path = value.clone(),
                 "send_to_apps" => s.send_to_apps = parse_send_to_apps(&value),
                 "blacklisted_apps" => s.blacklisted_apps = parse_blacklist(&value),
                 "max_clips" => {

@@ -108,12 +108,6 @@ pub fn setup_clip_actions(
 ) {
     let tag_prefix = tag_prefix.to_string();
 
-    // Shared compare state: the context menu's "Set as left" writes here and
-    // "Compare" consumes it. Declared at the top so the delete handler can
-    // also clear it when the selected left clip is deleted.
-    let compare_left_id: std::rc::Rc<std::cell::Cell<Option<i64>>> =
-        std::rc::Rc::new(std::cell::Cell::new(None));
-
     // ── Context menu: send-to app names ─────────────────────────────────
     {
         let names: Vec<slint::SharedString> = settings
@@ -138,9 +132,8 @@ pub fn setup_clip_actions(
     // ── Delete clip (context menu) ───────────────────────────────────────
     {
         let del_deps = deps.clone();
-        let del_cmp = compare_left_id.clone();
         ui.on_delete_clip(move |id: i32| {
-            delete_clips(del_deps.clone(), del_cmp.clone(), vec![id]);
+            delete_clips(del_deps.clone(), vec![id]);
         });
     }
 
@@ -150,9 +143,8 @@ pub fn setup_clip_actions(
     // clip(s) within DELETE_CONFIRM_WINDOW removes them.
     {
         let del_deps = deps.clone();
-        let del_cmp = compare_left_id.clone();
         ui.on_request_delete(move |id: i32| {
-            request_delete(del_deps.clone(), del_cmp.clone(), vec![id]);
+            request_delete(del_deps.clone(), vec![id]);
         });
     }
 
@@ -162,11 +154,10 @@ pub fn setup_clip_actions(
     // moved or disappeared.
     {
         let del_deps = deps.clone();
-        let del_cmp = compare_left_id.clone();
         ui.on_request_delete_selection(
             move |lo: i32, hi: i32, added: slint::SharedString, removed: slint::SharedString| {
                 let ids = selection_ids(&del_deps.ui, lo, hi, &added, &removed);
-                request_delete(del_deps.clone(), del_cmp.clone(), ids);
+                request_delete(del_deps.clone(), ids);
             },
         );
     }
@@ -176,12 +167,11 @@ pub fn setup_clip_actions(
     // once instead of arming again in Rust.
     {
         let del_deps = deps.clone();
-        let del_cmp = compare_left_id.clone();
         ui.on_delete_selection(
             move |lo: i32, hi: i32, added: slint::SharedString, removed: slint::SharedString| {
                 let ids = selection_ids(&del_deps.ui, lo, hi, &added, &removed);
                 if !ids.is_empty() {
-                    delete_clips(del_deps.clone(), del_cmp.clone(), ids);
+                    delete_clips(del_deps.clone(), ids);
                 }
             },
         );
@@ -530,67 +520,6 @@ pub fn setup_clip_actions(
         });
     }
 
-    // ── Compare clips ────────────────────────────────────────────────────
-    {
-        let cl = compare_left_id.clone();
-        ui.on_compare_set_left(move |id: i32| {
-            cl.set(Some(id as i64));
-            tracing::debug!("Compare: left set to id={id}");
-        });
-    }
-    {
-        let cl = compare_left_id.clone();
-        let cmp_db = db.clone();
-        let cmp_settings = settings.clone();
-        let cmp_ui = ui.as_weak();
-        ui.on_compare_right(move |id: i32| {
-            let left_id = match cl.get() {
-                Some(l) => l,
-                None => {
-                    tracing::warn!("Compare: no left clip set");
-                    return;
-                }
-            };
-            // Consume the selection so the id cannot linger as a stale target
-            // for later compares; "Set as left" must be chosen again for a
-            // fresh pair.
-            cl.set(None);
-            tracing::debug!("Compare: left {left_id} vs right {id}");
-            let right_id = id as i64;
-            let db = cmp_db.clone();
-            let ui = cmp_ui.clone();
-            let tool_path = cmp_settings.borrow().compare_tool_path.clone();
-            tokio::spawn(async move {
-                let left = db
-                    .with(|conn| cliptoo_core::db::queries::get_clip_content(conn, left_id))
-                    .await;
-                let right = db
-                    .with(|conn| cliptoo_core::db::queries::get_clip_content(conn, right_id))
-                    .await;
-                match (left, right) {
-                    (Ok(l), Ok(r)) => {
-                        if let Err(e) =
-                            cliptoo_core::compare::compare_clips(&l, &r, &tool_path).await
-                        {
-                            tracing::error!("Compare error: {e}");
-                            let _ = ui.upgrade_in_event_loop(|ui| {
-                                let message = ui.global::<crate::Translations>().get_err_compare();
-                                show_main_toast(&ui, &message, "error");
-                            });
-                        }
-                    }
-                    _ => {
-                        tracing::error!("Compare: failed to fetch clip content");
-                        let _ = ui.upgrade_in_event_loop(|ui| {
-                            let message = ui.global::<crate::Translations>().get_clip_gone();
-                            show_main_toast(&ui, &message, "warn");
-                        });
-                    }
-                }
-            });
-        });
-    }
-
     // ── Load the next page when the list nears its end ──────────────────
     // One page in flight at a time: a wheel fling runs the list's near-end
     // check on several ticks, and two queries at the same offset would append
@@ -682,18 +611,14 @@ fn delete_confirmed(
 /// Arm a delete (first press) or run it (second press within
 /// `DELETE_CONFIRM_WINDOW` on the same ids). Shared by the single-row and
 /// multi-selection Delete paths.
-fn request_delete(
-    deps: ClipDeps,
-    compare_left_id: std::rc::Rc<std::cell::Cell<Option<i64>>>,
-    ids: Vec<i32>,
-) {
+fn request_delete(deps: ClipDeps, ids: Vec<i32>) {
     if ids.is_empty() {
         return;
     }
     let now = std::time::Instant::now();
     let confirmed = ARMED_DELETE.with(|p| delete_confirmed(p.borrow_mut().take(), &ids, now));
     if confirmed {
-        delete_clips(deps, compare_left_id, ids);
+        delete_clips(deps, ids);
     } else {
         let message = if let Some(ui) = deps.ui.upgrade() {
             ui.global::<crate::Translations>()
@@ -748,25 +673,12 @@ fn selection_ids(
 
 /// Remove clips from the view now and from the database after the Undo window.
 /// The row disappears immediately; Undo re-queries and brings it back.
-fn delete_clips(
-    deps: ClipDeps,
-    compare_left_id: std::rc::Rc<std::cell::Cell<Option<i64>>>,
-    ids: Vec<i32>,
-) {
+fn delete_clips(deps: ClipDeps, ids: Vec<i32>) {
     if ids.is_empty() {
         return;
     }
     // A second delete commits the first one; the toast only has one Undo slot.
     flush_pending_delete();
-
-    // A deleted clip can no longer be the compare-left; drop a stale reference
-    // so a later compare doesn't target a missing row.
-    if ids
-        .iter()
-        .any(|id| compare_left_id.get() == Some(*id as i64))
-    {
-        compare_left_id.set(None);
-    }
 
     if let Some(ui) = deps.ui.upgrade() {
         // Remove the rows in place when they are in the model (every visible

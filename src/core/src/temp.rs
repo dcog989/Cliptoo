@@ -1,10 +1,8 @@
 //! Temp-file helpers shared by the external-tool integrations.
 //!
-//! Both "compare with a diff tool" (`compare.rs`) and "send to app"
-//! (`send_to.rs`) write clip content to temp files and launch an external
-//! process that reads them. Keeping that lifecycle here avoids duplicating it.
-//! The KWin tracker script (`src/ui/src/source_app.rs`) also stages its script
-//! through [`runtime_dir`].
+//! "Send to app" (`send_to.rs`) writes clip content to a temp file and
+//! launches an external process that reads it. The KWin tracker script
+//! (`src/ui/src/source_app.rs`) also stages its script through [`runtime_dir`].
 //!
 //! Handoff files are *not* deleted on a timer: a cold editor can take longer
 //! than any fixed delay to open its argument. They are left in the 0700 runtime
@@ -57,6 +55,8 @@ pub async fn ensure_runtime_dir() -> Result<PathBuf> {
 /// the runtime dir (the KWin tracker's `.previous` record) are durable state,
 /// not debris, and must survive the sweep.
 fn is_handoff_file(name: &str) -> bool {
+    // `cliptoo_compare_` covers leftovers from releases that had the dropped
+    // compare feature.
     name.starts_with("cliptoo_compare_") || name.starts_with("cliptoo_sendto_")
 }
 
@@ -103,7 +103,7 @@ async fn write_private(path: &Path, content: &[u8]) -> std::io::Result<()> {
 ///
 /// Each `files` entry maps a filename template to its content. The template
 /// must contain `{}`, which is replaced with a shared UUID so every file of one
-/// invocation forms a recognizable set, e.g. `"cliptoo_compare_left_{}.txt"`.
+/// invocation forms a recognizable set, e.g. `"cliptoo_sendto_{}.txt"`.
 ///
 /// `spawn` receives the fully-resolved paths and is expected to launch the
 /// external process. On error the files are removed immediately; on success

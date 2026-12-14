@@ -171,7 +171,6 @@ fn init_settings_properties(
     v.set_s_color_code_clip_types(s.color_code_clip_types);
     v.set_s_paste_as_plain_text(s.paste_as_plain_text);
     v.set_s_paste_moves_to_top(s.paste_moves_clip_to_top);
-    v.set_s_diff_tool_path(s.compare_tool_path.as_str().into());
     v.set_s_send_to_apps(format_send_to_apps(&s.send_to_apps).into());
     v.set_s_blacklist_apps(s.blacklisted_apps.join(", ").into());
     v.set_s_max_clips(s.max_clips as i32);
