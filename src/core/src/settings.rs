@@ -146,12 +146,15 @@ impl Settings {
             }
             Err(e) => {
                 // Transient I/O error (permissions, filesystem full, etc.).
-                // Move the file aside: the defaults returned here are saved on
-                // the next settings change, and that save would otherwise
-                // overwrite a file that may still be intact.
+                // Move the original aside first so persisting defaults below
+                // cannot overwrite a file that may still be intact.
                 tracing::error!("settings: failed to read {:?}: {e}", path);
                 let _ = std::fs::rename(path, backup_path(path));
-                return Self::default();
+                // Persist defaults in the file's place, like the parse-error
+                // branch, so the next launch is not mistaken for a first run.
+                let defaults = Self::default();
+                let _ = defaults.save(path);
+                return defaults;
             }
         };
 
@@ -245,6 +248,28 @@ mod tests {
 
         let persisted = Settings::load(&path);
         assert_eq!(persisted.hotkey, "Ctrl+Alt+Q");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An unreadable path (not a parse error) is also moved aside, and defaults
+    /// are persisted in its place so the next launch is not a first run.
+    #[test]
+    fn unreadable_settings_are_backed_up_and_defaults_persisted() {
+        let dir = std::env::temp_dir().join(format!(
+            "cliptoo_settings_unreadable_{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("cliptoo.json");
+        // A directory at the file path makes read_to_string fail with EISDIR.
+        std::fs::create_dir(&path).unwrap();
+
+        let s = Settings::load(&path);
+        assert_eq!(s.hotkey, "Ctrl+Alt+Q");
+        assert!(dir.join("cliptoo.json.bak").is_dir());
+        assert!(path.is_file(), "defaults must be persisted in place");
+        assert_eq!(Settings::load(&path).hotkey, "Ctrl+Alt+Q");
 
         let _ = std::fs::remove_dir_all(&dir);
     }
