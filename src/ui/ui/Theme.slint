@@ -112,6 +112,9 @@ export global Theme {
     // for a 13 px line to read as its own row instead of a paragraph.
     in property <length> row-gap:          12px;
     in property <length> border-radius:    6px;
+    // Width of the frameless-window resize edge hit areas; shared so the
+    // scrollbar can stay clear of the right-edge handle.
+    in property <length> resize-handle-width: 5px;
     // Main-window bottom bar (search + filter + hamburger) height. The bar sits
     // below the list on purpose: this is a launcher-style window, not a
     // document window, so search stays where the pointer lands last.

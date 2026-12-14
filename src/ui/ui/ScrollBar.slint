@@ -83,12 +83,16 @@ export component ScrollBar {
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
                 root.dragging = true;
-                root.drag-start-mouse-y = self.mouse-y;
+                // Track coordinates relative to the stationary scrollbar: the
+                // thumb moves as the position changes, so its own mouse-y is not
+                // a stable reference while dragging.
+                root.drag-start-mouse-y = root.thumb-y + self.mouse-y;
                 root.drag-start-position = root.position;
             } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
                 root.dragging = false;
             } else if (e.kind == PointerEventKind.move && root.dragging) {
-                let newPos = root.drag-start-position + (self.mouse-y - root.drag-start-mouse-y) * root.drag-scale;
+                let mouse-y-in-root = root.thumb-y + self.mouse-y;
+                let newPos = root.drag-start-position + (mouse-y-in-root - root.drag-start-mouse-y) * root.drag-scale;
                 root.position-changed(min(root.max-position, max(0px, newPos)));
             }
         }

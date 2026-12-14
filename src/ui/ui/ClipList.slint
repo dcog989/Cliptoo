@@ -375,7 +375,7 @@ export component ClipList {
     }
 
     scrollbar := ScrollBar {
-        x: root.width - root.scrollbar-width;
+        x: root.width - root.scrollbar-width - Theme.resize-handle-width;
         y: root.list-padding;
         width: root.scrollbar-width;
         height: root.height - root.list-padding;
