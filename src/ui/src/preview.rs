@@ -163,10 +163,8 @@ fn show_link_preview(ctx: &PreviewContext) {
         // Honour the failure budget the list's batch fetch keeps. Without this
         // check, a page whose title and icon never arrive is downloaded again
         // on every hover.
-        if cliptoo_core::favicon_failures::exhausted(
-            &cliptoo_core::favicon_failures::load(&fd),
-            ledger_id,
-        ) {
+        let failures = cliptoo_core::favicon_failures::load(&fd);
+        if cliptoo_core::favicon_failures::exhausted(&failures, ledger_id) {
             return;
         }
         let Ok(_permit) = hover_fetch_limit().acquire().await else {
@@ -189,6 +187,10 @@ fn show_link_preview(ctx: &PreviewContext) {
             // Record the failure so repeated hovers stop re-downloading the
             // page; a later success by the batch fetch clears the count.
             cliptoo_core::favicon_failures::record(&fd, &[(ledger_id, false)]);
+        } else if failures.contains_key(&ledger_id) {
+            // A successful hover clears earlier failures, as the ledger's
+            // contract promises; skip the write when there is nothing to clear.
+            cliptoo_core::favicon_failures::record(&fd, &[(ledger_id, true)]);
         }
         let _ = preview_w.upgrade_in_event_loop(move |preview| {
             // Ignore the result if a newer request has taken over the popup.
