@@ -21,6 +21,14 @@ pub(crate) fn show_toast(win: &slint::Weak<crate::SettingsWindow>, message: &str
     show_toast_action(win, message, severity, "");
 }
 
+fn apply_toast(win: &crate::SettingsWindow, message: &str, severity: &str, action_label: &str) {
+    win.set_toast_visible(false);
+    win.set_toast_message(message.into());
+    win.set_toast_severity(severity.into());
+    win.set_toast_action_label(action_label.into());
+    win.set_toast_visible(true);
+}
+
 /// Toast with one action button (e.g. Undo). The action callback is wired on
 /// the settings window and routed to `undo-maintenance`.
 pub(crate) fn show_toast_action(
@@ -33,12 +41,13 @@ pub(crate) fn show_toast_action(
     let severity = severity.to_string();
     let action_label = action_label.to_string();
     let _ = win.upgrade_in_event_loop(move |win| {
-        win.set_toast_visible(false);
-        win.set_toast_message(message.into());
-        win.set_toast_severity(severity.into());
-        win.set_toast_action_label(action_label.into());
-        win.set_toast_visible(true);
+        apply_toast(&win, &message, &severity, &action_label);
     });
+}
+
+/// Show a toast from code already on the UI thread.
+pub(super) fn show_toast_now(win: &crate::SettingsWindow, message: &str, severity: &str) {
+    apply_toast(win, message, severity, "");
 }
 
 /// Hide the current toast and clear its action, so a completed deferred action
@@ -230,6 +239,42 @@ fn present_settings(
     crate::drag::activate_window(win);
 }
 
+/// Show the current hotkey registration state and follow later changes, so a
+/// failed bind reaches the Settings window instead of only the log.
+fn setup_hotkey_status(
+    settings_win: &crate::SettingsWindow,
+    mut status_rx: tokio::sync::watch::Receiver<Option<crate::hotkeys::HotkeyStatus>>,
+) {
+    let sw = settings_win.as_weak();
+    report_hotkey_status(&sw, *status_rx.borrow());
+    tokio::spawn(async move {
+        while status_rx.changed().await.is_ok() {
+            report_hotkey_status(&sw, *status_rx.borrow());
+        }
+    });
+}
+
+fn report_hotkey_status(
+    sw: &slint::Weak<crate::SettingsWindow>,
+    status: Option<crate::hotkeys::HotkeyStatus>,
+) {
+    let Some(status) = status else {
+        return;
+    };
+    if status == crate::hotkeys::HotkeyStatus::Registered {
+        return;
+    }
+    let _ = sw.upgrade_in_event_loop(move |win| {
+        let message = match status {
+            crate::hotkeys::HotkeyStatus::Invalid => {
+                win.global::<crate::Translations>().get_err_hotkey_invalid()
+            }
+            _ => win.global::<crate::Translations>().get_err_hotkey_bind(),
+        };
+        show_toast_now(&win, message.as_str(), "error");
+    });
+}
+
 /// Register the Settings open handler. The window itself is built on the first
 /// open, not at startup, so a session that never opens it never pays for it.
 #[allow(clippy::too_many_arguments)]
@@ -240,6 +285,7 @@ pub fn register_settings(
     dirs: crate::app_dirs::AppDirs,
     db: std::sync::Arc<cliptoo_core::db::DbPool>,
     hotkey_tx: tokio::sync::watch::Sender<String>,
+    hotkey_status_rx: tokio::sync::watch::Receiver<Option<crate::hotkeys::HotkeyStatus>>,
     retention_tx: tokio::sync::watch::Sender<cliptoo_core::maintenance::RetentionConfig>,
     blacklist_state: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
     image_preview_size: std::sync::Arc<std::sync::atomic::AtomicU32>,
@@ -251,6 +297,7 @@ pub fn register_settings(
         let Some(ui) = weak_ui.upgrade() else {
             return;
         };
+        let hotkey_status_rx = hotkey_status_rx.clone();
         let win = slot.get_or_create(|| {
             create_settings_window(
                 &ui,
@@ -258,6 +305,7 @@ pub fn register_settings(
                 &dirs,
                 &db,
                 hotkey_tx.clone(),
+                hotkey_status_rx,
                 retention_tx.clone(),
                 blacklist_state.clone(),
                 image_preview_size.clone(),
@@ -275,6 +323,7 @@ fn create_settings_window(
     dirs: &crate::app_dirs::AppDirs,
     db: &std::sync::Arc<cliptoo_core::db::DbPool>,
     hotkey_tx: tokio::sync::watch::Sender<String>,
+    hotkey_status_rx: tokio::sync::watch::Receiver<Option<crate::hotkeys::HotkeyStatus>>,
     retention_tx: tokio::sync::watch::Sender<cliptoo_core::maintenance::RetentionConfig>,
     blacklist_state: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
     image_preview_size: std::sync::Arc<std::sync::atomic::AtomicU32>,
@@ -291,6 +340,7 @@ fn create_settings_window(
         is_dark,
         system_accent,
     );
+    setup_hotkey_status(&settings_win, hotkey_status_rx);
 
     setup_close_persistence(&settings_win, ui, settings, &dirs.settings_path);
     init_settings_properties(&settings_win, settings, &dirs.settings_path);

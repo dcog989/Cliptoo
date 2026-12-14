@@ -58,6 +58,21 @@ pub(super) fn setup_setting_commit(
                     // plus key (Ctrl++ = Ctrl + the plus key) and drops a
                     // dangling separator itself.
                     let cleaned = clean_hotkey_text(&value);
+                    if !crate::hotkeys::has_bindable_key(&cleaned) {
+                        tracing::warn!(
+                            "settings: hotkey '{cleaned}' has no bindable key; keeping the previous one"
+                        );
+                        if let Some(win) = sw.upgrade() {
+                            win.global::<crate::SettingsValues>()
+                                .set_s_hotkey(clean_hotkey_text(s.hotkey.as_str()).into());
+                            let message = win
+                                .global::<crate::Translations>()
+                                .get_err_hotkey_invalid();
+                            super::show_toast_now(&win, message.as_str(), "error");
+                        }
+                        drop(s);
+                        return;
+                    }
                     s.hotkey = cleaned.clone();
                     if let Some(win) = sw.upgrade() {
                         win.global::<crate::SettingsValues>()

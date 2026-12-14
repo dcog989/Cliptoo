@@ -127,6 +127,9 @@ async fn main() -> Result<()> {
     // Watch channel: the settings UI publishes hotkey changes here; the global
     // shortcut registration loop below re-registers when they change.
     let (hotkey_tx, hotkey_rx) = tokio::sync::watch::channel(settings.borrow().hotkey.clone());
+    // Registration state published by the hotkey loop and shown in Settings.
+    let (hotkey_status_tx, hotkey_status_rx) =
+        tokio::sync::watch::channel(None::<hotkeys::HotkeyStatus>);
 
     // Watch channel: the settings UI publishes retention changes here; the
     // scheduled maintenance task reads the latest values on each pass.
@@ -172,6 +175,7 @@ async fn main() -> Result<()> {
         dirs.clone(),
         db.clone(),
         hotkey_tx,
+        hotkey_status_rx,
         retention_tx,
         blacklist_state.clone(),
         image_preview_size.clone(),
@@ -284,7 +288,7 @@ async fn main() -> Result<()> {
     {
         let ui_weak = ui.as_weak();
         tokio::spawn(async move {
-            hotkeys::run_hotkey_loop(ui_weak, hotkey_rx).await;
+            hotkeys::run_hotkey_loop(ui_weak, hotkey_rx, hotkey_status_tx).await;
         });
     }
 

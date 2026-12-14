@@ -1179,6 +1179,16 @@ msgstr ""
 
 #: src/ui/ui/Translations.slint
 msgctxt "Translations"
+msgid "Could not register the launch hotkey. Check that the desktop portal is installed and running."
+msgstr ""
+
+#: src/ui/ui/Translations.slint
+msgctxt "Translations"
+msgid "Could not use this hotkey. Choose a combination with a key, not only modifiers."
+msgstr ""
+
+#: src/ui/ui/Translations.slint
+msgctxt "Translations"
 msgid "Could not open the font picker. Install python3 and PyQt6, then try again."
 msgstr ""
 
