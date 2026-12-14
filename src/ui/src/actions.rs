@@ -477,11 +477,14 @@ pub fn setup_clip_actions(
             tokio::spawn(async move {
                 match deps
                     .db
-                    .with(|conn| cliptoo_core::db::queries::get_clip_content(conn, id as i64))
+                    .with(|conn| {
+                        cliptoo_core::db::queries::get_clip_content_type_and_hash(conn, id as i64)
+                    })
                     .await
                 {
-                    Ok(content) => {
-                        let transformed = cliptoo_core::transform::transform(&content, &key);
+                    Ok((content, clip_type, _hash)) => {
+                        let plain = content_for_transform(content, &clip_type);
+                        let transformed = cliptoo_core::transform::transform(&plain, &key);
                         if let Err(e) = crate::paste::paste_content(
                             &transformed,
                             "text",
@@ -697,6 +700,16 @@ fn selection_ids(
         }
     }
     ids
+}
+
+/// Strip rich-text markup so Format transforms the text the user sees, not
+/// RTF control words or HTML tags.
+fn content_for_transform(content: String, clip_type: &str) -> String {
+    match clip_type {
+        "rtf" => cliptoo_core::content::strip_rtf(&content),
+        "html" => cliptoo_core::content::strip_html(&content),
+        _ => content,
+    }
 }
 
 /// Remove clips from the view now and from the database after the Undo window.
@@ -1049,8 +1062,33 @@ const UNDO_WINDOW: std::time::Duration = std::time::Duration::from_secs(8);
 
 #[cfg(test)]
 mod tests {
-    use super::{DELETE_CONFIRM_WINDOW, delete_clips_from_db, delete_confirmed};
+    use super::{
+        DELETE_CONFIRM_WINDOW, content_for_transform, delete_clips_from_db, delete_confirmed,
+        parse_selection_ids,
+    };
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn selection_id_tokens_round_trip() {
+        assert_eq!(parse_selection_ids("1,2,3"), vec![1, 2, 3]);
+        assert!(parse_selection_ids("").is_empty());
+    }
+
+    #[test]
+    fn transform_strips_rich_markup() {
+        assert_eq!(
+            content_for_transform("<p>hello</p>".to_string(), "html"),
+            "hello"
+        );
+        assert_eq!(
+            content_for_transform(r"{\rtf1\ansi hello}".to_string(), "rtf"),
+            "hello"
+        );
+        assert_eq!(
+            content_for_transform("<p>hello</p>".to_string(), "text"),
+            "<p>hello</p>"
+        );
+    }
 
     #[test]
     fn delete_confirmation_requires_same_ids_within_window() {
