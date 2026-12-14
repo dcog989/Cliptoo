@@ -233,9 +233,10 @@ fn run_search(
 
 /// Insert a new clip or, if `ContentHash` already exists, bump its `Timestamp`
 /// to now (bringing it to the top of the list) and refresh the metadata that
-/// depends on current disk state (`ClipType`, `PreviewContent`, `SizeInBytes`,
-/// `IsMultiline`, `IsFileUri`, `SourceApp`) rather than the copy that created
-/// the row. `IsDeadhead` and `IsPinned` are cleared because the caller just
+/// describes the copy just made (`ClipType`, `PreviewContent`, `SizeInBytes`,
+/// `IsMultiline`, `IsFileUri`, `SourceApp`, `WasTrimmed`,
+/// `HasLeadingWhitespace`) rather than the copy that created the row.
+/// `IsDeadhead` and `IsPinned` are cleared because the caller just
 /// re-copied the content: it is back at the top, and its insert-time classifier
 /// already re-checked the path.
 ///
@@ -335,6 +336,8 @@ pub fn insert_or_bump_at(
              PreviewContent = ?2,
              ClipType = ?4,
              SourceApp = ?5,
+             WasTrimmed = ?6,
+             HasLeadingWhitespace = ?7,
              IsMultiline = ?8,
              SizeInBytes = ?9,
              IsFileUri = ?10,
