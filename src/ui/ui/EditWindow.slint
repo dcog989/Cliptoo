@@ -200,12 +200,14 @@ export component EditWindow inherits Window {
                 // View mode: monospace read-only text
                 VerticalLayout {
                     visible: !root.editing;
+                    padding: 8px;
 
                     preview-scroll := ScrollView {
                         vertical-stretch: 1;
+                        content-width: max(self.visible-width, preview-text.preferred-width);
+                        content-height: max(self.visible-height, preview-text.preferred-height);
 
-                        Text {
-                            width: parent.width - 16px;
+                        preview-text := Text {
                             text: root.edit-content;
                             color: Theme.fg-primary;
                             font-family: "monospace";
