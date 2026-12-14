@@ -2,13 +2,15 @@
 //! They can be flagged (strikethrough in the UI) or deleted.
 
 use anyhow::Result;
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
-use tracing::{info, warn};
+use tracing::info;
 
 use crate::db::DbPool;
 use crate::db::models::ClipType;
+use crate::db::queries;
 
 /// SQL `IN (...)` list of the clip types deadhead detection applies to,
 /// derived from `ClipType::is_file_clip()` so it cannot drift from the model's
@@ -27,33 +29,16 @@ fn deadhead_clip_types() -> String {
 /// outside `db.with`, and the flag lets a later pass skip rows whose state
 /// would not change.
 ///
-/// `unbookmarked_only` is set by the delete path: bookmarks are a deliberate
-/// keep signal (retention and `clear_history` spare them too), and a path on a
-/// temporarily unmounted drive is indistinguishable from one that is gone.
+/// `spare_keep_signals` is set by the delete path: bookmarks and pinned clips
+/// are deliberate keep signals (retention and `clear_history` spare them too),
+/// and a path on a temporarily unmounted drive is indistinguishable from one
+/// that is gone.
 pub fn deadhead_collect(
     conn: &Connection,
-    unbookmarked_only: bool,
+    spare_keep_signals: bool,
 ) -> Result<Vec<(i64, String, bool)>> {
-    let bookmark_filter = if unbookmarked_only {
-        " AND IsBookmarked = 0"
-    } else {
-        ""
-    };
-    let mut stmt = conn.prepare_cached(&format!(
-        "SELECT Id, Content, IsDeadhead FROM clips
-         WHERE ClipType IN ({types}){bookmark_filter}",
-        types = deadhead_clip_types(),
-    ))?;
-    let mut out = Vec::new();
-    for r in stmt.query_map([], |row| {
-        Ok((row.get(0)?, row.get(1)?, row.get::<_, i32>(2)? != 0))
-    })? {
-        match r {
-            Ok(pair) => out.push(pair),
-            Err(e) => warn!("deadhead: row read error: {e}"),
-        }
-    }
-    Ok(out)
+    let types = deadhead_clip_types();
+    queries::collect_deadhead_clips(conn, &types, spare_keep_signals)
 }
 
 /// True when any path in a file clip's `Content` still exists or cannot be
@@ -113,21 +98,14 @@ pub async fn mark_deadheads(db: &Arc<DbPool>) -> Result<u64> {
             for (id, path_str) in &gone {
                 // `AND IsDeadhead = 0` so a re-copy during the pass (which
                 // clears the flag) is not marked dead again by a stale check.
-                let n = tx.execute(
-                    "UPDATE clips SET IsDeadhead = 1 WHERE Id = ?1 AND IsDeadhead = 0",
-                    params![id],
-                )?;
-                if n > 0 {
+                if queries::mark_clip_deadhead(&tx, *id)? > 0 {
                     newly_marked += 1;
                     info!("deadhead: marked clip {id} — path gone: {path_str}");
                 }
             }
             // Path is back — clear the flag in case it was previously marked.
             for id in &back {
-                tx.execute(
-                    "UPDATE clips SET IsDeadhead = 0 WHERE Id = ?1 AND IsDeadhead = 1",
-                    params![id],
-                )?;
+                queries::clear_clip_deadhead(&tx, *id)?;
             }
             tx.commit()?;
             Ok(newly_marked)
@@ -138,8 +116,8 @@ pub async fn mark_deadheads(db: &Arc<DbPool>) -> Result<u64> {
 }
 
 /// Delete DB records for file-path clips whose path no longer exists on disk.
-/// Bookmarked clips are spared (see [`deadhead_collect`]). Returns the number
-/// of rows deleted.
+/// Bookmarked and pinned clips are spared (see [`deadhead_collect`]). Returns
+/// the number of rows deleted.
 ///
 /// The DB mutex is held only for the initial collect and for one final
 /// batched-transaction delete. The filesystem checks run on a blocking thread
@@ -158,26 +136,20 @@ pub async fn delete_deadheads(db: &Arc<DbPool>) -> Result<u64> {
         return Ok(0);
     }
 
-    let deleted = gone.len() as u64;
     db.with(move |conn| {
         let tx = conn.unchecked_transaction()?;
-        // Ids are integers built here, never user text; one statement instead
-        // of a round-trip per clip.
-        let ids = gone
-            .iter()
-            .map(|(id, _)| id.to_string())
-            .collect::<Vec<_>>()
-            .join(",");
-        tx.execute(&format!("DELETE FROM clips WHERE Id IN ({ids})"), [])?;
+        let ids: Vec<i64> = gone.iter().map(|(id, _)| *id).collect();
+        let removed = queries::delete_deadhead_clips(&tx, &ids)?;
+        let removed_ids: HashSet<i64> = removed.iter().copied().collect();
         for (id, path_str) in &gone {
-            info!("deadhead: removed clip {id} — path gone: {path_str}");
+            if removed_ids.contains(id) {
+                info!("deadhead: removed clip {id} — path gone: {path_str}");
+            }
         }
         tx.commit()?;
-        Ok(())
+        Ok(removed.len() as u64)
     })
-    .await?;
-
-    Ok(deleted)
+    .await
 }
 
 #[cfg(test)]

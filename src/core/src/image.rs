@@ -255,6 +255,14 @@ pub fn save_atomic(
 
 // ── Full-resolution store (PNG, images_dir) ───────────────────────────────────
 
+/// Refresh a reused cache file's mtime so maintenance's recent-file guard
+/// treats the capture that is about to insert its row as in flight.
+fn touch_modified(path: &Path) {
+    if let Ok(file) = std::fs::OpenOptions::new().write(true).open(path) {
+        let _ = file.set_modified(std::time::SystemTime::now());
+    }
+}
+
 /// Path of the full-resolution clipboard image for `hash` under `dir`.
 fn image_path(dir: &Path, hash: &str) -> Result<PathBuf> {
     let key = hash_key(hash).context("invalid content hash")?;
@@ -262,20 +270,31 @@ fn image_path(dir: &Path, hash: &str) -> Result<PathBuf> {
 }
 
 /// True when the full-resolution image and both thumbnails for `hash` are
-/// already on disk, so an ingest can skip decoding a duplicate copy.
+/// already on disk, so an ingest can skip decoding a duplicate copy. Reused
+/// files are touched so a concurrent prune sees them as recent.
 pub fn image_files_exist(images_dir: &Path, thumbnails_dir: &Path, hash: &str) -> Result<bool> {
-    if !image_path(images_dir, hash)?.exists() {
+    let image_path = image_path(images_dir, hash)?;
+    if !image_path.exists() {
         return Ok(false);
     }
     let (thumb_path, preview_path) = thumbnail_paths(thumbnails_dir, hash)?;
-    Ok(thumb_path.exists() && preview_path.exists())
+    if !(thumb_path.exists() && preview_path.exists()) {
+        return Ok(false);
+    }
+    touch_modified(&image_path);
+    touch_modified(&thumb_path);
+    touch_modified(&preview_path);
+    Ok(true)
 }
 
 /// Store an already-decoded clipboard image as PNG, keyed by content-hash
-/// prefix. Skips a file that already exists, so a re-copy writes nothing.
+/// prefix. Skips a file that already exists, so a re-copy writes nothing, but
+/// refreshes its mtime for the cache-prune guard.
 pub fn store_image_from(dir: &Path, hash: &str, img: &image::DynamicImage) -> Result<PathBuf> {
     let path = image_path(dir, hash)?;
-    if !path.exists() {
+    if path.exists() {
+        touch_modified(&path);
+    } else {
         save_atomic(img, &path, image::ImageFormat::Png)?;
     }
     Ok(path)
@@ -293,11 +312,15 @@ fn write_thumbnails_pair(
     preview_dim: u32,
     render: impl Fn(u32) -> image::DynamicImage,
 ) -> Result<()> {
-    if !thumb_path.exists() {
+    if thumb_path.exists() {
+        touch_modified(thumb_path);
+    } else {
         let img = render(thumb_dim);
         save_atomic(&img, thumb_path, image::ImageFormat::WebP)?;
     }
-    if !preview_path.exists() {
+    if preview_path.exists() {
+        touch_modified(preview_path);
+    } else {
         let img = render(preview_dim.saturating_mul(PREVIEW_PIXEL_RATIO));
         save_atomic(&img, preview_path, image::ImageFormat::WebP)?;
     }
@@ -359,6 +382,8 @@ pub fn store_both_thumbnails(
     let (thumb_path, preview_path) = thumbnail_paths(dir, hash)?;
     // Skip decoding entirely when both files already exist.
     if thumb_path.exists() && preview_path.exists() {
+        touch_modified(&thumb_path);
+        touch_modified(&preview_path);
         return Ok(());
     }
     let img = decode_image(data)?;
@@ -374,6 +399,8 @@ pub fn store_both_thumbnails_from(
 ) -> Result<()> {
     let (thumb_path, preview_path) = thumbnail_paths(dir, hash)?;
     if thumb_path.exists() && preview_path.exists() {
+        touch_modified(&thumb_path);
+        touch_modified(&preview_path);
         return Ok(());
     }
     write_thumbnails_from(&thumb_path, &preview_path, img, preview_max_dim)
@@ -477,10 +504,14 @@ pub fn store_both_thumbnails_for_file(
                 let _ = std::fs::remove_file(&preview_svg);
                 return write_placeholder_pair(&thumb_webp, &preview_webp, preview_max_dim);
             }
-            if !thumb_svg.exists() {
+            if thumb_svg.exists() {
+                touch_modified(&thumb_svg);
+            } else {
                 write_via_temp(&thumb_svg, |file| file.write_all(&data).map_err(Into::into))?;
             }
-            if !preview_svg.exists() {
+            if preview_svg.exists() {
+                touch_modified(&preview_svg);
+            } else {
                 write_via_temp(&preview_svg, |file| {
                     file.write_all(&data).map_err(Into::into)
                 })?;
@@ -492,6 +523,8 @@ pub fn store_both_thumbnails_for_file(
         }
         _ => {
             if thumb_webp.exists() && preview_webp.exists() {
+                touch_modified(&thumb_webp);
+                touch_modified(&preview_webp);
                 return Ok(());
             }
             let img = decode_image_file(file_path)?;
@@ -636,5 +669,37 @@ mod tests {
         store_both_thumbnails_from(&dir, hash, &img, 300).unwrap();
         assert!(image_files_exist(&dir, &dir, hash).unwrap());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn reusing_stored_images_refreshes_mtime() {
+        let root = temp_dir("reuse");
+        let images = root.join("images");
+        let thumbs = root.join("thumbs");
+        std::fs::create_dir_all(&images).unwrap();
+        std::fs::create_dir_all(&thumbs).unwrap();
+        let hash = "0123456789abcdef0123";
+        let key = hash_key(hash).unwrap();
+        let img = decode_image(&png_bytes(2, 2)).unwrap();
+        store_image_from(&images, hash, &img).unwrap();
+        store_both_thumbnails_from(&thumbs, hash, &img, 300).unwrap();
+        let paths = [
+            images.join(format!("{key}.png")),
+            thumbs.join(format!("{key}.webp")),
+            thumbs.join(format!("{key}_preview.webp")),
+        ];
+        let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(3600);
+        for path in &paths {
+            let file = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+            file.set_times(std::fs::FileTimes::new().set_modified(old))
+                .unwrap();
+        }
+
+        assert!(image_files_exist(&images, &thumbs, hash).unwrap());
+        for path in &paths {
+            let modified = std::fs::metadata(path).unwrap().modified().unwrap();
+            assert!(modified > old, "reused {path:?} must look recent");
+        }
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

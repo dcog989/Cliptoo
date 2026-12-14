@@ -175,7 +175,7 @@ pub fn setup_manual_maintenance(
                     crate::settings::show_toast(&settings_win, &err_message, "error");
                     return;
                 }
-                let _ = cliptoo_core::maintenance::run_scheduled(
+                if let Err(e) = cliptoo_core::maintenance::run_scheduled(
                     &db,
                     cliptoo_core::maintenance::RetentionConfig {
                         max_clips,
@@ -185,7 +185,10 @@ pub fn setup_manual_maintenance(
                     &fd,
                     &id_dir,
                 )
-                .await;
+                .await
+                {
+                    tracing::error!("maintenance follow-up after 'clear-history' failed: {e}");
+                }
                 crate::helpers::refresh_clips_live(&db, &ui, &td2, &fd, &tag_prefix);
                 crate::stats_ui::refresh(settings_win.clone(), db.clone(), db_path.clone());
                 return;
@@ -297,7 +300,7 @@ pub fn setup_manual_maintenance(
                 // before the refresh or the list keeps rows that are gone.
                 match key.as_str() {
                     "clear-history" | "deadhead" | "reclassify" => {
-                        let _ = cliptoo_core::maintenance::run_scheduled(
+                        if let Err(e) = cliptoo_core::maintenance::run_scheduled(
                             &db,
                             cliptoo_core::maintenance::RetentionConfig {
                                 max_clips,
@@ -307,7 +310,10 @@ pub fn setup_manual_maintenance(
                             &fd,
                             &id_dir,
                         )
-                        .await;
+                        .await
+                        {
+                            tracing::error!("maintenance follow-up after '{key}' failed: {e}");
+                        }
                     }
                     _ => {}
                 }

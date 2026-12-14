@@ -2,7 +2,7 @@
 //! record.
 
 use anyhow::Result;
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 use std::collections::HashSet;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
@@ -12,6 +12,7 @@ use tracing::warn;
 
 use crate::db::DbPool;
 use crate::db::models::ClipType;
+use crate::db::queries;
 use crate::image::hash_key;
 use crate::url::url_cache_key;
 
@@ -25,19 +26,12 @@ const RECENT_FILE_SLACK: Duration = Duration::from_secs(60);
 /// [`url_cache_key`], which names both the link's favicon file and its
 /// page-title file (see `ui/src/favicon.rs`).
 fn known_favicon_keys(conn: &Connection) -> Result<HashSet<String>> {
-    let mut stmt = conn.prepare_cached("SELECT Content FROM clips WHERE ClipType = ?1")?;
     let mut keys = HashSet::new();
-    for row in stmt.query_map(params![ClipType::Link.as_str()], |row| {
-        row.get::<_, Option<String>>(0)
-    })? {
-        match row {
-            Ok(Some(content)) => {
-                if let Some(key) = url_cache_key(&content) {
-                    keys.insert(key);
-                }
-            }
-            Ok(None) => {}
-            Err(e) => warn!("prune_cache: link content read error: {e}"),
+    for content in queries::clip_contents_by_type(conn, ClipType::Link.as_str())? {
+        if let Some(content) = content
+            && let Some(key) = url_cache_key(&content)
+        {
+            keys.insert(key);
         }
     }
     Ok(keys)
@@ -98,13 +92,9 @@ pub async fn prune_cache(
     // id and would otherwise keep a row for every clip retention deletes.
     let (known_prefixes, known_favicon_keys, live_ids) = db
         .with(|conn| {
-            let mut stmt = conn.prepare_cached("SELECT Id, ContentHash FROM clips")?;
             let mut prefixes: HashSet<String> = HashSet::new();
             let mut live_ids: HashSet<i64> = HashSet::new();
-            for row in stmt.query_map([], |row| {
-                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
-            })? {
-                let Ok((id, hash)) = row else { continue };
+            for (id, hash) in queries::collect_clip_id_hashes(conn)? {
                 live_ids.insert(id);
                 match hash_key(&hash) {
                     Some(prefix) => {

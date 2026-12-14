@@ -184,9 +184,17 @@ async fn fetch_icon(
 /// plain directory, so a filesystem without hardlinks only pays a copy.
 fn link_icon(store_path: &Path, fav_path: &Path) -> bool {
     let _ = std::fs::remove_file(fav_path);
-    std::fs::hard_link(store_path, fav_path)
+    let linked = std::fs::hard_link(store_path, fav_path)
         .or_else(|_| std::fs::copy(store_path, fav_path).map(|_| ()))
-        .is_ok()
+        .is_ok();
+    if linked {
+        // A hard link shares the store entry's old mtime; refresh it so the
+        // maintenance recent-file guard keeps this new page entry.
+        if let Ok(file) = std::fs::OpenOptions::new().write(true).open(fav_path) {
+            let _ = file.set_modified(std::time::SystemTime::now());
+        }
+    }
+    linked
 }
 
 /// Fetch a link's favicon, honouring the active theme. In dark mode the
@@ -1045,5 +1053,27 @@ mod tests {
         ] {
             assert!(!is_fetchable_url(url), "for {url}");
         }
+    }
+
+    #[test]
+    fn linking_a_shared_icon_refreshes_the_page_mtime() {
+        let dir = std::env::temp_dir().join(format!("cliptoo_favicon_link_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = dir.join("store.webp");
+        let page = dir.join("page.webp");
+        std::fs::write(&store, b"icon").unwrap();
+        let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(3600);
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&store)
+            .unwrap()
+            .set_times(std::fs::FileTimes::new().set_modified(old))
+            .unwrap();
+
+        assert!(link_icon(&store, &page));
+        let modified = std::fs::metadata(&page).unwrap().modified().unwrap();
+        assert!(modified > old, "new page link must look recent");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
