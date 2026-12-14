@@ -551,11 +551,6 @@ msgctxt "HamburgerMenu"
 msgid "Close to Tray"
 msgstr ""
 
-#: src/ui/ui/PreviewWindow.slint:9
-msgctxt "PreviewWindow"
-msgid "Cliptoo Preview"
-msgstr ""
-
 #. Accessible names for the two buttons.
 #: src/ui/ui/SettingsComponents.slint:234
 msgctxt "StepperRowBody"
