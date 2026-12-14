@@ -90,9 +90,9 @@ pub fn next_timestamp() -> String {
     dt.format(TIMESTAMP_FORMAT).to_string()
 }
 
-/// Page size for `search_clips`: the clip list loads this many rows per call
-/// and appends the next page as it nears the end.
-pub const SEARCH_RESULT_LIMIT: i64 = 1000;
+/// Retention ceiling the settings UI offers for `max_clips`; 0 there keeps
+/// everything.
+pub const MAX_HISTORY_CLIPS: i64 = 1000;
 
 /// Fractional boost applied to a bookmarked clip's BM25 `rank` (1.5× total).
 ///
@@ -512,7 +512,12 @@ pub fn get_clip_content(conn: &Connection, id: i64) -> Result<String> {
     Ok(content.unwrap_or_default())
 }
 
-pub fn get_clip_type_and_content(conn: &Connection, id: i64) -> Result<(String, String, String)> {
+/// Fetch a clip's content, type and hash, in that order, for the paste, edit
+/// and preview paths.
+pub fn get_clip_content_type_and_hash(
+    conn: &Connection,
+    id: i64,
+) -> Result<(String, String, String)> {
     let row: (String, String, String) = conn.query_row(
         "SELECT Content, ClipType, ContentHash FROM clips WHERE Id = ?1",
         params![id],

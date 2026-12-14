@@ -299,7 +299,7 @@ pub fn check_pending_thumbnails(
         let mut written = false;
         for id in pending {
             let Ok((content, clip_type, hash)) = db
-                .with(|conn| cliptoo_core::db::queries::get_clip_type_and_content(conn, id))
+                .with(|conn| cliptoo_core::db::queries::get_clip_content_type_and_hash(conn, id))
                 .await
             else {
                 continue;

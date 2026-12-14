@@ -39,7 +39,9 @@ pub fn setup_qr(
         let db = db.clone();
         tokio::spawn(async move {
             let row = db
-                .with(|conn| cliptoo_core::db::queries::get_clip_type_and_content(conn, id as i64))
+                .with(|conn| {
+                    cliptoo_core::db::queries::get_clip_content_type_and_hash(conn, id as i64)
+                })
                 .await;
             let Ok((content, clip_type, _hash)) = row else {
                 return;

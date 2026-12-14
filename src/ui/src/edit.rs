@@ -166,7 +166,7 @@ pub fn setup_edit_window(
                         // saving means writing the edited text back to that file.
                         let (stored_content, clip_type) = db
                             .with(|conn| {
-                                cliptoo_core::db::queries::get_clip_type_and_content(
+                                cliptoo_core::db::queries::get_clip_content_type_and_hash(
                                     conn, id as i64,
                                 )
                             })

@@ -192,7 +192,7 @@ pub(super) fn setup_setting_commit(
                     if let Ok(v) = value.parse::<u32>() {
                         // Retention ceiling the settings page offers; the clip
                         // list pages through whatever is kept.
-                        s.max_clips = v.min(cliptoo_core::db::queries::SEARCH_RESULT_LIMIT as u32);
+                        s.max_clips = v.min(cliptoo_core::db::queries::MAX_HISTORY_CLIPS as u32);
                     }
                 }
                 "max_age_days" => {

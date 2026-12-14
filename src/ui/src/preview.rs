@@ -608,7 +608,9 @@ pub fn setup_preview(
         let max_dim = preview_max_dim.clone();
         tokio::spawn(async move {
             let result = db
-                .with(|conn| cliptoo_core::db::queries::get_clip_type_and_content(conn, id as i64))
+                .with(|conn| {
+                    cliptoo_core::db::queries::get_clip_content_type_and_hash(conn, id as i64)
+                })
                 .await;
             if let Ok((content, clip_type, content_hash)) = result {
                 let _ = app.upgrade_in_event_loop(move |app| {

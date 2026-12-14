@@ -297,7 +297,7 @@ pub fn setup_clip_actions(
             tokio::spawn(async move {
                 let (mut content, clip_type) = db
                     .with(|conn| {
-                        cliptoo_core::db::queries::get_clip_type_and_content(conn, id as i64)
+                        cliptoo_core::db::queries::get_clip_content_type_and_hash(conn, id as i64)
                     })
                     .await
                     .map(|(c, t, _)| (c, t))
@@ -386,7 +386,7 @@ pub fn setup_clip_actions(
                 match deps
                     .db
                     .with(|conn| {
-                        cliptoo_core::db::queries::get_clip_type_and_content(conn, id as i64)
+                        cliptoo_core::db::queries::get_clip_content_type_and_hash(conn, id as i64)
                     })
                     .await
                 {
@@ -819,7 +819,9 @@ fn merge_clips(deps: ClipDeps, ids: Vec<i32>) {
         for id in &ids {
             match deps
                 .db
-                .with(|conn| cliptoo_core::db::queries::get_clip_type_and_content(conn, *id as i64))
+                .with(|conn| {
+                    cliptoo_core::db::queries::get_clip_content_type_and_hash(conn, *id as i64)
+                })
                 .await
             {
                 Ok((content, clip_type, _hash)) => {
@@ -922,7 +924,9 @@ fn move_clip(
             // from re-ingesting our own write.
             let result = deps
                 .db
-                .with(|conn| cliptoo_core::db::queries::get_clip_type_and_content(conn, id as i64))
+                .with(|conn| {
+                    cliptoo_core::db::queries::get_clip_content_type_and_hash(conn, id as i64)
+                })
                 .await;
             if let Ok((content, clip_type, _hash)) = result {
                 crate::paste::register_suppression(&deps.suppression, &content, &clip_type);
@@ -960,7 +964,7 @@ async fn paste_clip(
         .await;
     let result = deps
         .db
-        .with(|conn| cliptoo_core::db::queries::get_clip_type_and_content(conn, id as i64))
+        .with(|conn| cliptoo_core::db::queries::get_clip_content_type_and_hash(conn, id as i64))
         .await;
     match result {
         Ok((content, clip_type, _hash)) => {
