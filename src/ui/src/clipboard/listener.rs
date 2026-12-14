@@ -7,7 +7,7 @@ use cliptoo_core::image::HASH_FILENAME_PREFIX_LEN;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::mpsc;
+use tokio::sync::watch;
 use tracing::{debug, info};
 use wl_clipboard_rs::paste::{ClipboardType, Error as WlError, Seat, get_mime_types_ordered};
 
@@ -75,24 +75,29 @@ pub async fn run_listener(
     suppression: Arc<PasteSuppressionSet>,
     blacklist_state: Arc<std::sync::Mutex<Vec<String>>>,
     preview_max_dim: Arc<std::sync::atomic::AtomicU32>,
-    mut selection_rx: mpsc::Receiver<Option<String>>,
+    mut selection_rx: watch::Receiver<Option<String>>,
     active_window: ActiveWindowCache,
     watcher_connected: Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<()> {
+    let ctx = ListenerContext {
+        db,
+        ui,
+        thumbnails_dir,
+        favicons_dir,
+        images_dir,
+        tag_prefix,
+        preview_max_dim,
+        blacklist_state,
+    };
     let mut hashes = LastHashes::default();
     let mut last_mime_types: Option<Vec<String>> = None;
     let mut last_full_read: Option<Instant> = None;
     let mut last_image_probe: Option<Instant> = None;
-    // Set when a clipboard read timed out; see `READ_TIMEOUT`.
-    let mut read_stalled: Option<Instant> = None;
-    // True once the "blacklist set but source unknown" warning has been logged.
-    let mut blacklist_unknown_warned = false;
-    // True while the current clipboard generation (mime set) has already been
-    // ingested through a non-text channel (file/uri-list, image, RTF, HTML).
-    // The text/plain rendition of that same selection is accessory and must
-    // not spawn a separate Text clip; reset on mime change so a fresh
-    // plain-text copy is ingested normally.
-    let mut non_text_ingested = false;
+    // Set when a clipboard read timed out; see `READ_TIMEOUT`. Stay set for
+    // the rest of this MIME generation: a timed-out blocking read cannot be
+    // cancelled, so retrying it would leak another stuck blocking thread.
+    let mut read_stalled = false;
+    let mut ingest_state = IngestState::default();
     const POLL_INTERVAL: Duration = Duration::from_millis(500);
     const FULL_READ_INTERVAL: Duration = Duration::from_secs(5);
     // With the data-control watcher live, every copy wakes the loop, so the
@@ -103,9 +108,6 @@ pub async fn run_listener(
     // A clipboard owner that stops servicing the pipe blocks the read forever.
     // Bound it so one hung app cannot freeze capture for the session.
     const READ_TIMEOUT: Duration = Duration::from_secs(5);
-    // After a timeout, do not re-read the same unresponsive selection more
-    // often than this; a selection change retries immediately.
-    const STALLED_RETRY: Duration = Duration::from_secs(30);
     // Image payloads must be downloaded in full to recompute their hash, so a
     // static image clipboard costs real bandwidth on every probe. When no
     // data-control watcher is available, re-probe an *unchanged* image at this
@@ -132,13 +134,12 @@ pub async fn run_listener(
     let mut read_failed = false;
 
     loop {
-        // Prefer a queued selection event over mime detection: it carries the
+        // Prefer a pending selection event over mime detection: it carries the
         // source-app snapshot taken at the copy moment and fires even for a
-        // re-copy whose mime set is unchanged. Draining keeps the last event's
-        // snapshot, which matches the (latest) clipboard content about to be
-        // read.
-        while let Ok(app) = selection_rx.try_recv() {
-            pending_source_app = Some(app);
+        // re-copy whose mime set is unchanged. The watch channel holds only
+        // the newest snapshot, matching the clipboard content about to be read.
+        if selection_rx.has_changed().unwrap_or(false) {
+            pending_source_app = Some((*selection_rx.borrow_and_update()).clone());
             last_mime_types = None;
         }
 
@@ -159,7 +160,8 @@ pub async fn run_listener(
                 last_mime_types = None;
                 last_full_read = None;
                 last_image_probe = None;
-                non_text_ingested = false;
+                read_stalled = false;
+                ingest_state.non_text_ingested = false;
                 pending_source_app = None;
                 tokio::time::sleep(POLL_INTERVAL).await;
                 continue;
@@ -180,7 +182,7 @@ pub async fn run_listener(
         if changed {
             // A new selection (any watcher event also clears `last_mime_types`)
             // may have replaced a hung owner, so retry a stalled read at once.
-            read_stalled = None;
+            read_stalled = false;
         }
         let watcher_up = watcher_connected.load(std::sync::atomic::Ordering::Relaxed);
         let stale_interval = if watcher_up {
@@ -197,7 +199,7 @@ pub async fn run_listener(
             // New copy: a previously ingested non-text clip no longer covers
             // the current selection, so its accessory text/plain must not be
             // suppressed anymore.
-            non_text_ingested = false;
+            ingest_state.non_text_ingested = false;
             // A fresh generation may offer the same rendition that was read as
             // an accessory of the previous copy; drop every seed so the
             // primary rendition is re-read (and bumps its row) instead of the
@@ -207,10 +209,11 @@ pub async fn run_listener(
             hashes.reset();
         }
 
-        // A timed-out read leaves the owner unresponsive; retry it only after
-        // `STALLED_RETRY` (or at once when the selection changes) so a hung app
-        // cannot stack blocked reader threads.
-        let stalled = read_stalled.is_some_and(|at| at.elapsed() < STALLED_RETRY);
+        // A timed-out read leaves the owner unresponsive; do not retry the
+        // same MIME generation until the selection changes, because the
+        // abandoned blocking read is still alive and each retry would leak
+        // another stuck blocking-pool thread.
+        let stalled = read_stalled;
         if (!changed && !stale) || stalled {
             // Wait for a selection change (data-control watcher) or the poll
             // interval, whichever comes first. The watcher snapshots the
@@ -223,15 +226,15 @@ pub async fn run_listener(
             } else {
                 POLL_INTERVAL
             };
-            match tokio::time::timeout(wait, selection_rx.recv()).await {
-                Ok(Some(app)) => {
-                    pending_source_app = Some(app);
+            match tokio::time::timeout(wait, selection_rx.changed()).await {
+                Ok(Ok(())) => {
+                    pending_source_app = Some((*selection_rx.borrow_and_update()).clone());
                     // Force a poll even when the mime set is unchanged (a
                     // re-copy of the same kind of content offers the same
                     // mimes); `changed` is recomputed next iteration.
                     last_mime_types = None;
                 }
-                Ok(None) => {
+                Ok(Err(_)) => {
                     tokio::time::sleep(POLL_INTERVAL).await;
                 }
                 Err(_) => {}
@@ -255,7 +258,7 @@ pub async fn run_listener(
                 tracing::warn!(
                     "clipboard read timed out after {READ_TIMEOUT:?}; the owner is not responding"
                 );
-                read_stalled = Some(Instant::now());
+                read_stalled = true;
                 pending_source_app = None;
                 last_mime_types = mime_types;
                 last_full_read = Some(Instant::now());
@@ -294,7 +297,7 @@ pub async fn run_listener(
                     // image probe only runs on a changed MIME set, so a later
                     // stale read would skip it and store its accessory
                     // text/plain (the image's URL or alt text) as a new clip.
-                    non_text_ingested |= baseline_covers_selection(&payload);
+                    ingest_state.non_text_ingested |= baseline_covers_selection(&payload);
                     pending_source_app = None;
                     last_mime_types = None;
                     debug!("clipboard: baseline read; seeding change detection");
@@ -326,384 +329,7 @@ pub async fn run_listener(
                     continue;
                 }
 
-                match payload {
-                    ClipboardPayload::Text { hash, content, .. } => {
-                        // Classification (trim, hash, preview) is O(n) on the
-                        // content; run it on the blocking pool so a large paste
-                        // doesn't stall the runtime.
-                        let classified = match tokio::task::spawn_blocking(move || {
-                            ContentProcessor::process(&content, false)
-                        })
-                        .await
-                        {
-                            Ok(c) => c,
-                            Err(e) => {
-                                tracing::error!("classification task failed: {e}");
-                                continue;
-                            }
-                        };
-                        if let Some(classified) = classified {
-                            // The text/plain rendition of a clipboard whose
-                            // non-text content (file/uri-list, image, RTF, HTML)
-                            // was already ingested this generation is accessory
-                            // and must not spawn a separate Text clip. Gated on
-                            // ingestion rather than advertised mimes: a clipboard
-                            // that advertises a rich type with an *empty* payload
-                            // (some producers) has no non-text clip yet, so its
-                            // plain text is the genuine content and must be kept.
-                            if non_text_ingested {
-                                debug!(
-                                    "clipboard: accessory plain text on a non-text clipboard skipped"
-                                );
-                                // The hash stays seeded: an unchanged non-text
-                                // clipboard re-reads (and re-logs) its accessory
-                                // text/plain on every stale poll otherwise. The
-                                // seed is dropped on mime change instead, where a
-                                // genuine re-copy becomes distinguishable.
-                                continue;
-                            }
-
-                            if is_blacklisted_live(
-                                &blacklist_state,
-                                source_app.as_deref(),
-                                &mut blacklist_unknown_warned,
-                            ) {
-                                debug!("blacklisted app {source_app:?} — skipping text clip");
-                                continue;
-                            }
-
-                            // A rich (Rtf/Html) clip is a non-text content type;
-                            // its accessory text/plain rendition must be
-                            // suppressed for the rest of this generation.
-                            if classified.clip_type == ClipType::Rtf
-                                || classified.clip_type == ClipType::Html
-                            {
-                                non_text_ingested = true;
-                            }
-
-                            // SVG source stays a Text/CodeSnippet clip (so paste
-                            // re-offers the markup), but is rendered to a
-                            // list-cell thumbnail below.
-
-                            let is_svg = cliptoo_core::content::is_svg_markup(&classified.content);
-
-                            // A failed insert (e.g. disk full) must not kill the
-                            // listener loop; log and keep polling instead of
-                            // propagating out of run_listener (same error
-                            // containment as the file-uri and image branches).
-                            let inserted = match insert_clip_with_stat(
-                                &db,
-                                &classified.content,
-                                &classified.preview_content,
-                                &classified.content_hash,
-                                classified.clip_type.as_str(),
-                                source_app.as_deref(),
-                                classified.was_trimmed,
-                                classified.has_leading_whitespace,
-                                classified.is_multiline,
-                                classified.size_in_bytes,
-                                false,
-                                &next_timestamp(),
-                            )
-                            .await
-                            {
-                                Ok(inserted) => inserted,
-                                Err(e) => {
-                                    tracing::error!("text clip insert failed: {e}");
-                                    continue;
-                                }
-                            };
-
-                            if inserted {
-                                let sa = source_app.as_deref().unwrap_or("unknown");
-                                debug!(
-                                    "new clip: {} — {:?} (from {sa})",
-                                    &hash[..12],
-                                    classified.clip_type
-                                );
-                            } else {
-                                debug!("existing clip updated: {} — text", &hash[..12]);
-                            }
-
-                            if is_svg {
-                                // Rasterise + write the thumbnail before the
-                                // refresh so the list isn't rebuilt (and the
-                                // empty image cached) ahead of the files.
-                                let svg_data =
-                                    cliptoo_core::image::svg_thumbnail_bytes(&classified.content);
-                                let thumb_hash = classified.content_hash.clone();
-                                let store_td = thumbnails_dir.clone();
-                                let max_dim = preview_max_dim.clone();
-                                let db2 = db.clone();
-                                let ui2 = ui.clone();
-                                let td2 = thumbnails_dir.clone();
-                                let fd2 = favicons_dir.clone();
-                                let tag_prefix2 = tag_prefix.clone();
-                                std::mem::drop(tokio::spawn(async move {
-                                    let _permit = crate::decode_limit::permit().await;
-                                    let store = tokio::task::spawn_blocking(move || {
-                                        if let Err(e) = cliptoo_core::image::store_both_thumbnails(
-                                            &store_td,
-                                            &thumb_hash,
-                                            &svg_data,
-                                            max_dim.load(std::sync::atomic::Ordering::Relaxed),
-                                        ) {
-                                            tracing::warn!("svg thumbnail store: {e}");
-                                        }
-                                    });
-                                    let _ = store.await;
-                                    refresh_clips_live(&db2, &ui2, &td2, &fd2, &tag_prefix2);
-                                }));
-                            } else {
-                                refresh_clips_live(
-                                    &db,
-                                    &ui,
-                                    &thumbnails_dir,
-                                    &favicons_dir,
-                                    &tag_prefix,
-                                );
-                            }
-                        }
-                    }
-                    ClipboardPayload::FileUri { content, .. } => {
-                        if is_blacklisted_live(
-                            &blacklist_state,
-                            source_app.as_deref(),
-                            &mut blacklist_unknown_warned,
-                        ) {
-                            debug!("blacklisted app {source_app:?} — skipping file-uri clip");
-                            continue;
-                        }
-
-                        // A file/folder clip is non-text content; the path it
-                        // also offers as text/plain is an accessory rendition
-                        // that must not become a separate `file_path` clip.
-                        non_text_ingested = true;
-
-                        let classified = match tokio::task::spawn_blocking(move || {
-                            ContentProcessor::process(&content, true)
-                        })
-                        .await
-                        {
-                            Ok(c) => c,
-                            Err(e) => {
-                                tracing::error!("classification task failed: {e}");
-                                continue;
-                            }
-                        };
-
-                        // `classified` is always `Some`: the reader rejects
-                        // empty uri-list payloads, and `process` only returns
-                        // `None` for empty content. Guard so a future reader
-                        // change can't silently store a bogus clip.
-                        let Some(c) = classified else {
-                            tracing::error!("file-uri clip classified as empty; skipping");
-                            continue;
-                        };
-
-                        let is_file_uri = c.clip_type.is_file_clip();
-                        let inserted = match insert_clip_with_stat(
-                            &db,
-                            &c.content,
-                            &c.preview_content,
-                            &c.content_hash,
-                            c.clip_type.as_str(),
-                            source_app.as_deref(),
-                            c.was_trimmed,
-                            c.has_leading_whitespace,
-                            c.is_multiline,
-                            c.size_in_bytes,
-                            is_file_uri,
-                            &next_timestamp(),
-                        )
-                        .await
-                        {
-                            Ok(inserted) => inserted,
-                            Err(e) => {
-                                tracing::error!("file-uri clip insert failed: {e}");
-                                continue;
-                            }
-                        };
-
-                        let clip_type = c.clip_type.as_str();
-                        if inserted {
-                            debug!("new file-uri clip: {} — {clip_type}", &c.content_hash[..12]);
-                        } else {
-                            debug!(
-                                "existing file-uri clip updated: {} — {clip_type}",
-                                &c.content_hash[..12]
-                            );
-                        }
-                        if clip_type == "file_image" {
-                            // Decode + thumbnail writes are blocking and slow
-                            // for large image files; hand the store-and-refresh
-                            // off to a task so the poll loop keeps detecting
-                            // new copies. Runs on a bump too: the row may have
-                            // been a `file_path` clip from a text copy of the
-                            // same path, and a bump does not create new files.
-                            let path = std::path::Path::new(
-                                c.content.lines().next().unwrap_or(&c.content),
-                            )
-                            .to_owned();
-                            let hash_c = c.content_hash.clone();
-                            let td = thumbnails_dir.clone();
-                            let db2 = db.clone();
-                            let ui2 = ui.clone();
-                            let td2 = thumbnails_dir.clone();
-                            let fd2 = favicons_dir.clone();
-                            let max_dim = preview_max_dim.clone();
-                            let tag_prefix2 = tag_prefix.clone();
-                            std::mem::drop(tokio::spawn(async move {
-                                let _permit = crate::decode_limit::permit().await;
-                                let store = tokio::task::spawn_blocking(move || {
-                                    if let Err(e) =
-                                        cliptoo_core::image::store_both_thumbnails_for_file(
-                                            &td,
-                                            &hash_c,
-                                            &path,
-                                            max_dim.load(std::sync::atomic::Ordering::Relaxed),
-                                        )
-                                    {
-                                        tracing::error!("store_both_thumbnails_for_file: {e}");
-                                    }
-                                });
-                                let _ = store.await;
-                                refresh_clips_live(&db2, &ui2, &td2, &fd2, &tag_prefix2);
-                            }));
-                        } else {
-                            refresh_clips_live(
-                                &db,
-                                &ui,
-                                &thumbnails_dir,
-                                &favicons_dir,
-                                &tag_prefix,
-                            );
-                        }
-                    }
-                    ClipboardPayload::Image {
-                        hash, data, mime, ..
-                    } => {
-                        if is_blacklisted_live(
-                            &blacklist_state,
-                            source_app.as_deref(),
-                            &mut blacklist_unknown_warned,
-                        ) {
-                            debug!("blacklisted app {source_app:?} — skipping image clip");
-                            continue;
-                        }
-
-                        // An image clip is non-text content; the image URL/alt
-                        // text it also offers as text/plain is an accessory
-                        // rendition that must not spawn a spurious Link/Text
-                        // clip for the rest of this generation.
-                        non_text_ingested = true;
-
-                        let content_str = images_dir
-                            .join(format!("{}.png", &hash[..HASH_FILENAME_PREFIX_LEN]))
-                            .to_string_lossy()
-                            .to_string();
-                        // A real description (mime + size) so the list row and
-                        // export carry meaningful text instead of the phantom
-                        // "clipboard-image-{hash}.png" placeholder that matched
-                        // no file on disk.
-                        let size = data.len() as i64;
-                        let preview = format!("{mime} · {size} bytes");
-                        // Stamped now, not at insert: the decode and file writes
-                        // below run asynchronously, and two quick image copies
-                        // must keep their copy order.
-                        let timestamp = next_timestamp();
-
-                        let images = images_dir.clone();
-                        let thumbnails = thumbnails_dir.clone();
-                        let db2 = db.clone();
-                        let ui2 = ui.clone();
-                        let td2 = thumbnails_dir.clone();
-                        let fd2 = favicons_dir.clone();
-                        let tag_prefix2 = tag_prefix.clone();
-                        let max_dim = preview_max_dim.clone();
-                        // The full-res PNG is what the row's Content references,
-                        // so it must exist on disk before the row is recorded; a
-                        // write that fails (corrupt/undecodable input, disk full)
-                        // would otherwise leave an orphan clip pointing at
-                        // nothing. Decode + writes are also slow for large
-                        // images, so the whole store-then-insert runs off the
-                        // poll loop to keep detecting new copies.
-                        std::mem::drop(tokio::spawn(async move {
-                            let _permit = crate::decode_limit::permit().await;
-                            let store_hash = hash.clone();
-                            let store = tokio::task::spawn_blocking(move || -> Result<()> {
-                                // A duplicate copy is already on disk: skip the
-                                // decode entirely, as before the stores were
-                                // merged.
-                                if cliptoo_core::image::image_files_exist(
-                                    &images,
-                                    &thumbnails,
-                                    &store_hash,
-                                )? {
-                                    return Ok(());
-                                }
-                                // One decode for both stores: the PNG and the
-                                // two thumbnails come from the same frame.
-                                let img = cliptoo_core::image::decode_image(&data)?;
-                                cliptoo_core::image::store_image_from(&images, &store_hash, &img)?;
-                                // Thumbnail failure is non-fatal: the row still
-                                // references a real PNG, and thumbnails are
-                                // regenerated on demand (preview.rs).
-                                if let Err(e) = cliptoo_core::image::store_both_thumbnails_from(
-                                    &thumbnails,
-                                    &store_hash,
-                                    &img,
-                                    max_dim.load(std::sync::atomic::Ordering::Relaxed),
-                                ) {
-                                    tracing::warn!("store_both_thumbnails: {e}");
-                                }
-                                Ok(())
-                            });
-                            let stored_ok = match store.await {
-                                Ok(Ok(())) => true,
-                                Ok(Err(e)) => {
-                                    tracing::error!("image store failed; clip not recorded: {e}");
-                                    false
-                                }
-                                Err(e) => {
-                                    tracing::error!("image store task panicked: {e}");
-                                    false
-                                }
-                            };
-                            if !stored_ok {
-                                return;
-                            }
-                            let inserted = match insert_clip_with_stat(
-                                &db2,
-                                &content_str,
-                                &preview,
-                                &hash,
-                                "file_image",
-                                source_app.as_deref(),
-                                false,
-                                false,
-                                false,
-                                size,
-                                false,
-                                &timestamp,
-                            )
-                            .await
-                            {
-                                Ok(inserted) => inserted,
-                                Err(e) => {
-                                    tracing::error!("image clip insert failed: {e}");
-                                    return;
-                                }
-                            };
-                            if inserted {
-                                debug!("new image clip: {} ({} bytes)", &hash[..12], size);
-                            } else {
-                                debug!("existing image clip updated: {}", &hash[..12]);
-                            }
-                            refresh_clips_live(&db2, &ui2, &td2, &fd2, &tag_prefix2);
-                        }));
-                    }
-                }
+                ingest_payload(&ctx, payload, source_app, &mut ingest_state).await;
             }
             Ok(None) => {
                 // A readable but content-free clipboard (or no change) also
@@ -717,6 +343,415 @@ pub async fn run_listener(
             }
         }
     }
+}
+
+/// Shared state and paths the payload ingest helpers need.
+struct ListenerContext {
+    db: Arc<DbPool>,
+    ui: slint::Weak<crate::AppWindow>,
+    thumbnails_dir: PathBuf,
+    favicons_dir: PathBuf,
+    images_dir: PathBuf,
+    tag_prefix: String,
+    preview_max_dim: Arc<std::sync::atomic::AtomicU32>,
+    blacklist_state: Arc<std::sync::Mutex<Vec<String>>>,
+}
+
+/// Per-listen loop state shared by the payload ingest helpers.
+#[derive(Default)]
+struct IngestState {
+    /// True once the "blacklist set but source unknown" warning has been logged.
+    blacklist_unknown_warned: bool,
+    /// True while the current clipboard generation (mime set) has already been
+    /// ingested through a non-text channel (file/uri-list, image, RTF, HTML).
+    /// The text/plain rendition of that same selection is accessory and must
+    /// not spawn a separate Text clip; reset on mime change so a fresh
+    /// plain-text copy is ingested normally.
+    non_text_ingested: bool,
+}
+
+async fn ingest_payload(
+    ctx: &ListenerContext,
+    payload: ClipboardPayload,
+    source_app: Option<String>,
+    state: &mut IngestState,
+) {
+    match payload {
+        ClipboardPayload::Text { hash, content, .. } => {
+            ingest_text(ctx, &hash, content, source_app, state).await;
+        }
+        ClipboardPayload::FileUri { content, .. } => {
+            ingest_file_uri(ctx, content, source_app, state).await;
+        }
+        ClipboardPayload::Image { hash, data, mime } => {
+            ingest_image(ctx, hash, data, mime, source_app, state).await;
+        }
+    }
+}
+
+async fn ingest_text(
+    ctx: &ListenerContext,
+    hash: &str,
+    content: String,
+    source_app: Option<String>,
+    state: &mut IngestState,
+) {
+    // Classification (trim, hash, preview) is O(n) on the content; run it on
+    // the blocking pool so a large paste doesn't stall the runtime.
+    let classified =
+        match tokio::task::spawn_blocking(move || ContentProcessor::process(&content, false)).await
+        {
+            Ok(c) => c,
+            Err(e) => {
+                tracing::error!("classification task failed: {e}");
+                return;
+            }
+        };
+    let Some(classified) = classified else {
+        return;
+    };
+
+    // The text/plain rendition of a clipboard whose non-text content
+    // (file/uri-list, image, RTF, HTML) was already ingested this generation
+    // is accessory and must not spawn a separate Text clip. Gated on ingestion
+    // rather than advertised mimes: a clipboard that advertises a rich type
+    // with an *empty* payload (some producers) has no non-text clip yet, so
+    // its plain text is the genuine content and must be kept.
+    if state.non_text_ingested {
+        debug!("clipboard: accessory plain text on a non-text clipboard skipped");
+        // The hash stays seeded: an unchanged non-text clipboard re-reads (and
+        // re-logs) its accessory text/plain on every stale poll otherwise. The
+        // seed is dropped on mime change instead, where a genuine re-copy
+        // becomes distinguishable.
+        return;
+    }
+
+    if is_blacklisted_live(
+        &ctx.blacklist_state,
+        source_app.as_deref(),
+        &mut state.blacklist_unknown_warned,
+    ) {
+        debug!("blacklisted app {source_app:?} — skipping text clip");
+        return;
+    }
+
+    // A rich (Rtf/Html) clip is a non-text content type; its accessory
+    // text/plain rendition must be suppressed for the rest of this generation.
+    if classified.clip_type == ClipType::Rtf || classified.clip_type == ClipType::Html {
+        state.non_text_ingested = true;
+    }
+
+    // SVG source stays a Text/CodeSnippet clip (so paste re-offers the
+    // markup), but is rendered to a list-cell thumbnail below.
+    let is_svg = cliptoo_core::content::is_svg_markup(&classified.content);
+
+    // A failed insert (e.g. disk full) must not kill the listener loop; log
+    // and keep polling instead of propagating out of run_listener (same error
+    // containment as the file-uri and image branches).
+    let inserted = match insert_clip_with_stat(
+        &ctx.db,
+        &classified.content,
+        &classified.preview_content,
+        &classified.content_hash,
+        classified.clip_type.as_str(),
+        source_app.as_deref(),
+        classified.was_trimmed,
+        classified.has_leading_whitespace,
+        classified.is_multiline,
+        classified.size_in_bytes,
+        false,
+        &next_timestamp(),
+    )
+    .await
+    {
+        Ok(inserted) => inserted,
+        Err(e) => {
+            tracing::error!("text clip insert failed: {e}");
+            return;
+        }
+    };
+
+    if inserted {
+        let sa = source_app.as_deref().unwrap_or("unknown");
+        debug!(
+            "new clip: {} — {:?} (from {sa})",
+            &hash[..12],
+            classified.clip_type
+        );
+    } else {
+        debug!("existing clip updated: {} — text", &hash[..12]);
+    }
+
+    if is_svg {
+        // Rasterise + write the thumbnail before the refresh so the list isn't
+        // rebuilt (and the empty image cached) ahead of the files.
+        let svg_data = cliptoo_core::image::svg_thumbnail_bytes(&classified.content);
+        let thumb_hash = classified.content_hash.clone();
+        let store_td = ctx.thumbnails_dir.clone();
+        let max_dim = ctx.preview_max_dim.clone();
+        let db2 = ctx.db.clone();
+        let ui2 = ctx.ui.clone();
+        let td2 = ctx.thumbnails_dir.clone();
+        let fd2 = ctx.favicons_dir.clone();
+        let tag_prefix2 = ctx.tag_prefix.clone();
+        std::mem::drop(tokio::spawn(async move {
+            let _permit = crate::decode_limit::permit().await;
+            let store = tokio::task::spawn_blocking(move || {
+                if let Err(e) = cliptoo_core::image::store_both_thumbnails(
+                    &store_td,
+                    &thumb_hash,
+                    &svg_data,
+                    max_dim.load(std::sync::atomic::Ordering::Relaxed),
+                ) {
+                    tracing::warn!("svg thumbnail store: {e}");
+                }
+            });
+            let _ = store.await;
+            refresh_clips_live(&db2, &ui2, &td2, &fd2, &tag_prefix2);
+        }));
+    } else {
+        refresh_clips_live(
+            &ctx.db,
+            &ctx.ui,
+            &ctx.thumbnails_dir,
+            &ctx.favicons_dir,
+            &ctx.tag_prefix,
+        );
+    }
+}
+
+async fn ingest_file_uri(
+    ctx: &ListenerContext,
+    content: String,
+    source_app: Option<String>,
+    state: &mut IngestState,
+) {
+    if is_blacklisted_live(
+        &ctx.blacklist_state,
+        source_app.as_deref(),
+        &mut state.blacklist_unknown_warned,
+    ) {
+        debug!("blacklisted app {source_app:?} — skipping file-uri clip");
+        return;
+    }
+
+    // A file/folder clip is non-text content; the path it also offers as
+    // text/plain is an accessory rendition that must not become a separate
+    // `file_path` clip.
+    state.non_text_ingested = true;
+
+    let classified = match tokio::task::spawn_blocking(move || {
+        ContentProcessor::process(&content, true)
+    })
+    .await
+    {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::error!("classification task failed: {e}");
+            return;
+        }
+    };
+
+    // `classified` is always `Some`: the reader rejects empty uri-list payloads,
+    // and `process` only returns `None` for empty content. Guard so a future
+    // reader change can't silently store a bogus clip.
+    let Some(c) = classified else {
+        tracing::error!("file-uri clip classified as empty; skipping");
+        return;
+    };
+
+    let is_file_uri = c.clip_type.is_file_clip();
+    let inserted = match insert_clip_with_stat(
+        &ctx.db,
+        &c.content,
+        &c.preview_content,
+        &c.content_hash,
+        c.clip_type.as_str(),
+        source_app.as_deref(),
+        c.was_trimmed,
+        c.has_leading_whitespace,
+        c.is_multiline,
+        c.size_in_bytes,
+        is_file_uri,
+        &next_timestamp(),
+    )
+    .await
+    {
+        Ok(inserted) => inserted,
+        Err(e) => {
+            tracing::error!("file-uri clip insert failed: {e}");
+            return;
+        }
+    };
+
+    let clip_type = c.clip_type.as_str();
+    if inserted {
+        debug!("new file-uri clip: {} — {clip_type}", &c.content_hash[..12]);
+    } else {
+        debug!(
+            "existing file-uri clip updated: {} — {clip_type}",
+            &c.content_hash[..12]
+        );
+    }
+    if clip_type == "file_image" {
+        // Decode + thumbnail writes are blocking and slow for large image
+        // files; hand the store-and-refresh off to a task so the poll loop
+        // keeps detecting new copies. Runs on a bump too: the row may have been
+        // a `file_path` clip from a text copy of the same path, and a bump does
+        // not create new files.
+        let path = std::path::Path::new(c.content.lines().next().unwrap_or(&c.content)).to_owned();
+        let hash_c = c.content_hash.clone();
+        let td = ctx.thumbnails_dir.clone();
+        let db2 = ctx.db.clone();
+        let ui2 = ctx.ui.clone();
+        let td2 = ctx.thumbnails_dir.clone();
+        let fd2 = ctx.favicons_dir.clone();
+        let max_dim = ctx.preview_max_dim.clone();
+        let tag_prefix2 = ctx.tag_prefix.clone();
+        std::mem::drop(tokio::spawn(async move {
+            let _permit = crate::decode_limit::permit().await;
+            let store = tokio::task::spawn_blocking(move || {
+                if let Err(e) = cliptoo_core::image::store_both_thumbnails_for_file(
+                    &td,
+                    &hash_c,
+                    &path,
+                    max_dim.load(std::sync::atomic::Ordering::Relaxed),
+                ) {
+                    tracing::error!("store_both_thumbnails_for_file: {e}");
+                }
+            });
+            let _ = store.await;
+            refresh_clips_live(&db2, &ui2, &td2, &fd2, &tag_prefix2);
+        }));
+    } else {
+        refresh_clips_live(
+            &ctx.db,
+            &ctx.ui,
+            &ctx.thumbnails_dir,
+            &ctx.favicons_dir,
+            &ctx.tag_prefix,
+        );
+    }
+}
+
+async fn ingest_image(
+    ctx: &ListenerContext,
+    hash: String,
+    data: Vec<u8>,
+    mime: String,
+    source_app: Option<String>,
+    state: &mut IngestState,
+) {
+    if is_blacklisted_live(
+        &ctx.blacklist_state,
+        source_app.as_deref(),
+        &mut state.blacklist_unknown_warned,
+    ) {
+        debug!("blacklisted app {source_app:?} — skipping image clip");
+        return;
+    }
+
+    // An image clip is non-text content; the image URL/alt text it also offers
+    // as text/plain is an accessory rendition that must not spawn a spurious
+    // Link/Text clip for the rest of this generation.
+    state.non_text_ingested = true;
+
+    let content_str = ctx
+        .images_dir
+        .join(format!("{}.png", &hash[..HASH_FILENAME_PREFIX_LEN]))
+        .to_string_lossy()
+        .to_string();
+    // A real description (mime + size) so the list row and export carry
+    // meaningful text instead of the phantom "clipboard-image-{hash}.png"
+    // placeholder that matched no file on disk.
+    let size = data.len() as i64;
+    let preview = format!("{mime} · {size} bytes");
+    // Stamped now, not at insert: the decode and file writes below run
+    // asynchronously, and two quick image copies must keep their copy order.
+    let timestamp = next_timestamp();
+
+    let images = ctx.images_dir.clone();
+    let thumbnails = ctx.thumbnails_dir.clone();
+    let db2 = ctx.db.clone();
+    let ui2 = ctx.ui.clone();
+    let td2 = ctx.thumbnails_dir.clone();
+    let fd2 = ctx.favicons_dir.clone();
+    let tag_prefix2 = ctx.tag_prefix.clone();
+    let max_dim = ctx.preview_max_dim.clone();
+    // The full-res PNG is what the row's Content references, so it must exist
+    // on disk before the row is recorded; a write that fails (corrupt or
+    // undecodable input, disk full) would otherwise leave an orphan clip
+    // pointing at nothing. Decode + writes are also slow for large images, so
+    // the whole store-then-insert runs off the poll loop to keep detecting new
+    // copies.
+    std::mem::drop(tokio::spawn(async move {
+        let _permit = crate::decode_limit::permit().await;
+        let store_hash = hash.clone();
+        let store = tokio::task::spawn_blocking(move || -> Result<()> {
+            // A duplicate copy is already on disk: skip the decode entirely, as
+            // before the stores were merged.
+            if cliptoo_core::image::image_files_exist(&images, &thumbnails, &store_hash)? {
+                return Ok(());
+            }
+            // One decode for both stores: the PNG and the two thumbnails come
+            // from the same frame.
+            let img = cliptoo_core::image::decode_image(&data)?;
+            cliptoo_core::image::store_image_from(&images, &store_hash, &img)?;
+            // Thumbnail failure is non-fatal: the row still references a real
+            // PNG, and thumbnails are regenerated on demand (preview.rs).
+            if let Err(e) = cliptoo_core::image::store_both_thumbnails_from(
+                &thumbnails,
+                &store_hash,
+                &img,
+                max_dim.load(std::sync::atomic::Ordering::Relaxed),
+            ) {
+                tracing::warn!("store_both_thumbnails: {e}");
+            }
+            Ok(())
+        });
+        let stored_ok = match store.await {
+            Ok(Ok(())) => true,
+            Ok(Err(e)) => {
+                tracing::error!("image store failed; clip not recorded: {e}");
+                false
+            }
+            Err(e) => {
+                tracing::error!("image store task panicked: {e}");
+                false
+            }
+        };
+        if !stored_ok {
+            return;
+        }
+        let inserted = match insert_clip_with_stat(
+            &db2,
+            &content_str,
+            &preview,
+            &hash,
+            "file_image",
+            source_app.as_deref(),
+            false,
+            false,
+            false,
+            size,
+            false,
+            &timestamp,
+        )
+        .await
+        {
+            Ok(inserted) => inserted,
+            Err(e) => {
+                tracing::error!("image clip insert failed: {e}");
+                return;
+            }
+        };
+        if inserted {
+            debug!("new image clip: {} ({} bytes)", &hash[..12], size);
+        } else {
+            debug!("existing image clip updated: {}", &hash[..12]);
+        }
+        refresh_clips_live(&db2, &ui2, &td2, &fd2, &tag_prefix2);
+    }));
 }
 
 /// Insert (or bump) a clip and, only when a genuinely new row was created,

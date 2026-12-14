@@ -258,8 +258,7 @@ async fn main() -> Result<()> {
     // a copy lands, so the recorded source app is the app the user copied
     // *from* even when focus moves on before the listener ingests.
     let active_window_cache = source_app::spawn_active_window_tracker();
-    let (selection_tx, selection_rx) =
-        tokio::sync::mpsc::channel(clipboard::SELECTION_CHANNEL_CAPACITY);
+    let (selection_tx, selection_rx) = tokio::sync::watch::channel(None::<String>);
     let watcher_connected =
         clipboard::spawn_clipboard_watcher(active_window_cache.clone(), selection_tx);
     clipboard::spawn_listener(

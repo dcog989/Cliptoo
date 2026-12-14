@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use tokio::sync::mpsc;
+use tokio::sync::watch;
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::wl_registry::WlRegistry;
 use wayland_client::protocol::wl_seat::WlSeat;
@@ -35,10 +35,11 @@ use wayland_protocols_wlr::data_control::v1::client::zwlr_data_control_offer_v1:
 
 use crate::source_app::ActiveWindowCache;
 
-/// The listener's channel for selection-change notifications. Every message
-/// carries the active-window app id snapshotted at the moment the selection
-/// changed (`None` when no window was focused then).
-pub type SelectionNotifier = mpsc::Sender<Option<String>>;
+/// The listener's latest-snapshot channel for selection-change notifications.
+/// Each send carries the active-window app id snapshotted at the moment the
+/// selection changed (`None` when no window was focused then); a slow listener
+/// sees the newest snapshot instead of dropping it behind older queued events.
+pub type SelectionNotifier = watch::Sender<Option<String>>;
 
 /// Cadence for re-attempting the data-control connection after it fails to
 /// come up or the device is invalidated (e.g. the compositor restarted under
@@ -224,7 +225,7 @@ macro_rules! impl_device_dispatch {
                             // *now*: this is the instant of the copy, before
                             // any focus switch.
                             let app = state.source_app.read().ok().and_then(|g| g.clone());
-                            if let Err(e) = state.notifier.try_send(app) {
+                            if let Err(e) = state.notifier.send(app) {
                                 tracing::debug!("selection notification dropped: {e}");
                             }
                         }
