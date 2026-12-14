@@ -46,7 +46,7 @@ pub fn rasterize_svg(svg_data: &[u8], size: u32) -> Result<(Vec<u8>, u32, u32)> 
 
 #[cfg(test)]
 mod tests {
-    use super::svg_is_valid;
+    use super::{rasterize_svg, svg_is_valid};
 
     #[test]
     fn empty_svg_is_rejected() {
@@ -65,5 +65,23 @@ mod tests {
     #[test]
     fn non_svg_bytes_are_rejected() {
         assert!(!svg_is_valid(b"not an svg"));
+    }
+
+    #[test]
+    fn zero_size_svg_renders_at_requested_size() {
+        let (pixels, w, h) =
+            rasterize_svg(br#"<svg xmlns="http://www.w3.org/2000/svg"></svg>"#, 32).unwrap();
+        assert_eq!((w, h), (32, 32));
+        assert_eq!(pixels.len(), 32 * 32 * 4);
+    }
+
+    #[test]
+    fn rasterize_scales_longest_side_to_requested_size() {
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="8">
+            <rect width="16" height="8" fill="#ff0000"/>
+        </svg>"##;
+        let (pixels, w, h) = rasterize_svg(svg, 32).unwrap();
+        assert_eq!((w, h), (32, 16));
+        assert_eq!(pixels.len(), 32 * 16 * 4);
     }
 }
