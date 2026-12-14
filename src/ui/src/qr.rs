@@ -6,6 +6,7 @@
 // xdg-open.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use slint::{ComponentHandle, SharedString};
@@ -13,6 +14,22 @@ use slint::{ComponentHandle, SharedString};
 use crate::paste::PasteSuppressionSet;
 
 const RAISE_DELAY: Duration = Duration::from_millis(100);
+
+/// Bumped on each decode request and when the QR window closes, so a late
+/// result from an older request cannot replace a newer one or reopen it.
+static QR_REQUEST_GENERATION: AtomicU64 = AtomicU64::new(0);
+
+fn next_request_generation() -> u64 {
+    QR_REQUEST_GENERATION.fetch_add(1, Ordering::Relaxed) + 1
+}
+
+fn invalidate_requests() {
+    QR_REQUEST_GENERATION.fetch_add(1, Ordering::Relaxed);
+}
+
+fn request_is_current(generation: u64) -> bool {
+    QR_REQUEST_GENERATION.load(Ordering::Relaxed) == generation
+}
 
 pub fn setup_qr(
     ui: &crate::AppWindow,
@@ -37,6 +54,7 @@ pub fn setup_qr(
         let main_ui = ui_now.as_weak();
         let qr_win = qr_win.as_weak();
         let db = db.clone();
+        let generation = next_request_generation();
         tokio::spawn(async move {
             let row = db
                 .with(|conn| {
@@ -46,7 +64,7 @@ pub fn setup_qr(
             let Ok((content, clip_type, _hash)) = row else {
                 return;
             };
-            if clip_type != "file_image" {
+            if clip_type != "file_image" || !request_is_current(generation) {
                 return;
             }
             let decoded = tokio::task::spawn_blocking(move || {
@@ -62,6 +80,9 @@ pub fn setup_qr(
                 Err(e) => (Vec::new(), Some(format!("QR decode task failed: {e}"))),
             };
             let _ = main_ui.upgrade_in_event_loop(move |ui| {
+                if !request_is_current(generation) || !ui.get_window_visible() {
+                    return;
+                }
                 if let Some(error) = error {
                     tracing::warn!("QR decode failed: {error}");
                     let message = ui.global::<crate::Translations>().get_err_qr_read();
@@ -103,6 +124,7 @@ fn create_qr_window(
     {
         let main_ui = ui.as_weak();
         qr_win.on_closing(move || {
+            invalidate_requests();
             if let Some(ui) = main_ui.upgrade() {
                 ui.set_qr_open(false);
             }
@@ -111,6 +133,7 @@ fn create_qr_window(
     {
         let main_ui = ui.as_weak();
         qr_win.window().on_close_requested(move || {
+            invalidate_requests();
             if let Some(ui) = main_ui.upgrade() {
                 ui.set_qr_open(false);
             }
@@ -137,8 +160,8 @@ fn create_qr_window(
     qr_win.on_open(|payload: SharedString| {
         // The UI only offers Open for http(s) payloads; re-check here so an
         // arbitrary scheme can never reach xdg-open through this path.
-        if payload.starts_with("http://") || payload.starts_with("https://") {
-            crate::external::open_with_default(payload.as_str());
+        if let Some(url) = cliptoo_core::qr::openable_url(payload.as_str()) {
+            crate::external::open_with_default(url);
         }
     });
 

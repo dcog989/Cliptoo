@@ -11,6 +11,14 @@ use anyhow::{Context, Result};
 /// so a full 4K screenshot would otherwise pin a blocking thread for seconds.
 const MAX_DECODE_DIM: u32 = 2048;
 
+/// Largest source image accepted for QR decoding. Larger files are rejected
+/// before decoding rather than decoded in full only to be downscaled.
+const MAX_SOURCE_DIM: u32 = 16_384;
+
+/// Decode allocation limit for the source image. Fits 8K screenshots but
+/// rejects a decompression bomb before it can exhaust memory.
+const MAX_SOURCE_ALLOC: u64 = 256 * 1024 * 1024;
+
 /// Most codes shown for one image. A screen full of codes is not a clipboard
 /// use case; the cap keeps the result window bounded.
 const MAX_CODES: usize = 8;
@@ -28,15 +36,27 @@ pub struct QrCode {
 /// Fails only when the file cannot be opened or decoded as an image. An image
 /// without a QR code yields an empty list.
 pub fn decode_path(path: &Path) -> Result<Vec<QrCode>> {
-    let img = image::open(path).with_context(|| format!("opening image {}", path.display()))?;
-    let mut codes = decode_image(&img);
-    if codes.is_empty() && img.width().max(img.height()) > MAX_DECODE_DIM {
-        // A small code inside a large screenshot can be lost at full size
-        // (rqrr's detector works best at screen scale); retry downscaled.
-        codes = decode_image(&img.thumbnail(MAX_DECODE_DIM, MAX_DECODE_DIM));
+    let mut reader = image::ImageReader::open(path)
+        .with_context(|| format!("opening image {}", path.display()))?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_SOURCE_DIM);
+    limits.max_image_height = Some(MAX_SOURCE_DIM);
+    limits.max_alloc = Some(MAX_SOURCE_ALLOC);
+    reader.limits(limits);
+    let img = reader
+        .with_guessed_format()
+        .with_context(|| format!("reading image format {}", path.display()))?
+        .decode()
+        .with_context(|| format!("decoding image {}", path.display()))?;
+    Ok(decode_image(&cap_for_scan(img)))
+}
+
+fn cap_for_scan(image: image::DynamicImage) -> image::DynamicImage {
+    if image.width().max(image.height()) > MAX_DECODE_DIM {
+        image.thumbnail(MAX_DECODE_DIM, MAX_DECODE_DIM)
+    } else {
+        image
     }
-    codes.truncate(MAX_CODES);
-    Ok(codes)
 }
 
 fn decode_image(image: &image::DynamicImage) -> Vec<QrCode> {
@@ -59,6 +79,7 @@ fn scan(gray: &image::GrayImage) -> Vec<QrCode> {
     prepared
         .detect_grids()
         .into_iter()
+        .take(MAX_CODES)
         .filter_map(|grid| grid.decode().ok())
         .map(|(_, payload)| QrCode {
             kind: kind_key(&payload),
@@ -67,9 +88,20 @@ fn scan(gray: &image::GrayImage) -> Vec<QrCode> {
         .collect()
 }
 
+/// Trimmed payload when it is an http(s) URL that the Open button may launch.
+pub fn openable_url(payload: &str) -> Option<&str> {
+    let trimmed = payload.trim_start();
+    let is_http = ["http://", "https://"].iter().any(|prefix| {
+        trimmed
+            .get(..prefix.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+    });
+    is_http.then_some(trimmed)
+}
+
 fn kind_key(payload: &str) -> &'static str {
     let payload = payload.trim_start();
-    if payload.starts_with("http://") || payload.starts_with("https://") {
+    if openable_url(payload).is_some() {
         "url"
     } else if payload.starts_with("WIFI:") {
         "wifi"
@@ -86,12 +118,13 @@ fn kind_key(payload: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::kind_key;
+    use super::{cap_for_scan, kind_key, openable_url};
 
     #[test]
     fn payload_kind_keys() {
         assert_eq!(kind_key("https://example.com"), "url");
         assert_eq!(kind_key("  http://example.com"), "url");
+        assert_eq!(kind_key("HTTPS://example.com"), "url");
         assert_eq!(kind_key("WIFI:S:net;T:WPA;P:secret;;"), "wifi");
         assert_eq!(kind_key("mailto:a@b.c"), "email");
         assert_eq!(kind_key("tel:+123"), "phone");
@@ -99,6 +132,30 @@ mod tests {
         assert_eq!(kind_key("just text"), "text");
         // A URL scheme is not enough: only http(s) is opened by the UI.
         assert_eq!(kind_key("file:///etc/passwd"), "text");
+    }
+
+    #[test]
+    fn openable_url_trims_and_checks_http_only() {
+        assert_eq!(
+            openable_url("  https://example.com"),
+            Some("https://example.com")
+        );
+        assert_eq!(
+            openable_url("HTTP://example.com"),
+            Some("HTTP://example.com")
+        );
+        assert_eq!(openable_url("file:///etc/passwd"), None);
+    }
+
+    #[test]
+    fn large_images_are_capped_before_scanning() {
+        let large = image::DynamicImage::ImageLuma8(image::GrayImage::from_pixel(
+            4096,
+            2048,
+            image::Luma([255]),
+        ));
+        let capped = cap_for_scan(large);
+        assert!(capped.width().max(capped.height()) <= super::MAX_DECODE_DIM);
     }
 
     #[test]
