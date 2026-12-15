@@ -21,6 +21,17 @@ async fn count_clips_counts_stored_rows() {
     let total = db.with(queries::count_clips).await.unwrap();
     assert_eq!(total, 3);
 
+    let id = db
+        .with(|conn| queries::search_clips(conn, "", "all", 10, 0, None))
+        .await
+        .unwrap()[0]
+        .id;
+    db.with(|conn| queries::set_bookmarked(conn, id, true))
+        .await
+        .unwrap();
+    let bookmarks = db.with(queries::count_bookmarked_clips).await.unwrap();
+    assert_eq!(bookmarks, 1);
+
     let _ = std::fs::remove_file(&dir);
     let _ = std::fs::remove_file(dir.with_extension("wal"));
     let _ = std::fs::remove_file(dir.with_extension("shm"));

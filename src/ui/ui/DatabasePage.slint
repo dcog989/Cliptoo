@@ -212,6 +212,27 @@ export component DatabasePage inherits ScrollView {
 
                 Text {
                     width: 280px;
+                    text: @tr("Bookmarked clips");
+                    color: Theme.fg-primary;
+                    font-size: Theme.font-size;
+                    vertical-alignment: center;
+                }
+
+                Text {
+                    text: SettingsValues.s-bookmarks;
+                    color: Theme.fg-secondary;
+                    font-size: Theme.font-size;
+                    vertical-alignment: center;
+                }
+            }
+
+            HorizontalLayout {
+                height: 32px;
+                spacing: 12px;
+                alignment: start;
+
+                Text {
+                    width: 280px;
                     text: @tr("Total clips");
                     color: Theme.fg-primary;
                     font-size: Theme.font-size;

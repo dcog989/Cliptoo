@@ -406,17 +406,22 @@ msgctxt "DatabasePage"
 msgid "Database size"
 msgstr ""
 
-#: src/ui/ui/DatabasePage.slint:218 src/ui/ui/DatabasePage.slint:220
+#: src/ui/ui/DatabasePage.slint:215 src/ui/ui/DatabasePage.slint:217
+msgctxt "DatabasePage"
+msgid "Bookmarked clips"
+msgstr ""
+
+#: src/ui/ui/DatabasePage.slint:236 src/ui/ui/DatabasePage.slint:238
 msgctxt "DatabasePage"
 msgid "Total clips"
 msgstr ""
 
-#: src/ui/ui/DatabasePage.slint:238 src/ui/ui/DatabasePage.slint:240
+#: src/ui/ui/DatabasePage.slint:257 src/ui/ui/DatabasePage.slint:259
 msgctxt "DatabasePage"
 msgid "Unique clips ever / Pastes"
 msgstr ""
 
-#: src/ui/ui/DatabasePage.slint:245 src/ui/ui/DatabasePage.slint:247
+#: src/ui/ui/DatabasePage.slint:264 src/ui/ui/DatabasePage.slint:266
 msgctxt "DatabasePage"
 msgid "{} / {}"
 msgstr ""

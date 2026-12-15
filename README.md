@@ -43,7 +43,7 @@
 
 - **Cleanup:** prune by age and/or count, clear caches, remove dead file clips, reclassify.
 - **Backup:** JSON export/import, full history or bookmarks only.
-- **Statistics:** DB size, clip count, copy/paste counts.
+- **Statistics:** DB size, clip count, bookmark count, copy/paste counts.
 
 ### Customisation
 

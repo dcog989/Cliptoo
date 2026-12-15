@@ -996,6 +996,16 @@ pub fn count_clips(conn: &Connection) -> Result<i64> {
     Ok(n)
 }
 
+/// Number of currently bookmarked clips.
+pub fn count_bookmarked_clips(conn: &Connection) -> Result<i64> {
+    let n = conn.query_row(
+        "SELECT COUNT(*) FROM clips WHERE IsBookmarked = 1",
+        [],
+        |row| row.get(0),
+    )?;
+    Ok(n)
+}
+
 pub fn get_stat(conn: &Connection, key: &str) -> Result<Option<String>> {
     let result = conn.query_row(
         "SELECT Value FROM stats WHERE Key = ?1",
