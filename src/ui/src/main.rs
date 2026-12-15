@@ -108,6 +108,24 @@ async fn main() -> Result<()> {
     desktop_integration::install();
 
     let db = Arc::new(cliptoo_core::db::DbPool::open(&dirs.db_path)?);
+    // Newly decodable AVIF/TIFF clips may still have placeholder thumbnails
+    // cached; drop only those files once so the real images regenerate.
+    let stale: Vec<String> = db
+        .with(|conn| cliptoo_core::db::queries::file_image_clips(conn))
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(_, content)| {
+            let first = content.lines().next().unwrap_or(content);
+            let ext = std::path::Path::new(first)
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(str::to_ascii_lowercase);
+            matches!(ext.as_deref(), Some("avif" | "tif" | "tiff"))
+        })
+        .map(|(hash, _)| hash)
+        .collect();
+    cliptoo_core::image::evict_placeholder_caches(&dirs.thumbnails_dir, &stale);
     let ui = AppWindow::new()?;
 
     // App-wide: scroll by the wheel's angleDelta instead of Wayland's tiny

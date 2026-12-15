@@ -40,9 +40,7 @@ pub const IMAGE_EXTENSIONS: &[&str] = &[
 
 /// Subset of [`IMAGE_EXTENSIONS`] that the `image` crate + jxl-oxide cannot
 /// decode.  These get a placeholder thumbnail instead of failing silently.
-const UNDECODABLE_IMAGE_EXTS: &[&str] = &[
-    "avif", "tiff", "tif", "psd", "xcf", "raw", "arw", "cr2", "nef", "dng",
-];
+const UNDECODABLE_IMAGE_EXTS: &[&str] = &["psd", "xcf", "raw", "arw", "cr2", "nef", "dng"];
 
 /// Resolution at which SVG content is rasterised in `decode_image` when
 /// the raw SVG byte stream is pasted (e.g. from a web app).  The file-
@@ -465,6 +463,33 @@ pub fn migrate_preview_ratio(thumbnails_dir: &Path) {
     }
     if let Err(e) = std::fs::write(&marker, ratio) {
         tracing::warn!("migrate_preview_ratio: {marker:?}: {e}");
+    }
+}
+
+/// One-time cleanup: drop cached placeholder webp files written for clips whose
+/// format just gained decode support, so the list and preview regenerate them.
+pub fn evict_placeholder_caches(thumbnails_dir: &Path, hashes: &[String]) {
+    const MARKER: &str = ".decodable_formats";
+    const VERSION: &str = "avif-tiff";
+    let marker = thumbnails_dir.join(MARKER);
+    if std::fs::read_to_string(&marker).unwrap_or_default().trim() == VERSION {
+        return;
+    }
+    for hash in hashes {
+        let Some(key) = hash_key(hash) else {
+            continue;
+        };
+        for suffix in [".webp", "_preview.webp"] {
+            let path = thumbnails_dir.join(format!("{key}{suffix}"));
+            if let Err(e) = std::fs::remove_file(&path)
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                tracing::warn!("evict_placeholder_caches: {path:?}: {e}");
+            }
+        }
+    }
+    if let Err(e) = std::fs::write(&marker, VERSION) {
+        tracing::warn!("evict_placeholder_caches: {marker:?}: {e}");
     }
 }
 

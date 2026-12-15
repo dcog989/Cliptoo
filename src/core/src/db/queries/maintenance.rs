@@ -113,6 +113,20 @@ pub fn collect_clip_id_hashes(conn: &Connection) -> Result<Vec<(i64, String)>> {
     Ok(out)
 }
 
+/// Content hash and stored content for every `file_image` clip, used to drop
+/// cached placeholders for formats that became decodable.
+pub fn file_image_clips(conn: &Connection) -> Result<Vec<(String, String)>> {
+    let mut stmt = conn
+        .prepare_cached("SELECT ContentHash, Content FROM clips WHERE ClipType = 'file_image'")?;
+    let out = stmt
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?
+        .flatten()
+        .collect();
+    Ok(out)
+}
+
 /// Stored content values for clips of one type (used to derive live favicon
 /// cache keys for Link clips).
 pub fn clip_contents_by_type(conn: &Connection, clip_type: &str) -> Result<Vec<Option<String>>> {
