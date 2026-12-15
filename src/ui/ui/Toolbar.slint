@@ -274,9 +274,13 @@ export component Toolbar {
             // ── Settings [5] ───────────────────────────────────────
             settings-button := IconButton {
                 hover-feedback: false;
+                focus-on-pointer: false;
                 icon: @image-url("icons/settings.svg");
                 label: @tr("Settings");
                 clicked => {
+                    // Drop any ring left from a keyboard activation; the
+                    // settings window closes back to the clip list scope.
+                    root.background-pressed();
                     root.settings-clicked();
                 }
 
