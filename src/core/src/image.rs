@@ -40,7 +40,9 @@ pub const IMAGE_EXTENSIONS: &[&str] = &[
 
 /// Subset of [`IMAGE_EXTENSIONS`] that the `image` crate + jxl-oxide cannot
 /// decode.  These get a placeholder thumbnail instead of failing silently.
-const UNDECODABLE_IMAGE_EXTS: &[&str] = &["psd", "xcf", "raw", "arw", "cr2", "nef", "dng"];
+const UNDECODABLE_IMAGE_EXTS: &[&str] = &[
+    "avif", "tiff", "tif", "psd", "xcf", "raw", "arw", "cr2", "nef", "dng",
+];
 
 /// Resolution at which SVG content is rasterised in `decode_image` when
 /// the raw SVG byte stream is pasted (e.g. from a web app).  The file-

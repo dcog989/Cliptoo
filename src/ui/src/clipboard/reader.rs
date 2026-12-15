@@ -11,7 +11,6 @@ const IMAGE_MIME_TYPES: &[&str] = &[
     "image/jpeg",
     "image/bmp",
     "image/webp",
-    "image/tiff",
     "image/gif",
 ];
 

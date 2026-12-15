@@ -34,7 +34,7 @@ const DARK_PROBE_EXTENSIONS: [&str; 3] = ["png", "webp", "svg"];
 
 /// Extensions stripped from a declared icon href before the `-dark` suffix is
 /// inserted (`favicon.svg` → `favicon-dark.svg`).
-const ICON_EXTENSIONS: [&str; 8] = ["avif", "gif", "ico", "jpeg", "jpg", "png", "svg", "webp"];
+const ICON_EXTENSIONS: [&str; 7] = ["gif", "ico", "jpeg", "jpg", "png", "svg", "webp"];
 
 /// Every declared icon costs one HTTP request. Cap the fan-out so a hostile or
 /// sprawling page cannot pin one fetch task or fire dozens of requests on one
