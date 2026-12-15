@@ -7,7 +7,7 @@
 import { Theme } from "Theme.slint";
 import { InputBox } from "InputBox.slint";
 import { NeutralButton } from "NeutralButton.slint";
-import { ScrollView } from "std-widgets.slint";
+import { ScrollArea } from "ScrollArea.slint";
 import { ToastHost } from "ToastNotification.slint";
 import { Translations } from "Translations.slint";
 import { WindowFocusScope } from "WindowFocusScope.slint";
@@ -165,10 +165,10 @@ export component PreviewWindow inherits Window {
                         padding: 8px;
                         visible: root.editing;
 
-                        edit-scroll := ScrollView {
+                        edit-scroll := ScrollArea {
                             vertical-stretch: 1;
-                            content-width: self.visible-width;
-                            content-height: max(self.visible-height, content-edit.preferred-height);
+                            content-width: edit-scroll.visible-width;
+                            content-height: max(edit-scroll.visible-height, content-edit.preferred-height);
 
                             content-edit := TextInput {
                                 text <=> root.edit-content;
@@ -193,10 +193,10 @@ export component PreviewWindow inherits Window {
                         visible: !root.editing;
                         padding: 8px;
 
-                        preview-scroll := ScrollView {
+                        preview-scroll := ScrollArea {
                             vertical-stretch: 1;
-                            content-width: max(self.visible-width, preview-text.preferred-width);
-                            content-height: max(self.visible-height, preview-text.preferred-height);
+                            content-width: max(preview-scroll.visible-width, preview-text.preferred-width);
+                            content-height: max(preview-scroll.visible-height, preview-text.preferred-height);
 
                             preview-text := Text {
                                 text: root.edit-content;

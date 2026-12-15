@@ -328,7 +328,7 @@ export component AboutWindow inherits Window {
                     // The confirmation can be wider than the label; hold the
                     // width of whichever one is not shown right now.
                     reserve-text: root.copy-status == ""
-                            ? Translations.system-info-copied
+                            ? Translations.copied-to-clipboard
                             : @tr("Copy system information");
                         tip: @tr("Copy hardware, OS, and app information.");
                         clicked => {

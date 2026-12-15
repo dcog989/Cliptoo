@@ -13,6 +13,7 @@ export component SliderRow {
     in property <bool> zero-is-off: false;
     in property <string> tooltip-text;
     callback committed(int);
+    min-height: Theme.control-height;
 
     // The track stretches to fill the row width; the drag math uses the live
     // track width. `track-min-width` keeps it usable in narrow windows. (A

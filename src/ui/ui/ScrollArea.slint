@@ -1,0 +1,45 @@
+// ScrollArea.slint — ScrollView with the shared custom vertical ScrollBar.
+//
+// Slint's Qt-backed ScrollView scrollbar drops track clicks on Plasma's
+// Breeze style (the same native scrollbar bug ClipList's custom bar avoids).
+// This wrapper hides the native scrollbar and overlays ScrollBar, forwarding
+// the content/viewport metrics so callers can bind their content size.
+
+import { ScrollBar } from "ScrollBar.slint";
+import { ScrollView } from "std-widgets.slint";
+
+export component ScrollArea inherits Rectangle {
+    in-out property <length> content-width: 0px;
+    in-out property <length> content-height: 0px;
+    out property <length> visible-width: view.visible-width;
+    out property <length> visible-height: view.visible-height;
+    in property <ScrollBarPolicy> horizontal-scrollbar-policy: ScrollBarPolicy.as-needed;
+
+    private property <length> scrollbar-width: 10px;
+
+    view := ScrollView {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        vertical-scrollbar-policy: ScrollBarPolicy.always-off;
+        horizontal-scrollbar-policy: root.horizontal-scrollbar-policy;
+        content-width: root.content-width;
+        content-height: root.content-height;
+
+        @children
+    }
+
+    scrollbar := ScrollBar {
+        x: root.width - root.scrollbar-width;
+        y: 0px;
+        width: root.scrollbar-width;
+        height: root.height;
+        content-height: root.content-height;
+        visible-height: root.visible-height;
+        position: -view.content-y;
+        position-changed(p) => {
+            view.content-y = -p;
+        }
+    }
+}

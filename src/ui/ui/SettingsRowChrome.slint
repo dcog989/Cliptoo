@@ -32,6 +32,9 @@ export component SettingsRow {
     // (the row), an implicit-size custom component would otherwise be centered
     // at its preferred width instead of stretching across the row.
     width: 100%;
+    // The ScrollView sizes a long layout to its minimum size; without a floor
+    // the fields shrink below their control height and overlapping rows touch.
+    min-height: Theme.control-height;
 
     HorizontalLayout {
         spacing: 12px;

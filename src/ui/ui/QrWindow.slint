@@ -5,7 +5,7 @@ import { Theme } from "Theme.slint";
 import { NeutralButton } from "NeutralButton.slint";
 import { Surface } from "MenuSurface.slint";
 import { WindowFocusScope } from "WindowFocusScope.slint";
-import { ScrollView } from "std-widgets.slint";
+import { ScrollArea } from "ScrollArea.slint";
 
 export struct QrResult {
     kind: string,
@@ -63,12 +63,13 @@ export component QrWindow inherits Window {
                 font-size: Theme.font-size - 1px;
             }
 
-            ScrollView {
+            qr-scroll := ScrollArea {
                 vertical-stretch: 1;
-                content-width: self.visible-width;
-                content-height: codes-layout.preferred-height;
+                content-width: qr-scroll.visible-width;
+                content-height: max(qr-scroll.visible-height, codes-layout.preferred-height);
 
                 codes-layout := VerticalLayout {
+                    width: qr-scroll.visible-width;
                     spacing: 8px;
 
                     for code in root.codes: Surface {

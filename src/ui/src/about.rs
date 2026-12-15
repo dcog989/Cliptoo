@@ -119,7 +119,7 @@ fn create_about_window(
                     }
                     let translations = win.global::<crate::Translations>();
                     win.set_copy_status(if copied {
-                        translations.get_system_info_copied()
+                        translations.get_copied_to_clipboard()
                     } else {
                         translations.get_copy_failed()
                     });

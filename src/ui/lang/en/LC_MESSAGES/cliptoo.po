@@ -271,34 +271,29 @@ msgctxt "ContextMenu"
 msgid "Send To"
 msgstr ""
 
-#: src/ui/ui/DatabasePage.slint:24 src/ui/ui/DatabasePage.slint:26
-msgctxt "DatabasePage"
-msgid "Retention"
-msgstr ""
-
-#: src/ui/ui/DatabasePage.slint:29 src/ui/ui/DatabasePage.slint:31
-msgctxt "DatabasePage"
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
 msgid "Max clips"
 msgstr ""
 
-#: src/ui/ui/DatabasePage.slint:30 src/ui/ui/DatabasePage.slint:32
-msgctxt "DatabasePage"
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
 msgid "Maximum number of non-bookmarked clips kept in history, 0 = keep all"
 msgstr ""
 
-#: src/ui/ui/DatabasePage.slint:41 src/ui/ui/DatabasePage.slint:43
-msgctxt "DatabasePage"
-msgid "Max age (days)"
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Max age"
 msgstr ""
 
-#: src/ui/ui/DatabasePage.slint:42 src/ui/ui/DatabasePage.slint:44
-msgctxt "DatabasePage"
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
 msgid "Automatically remove clips older than this many days. 0 = keep forever"
 msgstr ""
 
 #: src/ui/ui/DatabasePage.slint:53 src/ui/ui/DatabasePage.slint:55
 msgctxt "DatabasePage"
-msgid "Maintenance"
+msgid "Data"
 msgstr ""
 
 #: src/ui/ui/DatabasePage.slint:61 src/ui/ui/DatabasePage.slint:63
@@ -578,14 +573,29 @@ msgid "Next option"
 msgstr ""
 
 #. is bound here and interpolated through @markdown at the use site).
-#: src/ui/ui/SettingsHeader.slint:15
+#: src/ui/ui/SettingsHeader.slint
 msgctxt "SettingsHeader"
-msgid "Database: retention, maintenance, and statistics"
+msgid "Function: app behaviour and startup"
 msgstr ""
 
-#: src/ui/ui/SettingsHeader.slint:16
+#: src/ui/ui/SettingsHeader.slint
+msgctxt "SettingsHeader"
+msgid "Appearance: theme, colours, and fonts"
+msgstr ""
+
+#: src/ui/ui/SettingsHeader.slint
 msgctxt "SettingsHeader"
 msgid "Shortcuts: hotkeys and keyboard shortcuts"
+msgstr ""
+
+#: src/ui/ui/SettingsHeader.slint
+msgctxt "SettingsHeader"
+msgid "Data: retention, maintenance, and statistics"
+msgstr ""
+
+#: src/ui/ui/SettingsHeader.slint
+msgctxt "SettingsHeader"
+msgid "External apps: send-to list and blacklist"
 msgstr ""
 
 #: src/ui/ui/SettingsHeader.slint:17
@@ -794,9 +804,9 @@ msgctxt "SettingsWindow"
 msgid "Cliptoo Settings"
 msgstr ""
 
-#: src/ui/ui/ShortcutsPage.slint:61
+#: src/ui/ui/ShortcutsPage.slint
 msgctxt "ShortcutsPage"
-msgid "Global"
+msgid "Shortcuts"
 msgstr ""
 
 #: src/ui/ui/ShortcutsPage.slint:66
@@ -1665,4 +1675,24 @@ msgstr ""
 #: src/ui/ui/ClipItem.slint
 msgctxt "ClipItem"
 msgid "Preview/Edit"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Show or hide the shortcut list"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Copy the keyboard shortcuts"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Function"
 msgstr ""

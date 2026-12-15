@@ -12,6 +12,7 @@ export component TextRow {
     in-out property <string> value;
     in property <string> tooltip-text;
     callback committed(string);
+    min-height: Theme.control-height;
 
     SettingsRow {
         label: root.label;
@@ -59,6 +60,7 @@ export component HotkeyRow {
     in-out property <string> value;
     in property <string> tooltip-text;
     callback committed(string);
+    min-height: Theme.control-height;
     private property <bool> captured: false;
     private property <string> display-text: (ti.has-focus && !root.captured) ? "Press hotkey…" : root.value;
 
@@ -128,6 +130,7 @@ export component IntRow {
     in property <string> unit: "";
     in property <string> tooltip-text;
     callback committed(int);
+    min-height: Theme.control-height;
 
     SettingsRow {
         label: root.label;
@@ -163,6 +166,7 @@ export component FloatRow {
     in property <string> unit: "";
     in property <string> tooltip-text;
     callback committed(float);
+    min-height: Theme.control-height;
 
     SettingsRow {
         label: root.label;
@@ -196,6 +200,7 @@ export component DropRow {
     in property <[string]> options;
     in property <string> tooltip-text;
     callback committed(string);
+    min-height: Theme.control-height;
 
     SettingsRow {
         label: root.label;
@@ -233,6 +238,7 @@ export component ToggleRow {
     in-out property <bool> value;
     in property <string> tooltip-text;
     callback committed(bool);
+    min-height: Theme.control-height;
 
     function toggle() {
         root.value = !root.value;

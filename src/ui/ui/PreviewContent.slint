@@ -1,7 +1,7 @@
 // PreviewContent.slint — rich preview content shown by the single
 // Preview window's Preview mode.
 import { Theme } from "Theme.slint";
-import { ScrollView } from "std-widgets.slint";
+import { ScrollArea } from "ScrollArea.slint";
 
 // Base typography for every preview line so branches only override colour,
 // size, alignment, wrapping or overflow.
@@ -45,13 +45,13 @@ export component PreviewContent inherits Rectangle {
     border-width: 1px;
     border-color: Theme.border-preview;
 
-    preview-scroll := ScrollView {
+    preview-scroll := ScrollArea {
         x: 1px;
         y: 1px;
         width: parent.width - 2px;
         height: parent.height - 2px;
-        content-width: self.visible-width;
-        content-height: max(self.visible-height, content-layout.preferred-height);
+        content-width: preview-scroll.visible-width;
+        content-height: max(preview-scroll.visible-height, content-layout.preferred-height);
 
         content-layout := VerticalLayout {
             width: preview-scroll.visible-width;

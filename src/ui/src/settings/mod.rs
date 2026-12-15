@@ -192,6 +192,40 @@ fn setup_about_forwarding(settings_win: &crate::SettingsWindow, main_ui: &crate:
     });
 }
 
+/// Copy the shortcuts ledger to the clipboard. Registered as our own copy so
+/// the clipboard listener does not add it to history; reports the result as a
+/// toast.
+fn setup_shortcut_copy(
+    settings_win: &crate::SettingsWindow,
+    suppression: &std::sync::Arc<crate::paste::PasteSuppressionSet>,
+) {
+    let sw = settings_win.as_weak();
+    let suppression = suppression.clone();
+    settings_win.on_copy_shortcuts(move |text: slint::SharedString| {
+        let text = text.to_string();
+        let suppression = suppression.clone();
+        let sw = sw.clone();
+        tokio::spawn(async move {
+            crate::paste::register_suppression(&suppression, &text, "text");
+            let result = crate::paste::write_content_to_clipboard(&text, "text", false).await;
+            let _ = sw.upgrade_in_event_loop(move |win| {
+                let translations = win.global::<crate::Translations>();
+                match result {
+                    Ok(()) => {
+                        let message = translations.get_copied_to_clipboard();
+                        show_toast_now(&win, message.as_str(), "info");
+                    }
+                    Err(e) => {
+                        tracing::error!("shortcuts copy failed: {e:#}");
+                        let message = translations.get_copy_failed();
+                        show_toast_now(&win, message.as_str(), "error");
+                    }
+                }
+            });
+        });
+    });
+}
+
 /// Forward maintenance actions from the settings window to the main window.
 fn setup_maintenance_forwarding(settings_win: &crate::SettingsWindow, main_ui: &crate::AppWindow) {
     let main_ui = main_ui.as_weak();
@@ -230,10 +264,9 @@ fn present_settings(
     // settings window closes.
     main_ui.set_settings_open(true);
     let main_height = main_ui.get_stored_height();
-    // Always reopen on the settings page (not a sub-page), regardless of where
-    // the user left off.
-    win.set_on_database_page(false);
-    win.set_on_shortcuts_page(false);
+    // Always reopen on the Function page, regardless of where the user left
+    // off.
+    win.set_current_page("function".into());
     // Never adjusted: follow the main window's current height. An adjusted
     // height is restored from Settings instead.
     let height = {
@@ -258,6 +291,9 @@ fn present_settings(
     // (context/filter menu) closes it can restart under the main window.
     // Raise+activate so Settings always opens on top.
     crate::drag::activate_window(win);
+    // forward-focus only seeds the scope on the first activation; clear any
+    // control focus (e.g. a tab clicked before closing) left from last time.
+    win.invoke_reset_focus();
 }
 
 /// Show the current hotkey registration state and follow later changes, so a
@@ -327,6 +363,7 @@ pub fn register_settings(
     blacklist_state: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
     image_preview_size: std::sync::Arc<std::sync::atomic::AtomicU32>,
     theme_fillers: crate::theme::ThemeFillers,
+    suppression: std::sync::Arc<crate::paste::PasteSuppressionSet>,
 ) {
     let weak_ui = ui.as_weak();
     let slot = slot.clone();
@@ -347,6 +384,7 @@ pub fn register_settings(
                 blacklist_state.clone(),
                 image_preview_size.clone(),
                 theme_fillers.clone(),
+                suppression.clone(),
             )
         });
         present_settings(&win, &ui, &settings);
@@ -365,6 +403,7 @@ fn create_settings_window(
     blacklist_state: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
     image_preview_size: std::sync::Arc<std::sync::atomic::AtomicU32>,
     theme_fillers: crate::theme::ThemeFillers,
+    suppression: std::sync::Arc<crate::paste::PasteSuppressionSet>,
 ) -> crate::SettingsWindow {
     let settings_win = crate::SettingsWindow::new().expect("SettingsWindow creation");
 
@@ -389,6 +428,7 @@ fn create_settings_window(
     }
     setup_maintenance_forwarding(&settings_win, ui);
     setup_about_forwarding(&settings_win, ui);
+    setup_shortcut_copy(&settings_win, &suppression);
     pickers::setup_clear_accent(
         &settings_win,
         ui,

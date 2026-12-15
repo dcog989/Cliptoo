@@ -1,16 +1,14 @@
-// DatabasePage.slint — Settings > Database page: retention limits,
-// maintenance buttons, and read-only statistics.
+// DatabasePage.slint — Settings > Data page: maintenance actions and
+// read-only statistics.
 
 import { SettingsValues } from "SettingsValues.slint";
-import { IntRow, SectionHeader, StatRow } from "SettingsComponents.slint";
+import { SectionHeader, StatRow } from "SettingsComponents.slint";
 import { NeutralButton } from "NeutralButton.slint";
-import { ScrollView } from "std-widgets.slint";
+import { ScrollArea } from "ScrollArea.slint";
 
-export component DatabasePage inherits ScrollView {
+export component DatabasePage inherits ScrollArea {
     callback setting-changed(string, string);
     callback maintenance-action(string);
-
-    vertical-scrollbar-policy: ScrollBarPolicy.as-needed;
 
     // Destructive rows arm on the first click and run on a second click on the
     // same row, mirroring the context menu's Delete. The button itself shows
@@ -35,7 +33,11 @@ export component DatabasePage inherits ScrollView {
         }
     }
 
-    VerticalLayout {
+    content-width: root.visible-width;
+    content-height: max(root.visible-height, page-layout.preferred-height);
+
+    page-layout := VerticalLayout {
+        width: root.visible-width;
         padding-left: 16px;
         padding-right: 16px;
         padding-top: 8px;
@@ -44,36 +46,8 @@ export component DatabasePage inherits ScrollView {
         alignment: start;
 
         SectionHeader {
-            text: @tr("Retention");
+            text: @tr("Data");
             top-margin: 0px;
-        }
-
-        IntRow {
-            label: @tr("Max clips");
-            tooltip-text: @tr("Maximum number of non-bookmarked clips kept in history, 0 = keep all");
-            value <=> SettingsValues.s-max-clips;
-            min-val: 0;
-            max-val: 10000;
-            step: 100;
-            committed(v) => {
-                root.setting-changed("max_clips", "\{v}");
-            }
-        }
-
-        IntRow {
-            label: @tr("Max age (days)");
-            tooltip-text: @tr("Automatically remove clips older than this many days. 0 = keep forever");
-            value <=> SettingsValues.s-max-age-days;
-            min-val: 0;
-            max-val: 3650;
-            step: 5;
-            committed(v) => {
-                root.setting-changed("max_age_days", "\{v}");
-            }
-        }
-
-        SectionHeader {
-            text: @tr("Maintenance");
         }
 
         GridLayout {

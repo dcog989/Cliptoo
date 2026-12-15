@@ -170,6 +170,10 @@ async fn main() -> Result<()> {
     // them too (see theme::ThemeFillers).
     let theme_fillers = theme::new_theme_fillers();
 
+    // Shared suppression: clipboard writes the app makes itself must not be
+    // re-ingested as new clips by the listener.
+    let suppression = Arc::new(paste::PasteSuppressionSet::new());
+
     // Settings, About, Preview and QR are built on first use (see lazy_window):
     // creating them at startup costs their whole scene graph for a window most
     // sessions never open. Only the main and tray windows exist here.
@@ -186,6 +190,7 @@ async fn main() -> Result<()> {
         blacklist_state.clone(),
         image_preview_size.clone(),
         theme_fillers.clone(),
+        suppression.clone(),
     );
     // Follow live OS appearance changes (KDE/XDG portal `SettingChanged`).
     settings::theme_apply::watch_system_theme(
@@ -198,7 +203,6 @@ async fn main() -> Result<()> {
     );
 
     let about_slot = lazy_window::LazyWindow::<AboutWindow>::new();
-    let suppression = Arc::new(paste::PasteSuppressionSet::new());
     about::register_about(
         &ui,
         &about_slot,

@@ -1,5 +1,7 @@
-// SettingsPage.slint — Settings > main page: options grouped by category
-// (General | Appearance | External apps).
+// SettingsPage.slint — Settings > one category page: Function | Appearance |
+// External apps. The window instantiates one SettingsPage per category with
+// `category` set, so each tab keeps its own scroll state while only the
+// selected one is visible.
 
 import { Theme } from "Theme.slint";
 import { SettingsValues } from "SettingsValues.slint";
@@ -16,7 +18,7 @@ import {
 import { FocusButton } from "FocusButton.slint";
 import { InputBox } from "InputBox.slint";
 import { NeutralButton } from "NeutralButton.slint";
-import { ScrollView } from "std-widgets.slint";
+import { ScrollArea } from "ScrollArea.slint";
 
 // Shared clickable field chrome for the accent swatch and font picker.
 component PickerButton inherits FocusButton {
@@ -48,7 +50,10 @@ component PickerButton inherits FocusButton {
     }
 }
 
-export component SettingsPage inherits ScrollView {
+export component SettingsPage inherits ScrollArea {
+    // "function" | "appearance" | "external-apps".
+    in property <string> category: "function";
+
     callback setting-changed(string, string);
     callback clear-accent-color();
     callback accent-picker();
@@ -59,14 +64,16 @@ export component SettingsPage inherits ScrollView {
     private property <string> tip-accent-picker: @tr("Color used for highlights, selections, and focus outlines");
     private property <string> tip-font-family: @tr("Font family used for the clip list. Click to pick a font");
 
-    vertical-scrollbar-policy: ScrollBarPolicy.as-needed;
+    content-width: root.visible-width;
+    content-height: max(root.visible-height, page-layout.preferred-height);
 
-    VerticalLayout {
+    page-layout := VerticalLayout {
+        width: root.visible-width;
         padding-left: 16px;
         padding-right: 16px;
         padding-top: 8px;
         padding-bottom: 24px;
-        spacing: 10px;
+        spacing: 0;
         // Non-stretch alignment: the ScrollView gives this layout the full
         // visible height, so stretch (the default) would distribute the
         // leftover space into every child — each SectionHeader grows, pushing
@@ -74,224 +81,269 @@ export component SettingsPage inherits ScrollView {
         // content packed at the top with any empty space at the bottom.
         alignment: start;
 
-        // ── General ──────────────────────────────────────────────────────
-        SectionHeader {
-            text: @tr("General");
-            top-margin: 0px;
-        }
+        // ── Function ─────────────────────────────────────────────────────
+        if root.category == "function": VerticalLayout {
+            spacing: 10px;
+            alignment: start;
+            width: 100%;
 
-        ToggleRow {
-            label: @tr("Start with system");
-            tooltip-text: @tr("Launch Cliptoo automatically when you log in");
-            value <=> SettingsValues.s-start-with-system;
-            committed(v) => {
-                root.setting-changed("start_with_system", v ? "true" : "false");
+            SectionHeader {
+                text: @tr("Function");
+                top-margin: 0px;
             }
-        }
 
-        ToggleRow {
-            label: @tr("Show tray icon");
-            tooltip-text: @tr("Show Cliptoo in the system tray. Applies on next launch");
-            value <=> SettingsValues.s-show-tray-icon;
-            committed(v) => {
-                root.setting-changed("show_tray_icon", v ? "true" : "false");
+            ToggleRow {
+                label: @tr("Start with system");
+                tooltip-text: @tr("Launch Cliptoo automatically when you log in");
+                value <=> SettingsValues.s-start-with-system;
+                committed(v) => {
+                    root.setting-changed("start_with_system", v ? "true" : "false");
+                }
             }
-        }
 
-        ToggleRow {
-            label: @tr("Hide when focus is lost");
-            tooltip-text: @tr("Hide the window instead of leaving it open when it loses focus");
-            value <=> SettingsValues.s-always-close-to-tray;
-            committed(v) => {
-                root.setting-changed("always_close_to_tray", v ? "true" : "false");
+            ToggleRow {
+                label: @tr("Show tray icon");
+                tooltip-text: @tr("Show Cliptoo in the system tray. Applies on next launch");
+                value <=> SettingsValues.s-show-tray-icon;
+                committed(v) => {
+                    root.setting-changed("show_tray_icon", v ? "true" : "false");
+                }
             }
-        }
 
-        ToggleRow {
-            label: @tr("Paste as plain text");
-            tooltip-text: @tr("Strip formatting when pasting text, and paste file paths as text instead of attaching the file");
-            value <=> SettingsValues.s-paste-as-plain-text;
-            committed(v) => {
-                root.setting-changed("paste_as_plain_text", v ? "true" : "false");
+            ToggleRow {
+                label: @tr("Hide when focus is lost");
+                tooltip-text: @tr("Hide the window instead of leaving it open when it loses focus");
+                value <=> SettingsValues.s-always-close-to-tray;
+                committed(v) => {
+                    root.setting-changed("always_close_to_tray", v ? "true" : "false");
+                }
             }
-        }
 
-        ToggleRow {
-            label: @tr("Paste moves clip to top");
-            tooltip-text: @tr("Move a clip to the top of the list when you paste it");
-            value <=> SettingsValues.s-paste-moves-to-top;
-            committed(v) => {
-                root.setting-changed("paste_moves_to_top", v ? "true" : "false");
+            ToggleRow {
+                label: @tr("Paste as plain text");
+                tooltip-text: @tr("Strip formatting when pasting text, and paste file paths as text instead of attaching the file");
+                value <=> SettingsValues.s-paste-as-plain-text;
+                committed(v) => {
+                    root.setting-changed("paste_as_plain_text", v ? "true" : "false");
+                }
             }
-        }
 
-        ToggleRow {
-            label: @tr("Fetch favicons");
-            tooltip-text: @tr("Download website favicons for link clips; otherwise show a generic link icon");
-            value <=> SettingsValues.s-fetch-favicons;
-            committed(v) => {
-                root.setting-changed("fetch_favicons", v ? "true" : "false");
+            ToggleRow {
+                label: @tr("Paste moves clip to top");
+                tooltip-text: @tr("Move a clip to the top of the list when you paste it");
+                value <=> SettingsValues.s-paste-moves-to-top;
+                committed(v) => {
+                    root.setting-changed("paste_moves_to_top", v ? "true" : "false");
+                }
             }
-        }
 
-        SliderRow {
-            label: @tr("Preview hover delay");
-            tooltip-text: @tr("Delay before the hover preview appears");
-            value <=> SettingsValues.hover-delay;
-            min-val: 0;
-            max-val: 3000;
-            step: 50;
-            unit: " ms";
-            zero-is-off: true;
-            committed(v) => {
-                root.setting-changed("hover_preview_delay", "\{v}");
+            ToggleRow {
+                label: @tr("Fetch favicons");
+                tooltip-text: @tr("Download website favicons for link clips; otherwise show a generic link icon");
+                value <=> SettingsValues.s-fetch-favicons;
+                committed(v) => {
+                    root.setting-changed("fetch_favicons", v ? "true" : "false");
+                }
             }
-        }
 
-        ToggleRow {
-            label: @tr("Show actions on hover");
-            tooltip-text: @tr("Show action buttons when hovering a clip row");
-            value <=> SettingsValues.s-hover-action-buttons;
-            committed(v) => {
-                root.setting-changed("hover_action_buttons", v ? "true" : "false");
+            SliderRow {
+                label: @tr("Preview hover delay");
+                tooltip-text: @tr("Delay before the hover preview appears");
+                value <=> SettingsValues.hover-delay;
+                min-val: 0;
+                max-val: 3000;
+                step: 50;
+                unit: " ms";
+                zero-is-off: true;
+                committed(v) => {
+                    root.setting-changed("hover_preview_delay", "\{v}");
+                }
+            }
+
+            ToggleRow {
+                label: @tr("Show actions on hover");
+                tooltip-text: @tr("Show action buttons when hovering a clip row");
+                value <=> SettingsValues.s-hover-action-buttons;
+                committed(v) => {
+                    root.setting-changed("hover_action_buttons", v ? "true" : "false");
+                }
+            }
+
+            IntRow {
+                label: @tr("Max clips");
+                tooltip-text: @tr("Maximum number of non-bookmarked clips kept in history, 0 = keep all");
+                value <=> SettingsValues.s-max-clips;
+                min-val: 0;
+                max-val: 10000;
+                step: 100;
+                committed(v) => {
+                    root.setting-changed("max_clips", "\{v}");
+                }
+            }
+
+            IntRow {
+                label: @tr("Max age");
+                tooltip-text: @tr("Automatically remove clips older than this many days. 0 = keep forever");
+                value <=> SettingsValues.s-max-age-days;
+                min-val: 0;
+                max-val: 3650;
+                step: 5;
+                unit: " days";
+                committed(v) => {
+                    root.setting-changed("max_age_days", "\{v}");
+                }
             }
         }
 
         // ── Appearance ───────────────────────────────────────────────────
-        SectionHeader {
-            text: @tr("Appearance");
-        }
+        if root.category == "appearance": VerticalLayout {
+            spacing: 10px;
+            alignment: start;
+            width: 100%;
 
-        DropRow {
-            label: @tr("Theme mode");
-            tooltip-text: @tr("System follows the desktop setting");
-            index <=> SettingsValues.s-theme-idx;
-            options: ["System", "Light", "Dark"];
-            committed(v) => {
-                root.setting-changed("theme", v);
+            SectionHeader {
+                text: @tr("Appearance");
+                top-margin: 0px;
             }
-        }
 
-        ToggleRow {
-            label: @tr("Color code clip types");
-            tooltip-text: @tr("Colorise each clip type a different hue");
-            value <=> SettingsValues.s-color-code-clip-types;
-            committed(v) => {
-                root.setting-changed("color_code_clip_types", v ? "true" : "false");
+            DropRow {
+                label: @tr("Theme mode");
+                tooltip-text: @tr("System follows the desktop setting");
+                index <=> SettingsValues.s-theme-idx;
+                options: ["System", "Light", "Dark"];
+                committed(v) => {
+                    root.setting-changed("theme", v);
+                }
             }
-        }
 
-        SettingsRow {
-            label: @tr("Accent color");
-            tooltip-text: root.tip-accent-picker;
-
-            accent-button := PickerButton {
-                width: 56px;
-                // Draw the focus ring in the foreground: an accent border is
-                // invisible when the swatch is the accent colour.
-                focus-color: Theme.fg-primary;
-                field-background: SettingsValues.s-accent-color;
+            SettingsRow {
                 label: @tr("Accent color");
-                clicked => {
-                    root.accent-picker();
+                tooltip-text: root.tip-accent-picker;
+
+                accent-button := PickerButton {
+                    width: 56px;
+                    // Draw the focus ring in the foreground: an accent border is
+                    // invisible when the swatch is the accent colour.
+                    focus-color: Theme.fg-primary;
+                    field-background: SettingsValues.s-accent-color;
+                    label: @tr("Accent color");
+                    clicked => {
+                        root.accent-picker();
+                    }
+                }
+
+                clear-button := NeutralButton {
+                    visible: SettingsValues.s-accent-custom;
+                    width: self.label-width + 12px;
+                    label: @tr("Clear");
+                    danger: true;
+                    clicked => {
+                        root.clear-accent-color();
+                    }
                 }
             }
 
-            clear-button := NeutralButton {
-                visible: SettingsValues.s-accent-custom;
-                width: self.label-width + 12px;
-                label: @tr("Clear");
-                danger: true;
-                clicked => {
-                    root.clear-accent-color();
+            ToggleRow {
+                label: @tr("Color code clip types");
+                tooltip-text: @tr("Colorise each clip type a different hue");
+                value <=> SettingsValues.s-color-code-clip-types;
+                committed(v) => {
+                    root.setting-changed("color_code_clip_types", v ? "true" : "false");
                 }
             }
-        }
 
-        SettingsRow {
-            label: @tr("Font family");
-            tooltip-text: root.tip-font-family;
+            DropRow {
+                label: @tr("Row height");
+                tooltip-text: @tr("Height of each clip row in the list");
+                index <=> SettingsValues.s-row-padding-idx;
+                options: ["Compact", "Standard", "Luxury"];
+                committed(v) => {
+                    root.setting-changed("clip_item_padding", v);
+                }
+            }
 
-            font-button := PickerButton {
+            SettingsRow {
                 label: @tr("Font family");
-                value: SettingsValues.s-font-family == ""
-                    ? @tr("System default")
-                    : SettingsValues.s-font-family;
-                clicked => {
-                    root.font-picker();
+                tooltip-text: root.tip-font-family;
+
+                font-button := PickerButton {
+                    label: @tr("Font family");
+                    value: SettingsValues.s-font-family == ""
+                        ? @tr("System default")
+                        : SettingsValues.s-font-family;
+                    clicked => {
+                        root.font-picker();
+                    }
                 }
             }
-        }
 
-        FloatRow {
-            label: @tr("Clip list font size");
-            tooltip-text: @tr("Font size of clip entries in the main list");
-            value-hundredths <=> SettingsValues.s-font-size-hundredths;
-            min-hundredths: 800;
-            max-hundredths: 2400;
-            step-hundredths: 100;
-            unit: " px";
-            committed(v) => {
-                root.setting-changed("font_size", "\{v}");
+            FloatRow {
+                label: @tr("Clip list font size");
+                tooltip-text: @tr("Font size of clip entries in the main list");
+                value-hundredths <=> SettingsValues.s-font-size-hundredths;
+                min-hundredths: 800;
+                max-hundredths: 2400;
+                step-hundredths: 100;
+                unit: " px";
+                committed(v) => {
+                    root.setting-changed("font_size", "\{v}");
+                }
             }
-        }
 
-        FloatRow {
-            label: @tr("Preview font size");
-            tooltip-text: @tr("Font size used for preview window content");
-            value-hundredths <=> SettingsValues.s-preview-font-size-hundredths;
-            min-hundredths: 800;
-            max-hundredths: 2400;
-            step-hundredths: 100;
-            unit: " px";
-            committed(v) => {
-                root.setting-changed("preview_font_size", "\{v}");
+            FloatRow {
+                label: @tr("Preview font size");
+                tooltip-text: @tr("Font size used for preview window content");
+                value-hundredths <=> SettingsValues.s-preview-font-size-hundredths;
+                min-hundredths: 800;
+                max-hundredths: 2400;
+                step-hundredths: 100;
+                unit: " px";
+                committed(v) => {
+                    root.setting-changed("preview_font_size", "\{v}");
+                }
             }
-        }
 
-        DropRow {
-            label: @tr("Row height");
-            tooltip-text: @tr("Height of each clip row in the list");
-            index <=> SettingsValues.s-row-padding-idx;
-            options: ["Compact", "Standard", "Luxury"];
-            committed(v) => {
-                root.setting-changed("clip_item_padding", v);
-            }
-        }
-
-        IntRow {
-            label: @tr("Preview size");
-            tooltip-text: @tr("Maximum width/height of image previews");
-            value <=> SettingsValues.s-image-preview-size;
-            min-val: 100;
-            max-val: 800;
-            step: 50;
-            unit: " px";
-            committed(v) => {
-                root.setting-changed("hover_image_preview_size", "\{v}");
+            IntRow {
+                label: @tr("Preview size");
+                tooltip-text: @tr("Maximum width/height of image previews");
+                value <=> SettingsValues.s-image-preview-size;
+                min-val: 100;
+                max-val: 800;
+                step: 50;
+                unit: " px";
+                committed(v) => {
+                    root.setting-changed("hover_image_preview_size", "\{v}");
+                }
             }
         }
 
         // ── External apps ────────────────────────────────────────────────
-        SectionHeader {
-            text: @tr("External apps");
-        }
+        if root.category == "external-apps": VerticalLayout {
+            spacing: 10px;
+            alignment: start;
+            width: 100%;
 
-        TextRow {
-            label: @tr("Send to apps");
-            tooltip-text: @tr("Comma-separated list of apps that can open a clip. Format: “Name: executable path or command name”");
-            value <=> SettingsValues.s-send-to-apps;
-            committed(v) => {
-                root.setting-changed("send_to_apps", v);
+            SectionHeader {
+                text: @tr("External apps");
+                top-margin: 0px;
             }
-        }
 
-        TextRow {
-            label: @tr("Blacklisted apps");
-            tooltip-text: @tr("Comma-separated list of apps excluded from clipboard capture");
-            value <=> SettingsValues.s-blacklist-apps;
-            committed(v) => {
-                root.setting-changed("blacklisted_apps", v);
+            TextRow {
+                label: @tr("Send to apps");
+                tooltip-text: @tr("Comma-separated list of apps that can open a clip. Format: “Name: executable path or command name”");
+                value <=> SettingsValues.s-send-to-apps;
+                committed(v) => {
+                    root.setting-changed("send_to_apps", v);
+                }
+            }
+
+            TextRow {
+                label: @tr("Blacklisted apps");
+                tooltip-text: @tr("Comma-separated list of apps excluded from clipboard capture");
+                value <=> SettingsValues.s-blacklist-apps;
+                committed(v) => {
+                    root.setting-changed("blacklisted_apps", v);
+                }
             }
         }
     }

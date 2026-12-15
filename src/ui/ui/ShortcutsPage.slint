@@ -1,12 +1,20 @@
 // ShortcutsPage.slint — Settings > Shortcuts page: the editable global
-// hotkeys (moved here from General) above a read-only cheat sheet of the
-// main-window key bindings. Keep the cheat sheet in sync with the key handlers
-// (key-pressed / capture-key-pressed) in MainClipArea.slint.
+// hotkeys (above) and a collapsible read-only cheat sheet of the main-window
+// key bindings, with a button to copy it to the clipboard. Keep the cheat
+// sheet in sync with the key handlers (key-pressed / capture-key-pressed) in
+// MainClipArea.slint.
 
 import { Theme } from "Theme.slint";
 import { SettingsValues } from "SettingsValues.slint";
 import { DropRow, HotkeyRow, SectionHeader } from "SettingsComponents.slint";
-import { ScrollView } from "std-widgets.slint";
+import { FocusButton } from "FocusButton.slint";
+import { IconButton } from "IconButton.slint";
+import { ScrollArea } from "ScrollArea.slint";
+
+export struct ShortcutEntry {
+    keys: string,
+    action: string,
+}
 
 // One cheat-sheet line: key cap look on the left, action on the right.
 component ShortcutRow {
@@ -38,15 +46,108 @@ component ShortcutRow {
     }
 }
 
-export component ShortcutsPage inherits ScrollView {
+export component ShortcutsPage inherits ScrollArea {
     callback setting-changed(string, string);
+    callback copy-shortcuts(string);
 
     // Right Alt is AltGr, which reaches the app as the Alt modifier.
     private property <string> quick-paste-keys: ((SettingsValues.s-quick-paste-mod-idx == 2) ? "Ctrl" : "Alt") + "+1…9";
 
-    vertical-scrollbar-policy: ScrollBarPolicy.as-needed;
+    private property <bool> ledger-expanded: true;
 
-    VerticalLayout {
+    // Tooltip text for the ledger controls (Tooltip.text is styled-text, so
+    // @tr is bound here and interpolated through @markdown at the use site).
+    private property <string> tip-collapse: @tr("Show or hide the shortcut list");
+    private property <string> tip-copy: @tr("Copy the keyboard shortcuts");
+
+    // Cheat-sheet rows. The copy text below reads these same entries so the
+    // on-screen ledger and the clipboard copy cannot drift apart.
+    private property <[ShortcutEntry]> clip-entries: [
+        { keys: "↑ / ↓", action: @tr("Move the selection") },
+        {
+            keys: "Ctrl+Home / Ctrl+End",
+            action: @tr("Jump to the first / last clip, even while searching")
+        },
+        { keys: "PgUp / PgDn", action: @tr("Move one page") },
+        { keys: "Enter", action: @tr("Paste the selected clip") },
+        { keys: "Delete ×2", action: @tr("Delete the selected clip (press twice)") },
+        { keys: "Ctrl+Shift+F", action: @tr("Open the filter grid") },
+        {
+            keys: "Arrows / Enter",
+            action: @tr("Move through the filter grid and apply a filter")
+        },
+        { keys: "Ctrl+,", action: @tr("Open Settings") },
+        {
+            keys: "Shift+F10",
+            action: @tr("Open the clip menu (Format, Send To, Bookmark, Move)")
+        },
+        { keys: "Ctrl+Click", action: @tr("Add or remove a clip from the selection") },
+        { keys: "Shift+Click", action: @tr("Select a range from the last clicked clip") },
+        { keys: "Ctrl+A", action: @tr("Select all visible clips") },
+        { keys: "Ctrl+M", action: @tr("Merge the selected clips into one") },
+        { keys: "Ctrl+C", action: @tr("Copy the selected clip without pasting") },
+        { keys: "Ctrl+E", action: @tr("Edit the selected clip") },
+        { keys: root.quick-paste-keys, action: @tr("Quick-paste that clip") },
+    ];
+
+    private property <[ShortcutEntry]> search-entries: [
+        { keys: @tr("Typing"), action: @tr("Search — no need to click the field first") },
+        { keys: "Home / End", action: @tr("Move the search caret to the start / end") },
+        { keys: "Backspace", action: @tr("Delete the last search character") },
+        { keys: "Ctrl+Backspace", action: @tr("Delete the last search word") },
+        { keys: "Esc", action: @tr("Clear the search, then close the window") },
+    ];
+
+    private property <[ShortcutEntry]> editor-entries: [
+        { keys: "Ctrl+S", action: @tr("Save the clip") },
+        { keys: "Enter", action: @tr("Save from the tags field") },
+        { keys: "Esc", action: @tr("Cancel (press twice to discard unsaved changes)") },
+    ];
+
+    // Empty models while collapsed so the for loops add no rows (and no
+    // layout spacing). Keeps the ledger rows direct children of the outer
+    // ScrollView layout so expanding them doesn't squeeze the fixed rows.
+    private property <[ShortcutEntry]> shown-clip-entries: root.ledger-expanded ? root.clip-entries : [];
+    private property <[ShortcutEntry]> shown-search-entries: root.ledger-expanded ? root.search-entries : [];
+    private property <[ShortcutEntry]> shown-editor-entries: root.ledger-expanded ? root.editor-entries : [];
+
+    // Plain-text version of the cheat sheet for the clipboard.
+    pure function ledger-copy-text() -> string {
+        return @tr("Keyboard shortcuts") + "\n\n" +
+            @tr("Clip list") + "\n" +
+            root.clip-entries[0].keys + " — " + root.clip-entries[0].action + "\n" +
+            root.clip-entries[1].keys + " — " + root.clip-entries[1].action + "\n" +
+            root.clip-entries[2].keys + " — " + root.clip-entries[2].action + "\n" +
+            root.clip-entries[3].keys + " — " + root.clip-entries[3].action + "\n" +
+            root.clip-entries[4].keys + " — " + root.clip-entries[4].action + "\n" +
+            root.clip-entries[5].keys + " — " + root.clip-entries[5].action + "\n" +
+            root.clip-entries[6].keys + " — " + root.clip-entries[6].action + "\n" +
+            root.clip-entries[7].keys + " — " + root.clip-entries[7].action + "\n" +
+            root.clip-entries[8].keys + " — " + root.clip-entries[8].action + "\n" +
+            root.clip-entries[9].keys + " — " + root.clip-entries[9].action + "\n" +
+            root.clip-entries[10].keys + " — " + root.clip-entries[10].action + "\n" +
+            root.clip-entries[11].keys + " — " + root.clip-entries[11].action + "\n" +
+            root.clip-entries[12].keys + " — " + root.clip-entries[12].action + "\n" +
+            root.clip-entries[13].keys + " — " + root.clip-entries[13].action + "\n" +
+            root.clip-entries[14].keys + " — " + root.clip-entries[14].action + "\n" +
+            root.clip-entries[15].keys + " — " + root.clip-entries[15].action + "\n" +
+            "\n" + @tr("Search") + "\n" +
+            root.search-entries[0].keys + " — " + root.search-entries[0].action + "\n" +
+            root.search-entries[1].keys + " — " + root.search-entries[1].action + "\n" +
+            root.search-entries[2].keys + " — " + root.search-entries[2].action + "\n" +
+            root.search-entries[3].keys + " — " + root.search-entries[3].action + "\n" +
+            root.search-entries[4].keys + " — " + root.search-entries[4].action + "\n" +
+            "\n" + @tr("Editor") + "\n" +
+            root.editor-entries[0].keys + " — " + root.editor-entries[0].action + "\n" +
+            root.editor-entries[1].keys + " — " + root.editor-entries[1].action + "\n" +
+            root.editor-entries[2].keys + " — " + root.editor-entries[2].action;
+    }
+
+    content-width: root.visible-width;
+    content-height: max(root.visible-height, page-layout.preferred-height);
+
+    page-layout := VerticalLayout {
+        width: root.visible-width;
         padding-left: 16px;
         padding-right: 16px;
         padding-top: 8px;
@@ -58,7 +159,7 @@ export component ShortcutsPage inherits ScrollView {
         alignment: start;
 
         SectionHeader {
-            text: @tr("Global");
+            text: @tr("Shortcuts");
             top-margin: 0px;
         }
 
@@ -81,139 +182,103 @@ export component ShortcutsPage inherits ScrollView {
             }
         }
 
-        // ── Clip list ────────────────────────────────────────────────────
-        SectionHeader {
+        // ── Collapsible shortcut ledger ──────────────────────────────────
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            cross-axis-alignment: center;
+            padding-top: 8px;
+
+            ledger-toggle := FocusButton {
+                horizontal-stretch: 1;
+                height: Theme.control-height-large;
+                label: @tr("Keyboard shortcuts");
+                checkable: true;
+                checked: root.ledger-expanded;
+                clicked => {
+                    root.ledger-expanded = !root.ledger-expanded;
+                }
+
+                Rectangle {
+                    x: 0px;
+                    y: 0px;
+                    width: 100%;
+                    height: 100%;
+                    border-radius: Theme.radius-md;
+                    background: ledger-toggle.hovered ? Theme.bg-row-hover : transparent;
+                    animate background { duration: Theme.anim-fast; }
+                }
+
+                HorizontalLayout {
+                    padding-left: 4px;
+                    padding-right: 4px;
+                    spacing: 6px;
+                    cross-axis-alignment: center;
+
+                    Image {
+                        source: root.ledger-expanded
+                            ? @image-url("icons/chevron-down.svg")
+                            : @image-url("icons/chevron-right.svg");
+                        width: 16px;
+                        height: 16px;
+                        colorize: Theme.accent-primary;
+                    }
+
+                    Text {
+                        text: @tr("Keyboard shortcuts");
+                        color: Theme.accent-primary;
+                        font-size: Theme.font-size + 2px;
+                        font-weight: 700;
+                        letter-spacing: 1px;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Tooltip {
+                    text: @markdown("\{root.tip-collapse}");
+                }
+            }
+
+            copy-button := IconButton {
+                icon: @image-url("icons/copy.svg");
+                icon-size: 18px;
+                label: root.tip-copy;
+                clicked => {
+                    root.copy-shortcuts(root.ledger-copy-text());
+                }
+
+                Tooltip {
+                    text: @markdown("\{root.tip-copy}");
+                }
+            }
+        }
+
+        if root.ledger-expanded: SectionHeader {
             text: @tr("Clip list");
+            top-margin: 0px;
         }
 
-        ShortcutRow {
-            keys: "↑ / ↓";
-            action: @tr("Move the selection");
+        for entry in root.shown-clip-entries: ShortcutRow {
+            keys: entry.keys;
+            action: entry.action;
         }
 
-        ShortcutRow {
-            keys: "Ctrl+Home / Ctrl+End";
-            action: @tr("Jump to the first / last clip, even while searching");
-        }
-
-        ShortcutRow {
-            keys: "PgUp / PgDn";
-            action: @tr("Move one page");
-        }
-
-        ShortcutRow {
-            keys: "Enter";
-            action: @tr("Paste the selected clip");
-        }
-
-        ShortcutRow {
-            keys: "Delete ×2";
-            action: @tr("Delete the selected clip (press twice)");
-        }
-
-        ShortcutRow {
-            keys: "Ctrl+Shift+F";
-            action: @tr("Open the filter grid");
-        }
-
-        ShortcutRow {
-            keys: "Arrows / Enter";
-            action: @tr("Move through the filter grid and apply a filter");
-        }
-
-        ShortcutRow {
-            keys: "Ctrl+,";
-            action: @tr("Open Settings");
-        }
-
-        ShortcutRow {
-            keys: "Shift+F10";
-            action: @tr("Open the clip menu (Format, Send To, Bookmark, Move)");
-        }
-
-        ShortcutRow {
-            keys: "Ctrl+Click";
-            action: @tr("Add or remove a clip from the selection");
-        }
-
-        ShortcutRow {
-            keys: "Shift+Click";
-            action: @tr("Select a range from the last clicked clip");
-        }
-
-        ShortcutRow {
-            keys: "Ctrl+A";
-            action: @tr("Select all visible clips");
-        }
-
-        ShortcutRow {
-            keys: "Ctrl+M";
-            action: @tr("Merge the selected clips into one");
-        }
-
-        ShortcutRow {
-            keys: "Ctrl+C";
-            action: @tr("Copy the selected clip without pasting");
-        }
-
-        ShortcutRow {
-            keys: "Ctrl+E";
-            action: @tr("Edit the selected clip");
-        }
-
-        ShortcutRow {
-            keys: root.quick-paste-keys;
-            action: @tr("Quick-paste that clip");
-        }
-
-        // ── Search ───────────────────────────────────────────────────────
-        SectionHeader {
+        if root.ledger-expanded: SectionHeader {
             text: @tr("Search");
         }
 
-        ShortcutRow {
-            keys: @tr("Typing");
-            action: @tr("Search — no need to click the field first");
+        for entry in root.shown-search-entries: ShortcutRow {
+            keys: entry.keys;
+            action: entry.action;
         }
 
-        ShortcutRow {
-            keys: "Home / End";
-            action: @tr("Move the search caret to the start / end");
-        }
-
-        ShortcutRow {
-            keys: "Backspace";
-            action: @tr("Delete the last search character");
-        }
-
-        ShortcutRow {
-            keys: "Ctrl+Backspace";
-            action: @tr("Delete the last search word");
-        }
-
-        ShortcutRow {
-            keys: "Esc";
-            action: @tr("Clear the search, then close the window");
-        }
-
-        // ── Editor ───────────────────────────────────────────────────────
-        SectionHeader {
+        if root.ledger-expanded: SectionHeader {
             text: @tr("Editor");
         }
 
-        ShortcutRow {
-            keys: "Ctrl+S";
-            action: @tr("Save the clip");
-        }
-
-        ShortcutRow {
-            keys: "Enter";
-            action: @tr("Save from the tags field");
-        }
-
-        ShortcutRow {
-            keys: "Esc";
-            action: @tr("Cancel (press twice to discard unsaved changes)");
+        for entry in root.shown-editor-entries: ShortcutRow {
+            keys: entry.keys;
+            action: entry.action;
         }
     }
 }

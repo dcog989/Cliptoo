@@ -1,7 +1,8 @@
 // SettingsWindow.slint — Single-window settings interface (shell).
-// The header, the settings page, and the database page live in separate
-// components; this file owns the window, the cross-page state, and the toast
-// overlay. Persisted values live in the SettingsValues global.
+// The header, the settings category pages, the shortcuts page, and the
+// database page live in separate components; this file owns the window, the
+// cross-page state, and the toast overlay. Persisted values live in the
+// SettingsValues global.
 
 import { Theme } from "Theme.slint";
 import { Translations } from "Translations.slint";
@@ -29,8 +30,9 @@ export component SettingsWindow inherits Window {
     background: Theme.bg-primary;
     default-font-size: Theme.font-size;
 
-    in-out property <bool> on-database-page:   false;
-    in-out property <bool> on-shortcuts-page:  false;
+    // One of: "function", "appearance", "shortcuts", "data",
+    // "external-apps".
+    in-out property <string> current-page: "function";
     in-out property <bool> toast-visible:   false;
     in-out property <string> toast-message:   "";
     in-out property <string> toast-severity:  "info";
@@ -43,6 +45,7 @@ export component SettingsWindow inherits Window {
     callback setting-changed(string, string);
     callback maintenance-action(string);
     callback undo-maintenance();
+    callback copy-shortcuts(string);
 
     callback clear-accent-color();
     callback accent-picker();
@@ -55,12 +58,34 @@ export component SettingsWindow inherits Window {
         toast-host.restart-timer();
     }
 
+    // Re-anchors keyboard focus to the window scope. forward-focus only applies
+    // on the window's first activation; called from Rust on every show() so a
+    // tab clicked in the previous session doesn't keep its focus ring.
+    public function reset-focus() {
+        settings-focus.focus();
+    }
+
+    // A page switch drops focus from the tab that triggered it, so its focus
+    // outline never lingers over the newly selected page.
+    changed current-page => {
+        root.reset-focus();
+    }
+
     forward-focus: settings-focus;
     // Keyboard focus scope. Its `key-pressed` handles ESC to close the window;
     // the whole window content lives *inside* the scope so key events from any
     // focused child (e.g. a text field) bubble up to it. A sibling scope
     // only sees keys the focused widget rejected.
     settings-focus := WindowFocusScope {
+        // Intercept Escape during capture so it closes the window even when
+        // a focused text field or hotkey capture would otherwise consume it.
+        capture-key-pressed-event(event) => {
+            if (event.text == Key.Escape) {
+                root.settings-closing();
+                return true;
+            }
+            return false;
+        }
         escape-pressed => {
             root.settings-closing();
         }
@@ -69,10 +94,9 @@ export component SettingsWindow inherits Window {
             padding: 0;
             spacing: 0;
 
-            // ── Header: page title + page navigation ─────────────────────────
+            // ── Header: icon tabs + About ────────────────────────────────────
             header := SettingsHeader {
-                on-database-page <=> root.on-database-page;
-                on-shortcuts-page <=> root.on-shortcuts-page;
+                current-page <=> root.current-page;
                 database-page-shown() => {
                     root.database-page-shown();
                 }
@@ -81,22 +105,22 @@ export component SettingsWindow inherits Window {
                 }
             }
 
-            // ── Content: settings / shortcuts / database page overlay ─────────
+            // ── Content: category / shortcuts / database page overlay ────────
             Rectangle {
                 width: 100%;
                 vertical-stretch: 1;
                 clip: true;
 
-                // Settings page — grouped option list. The three pages overlay
-                // each other (absolute x/y) so they never stack; only one is
-                // visible at a time, but all stay instantiated so state
-                // survives page switches.
-                settings-page := SettingsPage {
+                // The pages overlay each other (absolute x/y) so they never
+                // stack; only one is visible at a time, but all stay
+                // instantiated so scroll position and state survive switches.
+                function-page := SettingsPage {
                     x: 0px;
                     y: 0px;
                     width: 100%;
                     height: 100%;
-                    visible: !root.on-database-page && !root.on-shortcuts-page;
+                    category: "function";
+                    visible: root.current-page == "function";
 
                     setting-changed(k, v) => {
                         root.setting-changed(k, v);
@@ -112,16 +136,42 @@ export component SettingsWindow inherits Window {
                     }
                 }
 
-                // Shortcuts page — editable global hotkeys and the cheat sheet.
+                appearance-page := SettingsPage {
+                    x: 0px;
+                    y: 0px;
+                    width: 100%;
+                    height: 100%;
+                    category: "appearance";
+                    visible: root.current-page == "appearance";
+
+                    setting-changed(k, v) => {
+                        root.setting-changed(k, v);
+                    }
+                    clear-accent-color() => {
+                        root.clear-accent-color();
+                    }
+                    accent-picker() => {
+                        root.accent-picker();
+                    }
+                    font-picker() => {
+                        root.font-picker();
+                    }
+                }
+
+                // Shortcuts page — editable global hotkeys and the collapsible
+                // cheat sheet.
                 shortcuts-page := ShortcutsPage {
                     x: 0px;
                     y: 0px;
                     width: 100%;
                     height: 100%;
-                    visible: root.on-shortcuts-page;
+                    visible: root.current-page == "shortcuts";
 
                     setting-changed(k, v) => {
                         root.setting-changed(k, v);
+                    }
+                    copy-shortcuts(text) => {
+                        root.copy-shortcuts(text);
                     }
                 }
 
@@ -131,13 +181,35 @@ export component SettingsWindow inherits Window {
                     y: 0px;
                     width: 100%;
                     height: 100%;
-                    visible: root.on-database-page;
+                    visible: root.current-page == "data";
 
                     setting-changed(k, v) => {
                         root.setting-changed(k, v);
                     }
                     maintenance-action(key) => {
                         root.maintenance-action(key);
+                    }
+                }
+
+                external-apps-page := SettingsPage {
+                    x: 0px;
+                    y: 0px;
+                    width: 100%;
+                    height: 100%;
+                    category: "external-apps";
+                    visible: root.current-page == "external-apps";
+
+                    setting-changed(k, v) => {
+                        root.setting-changed(k, v);
+                    }
+                    clear-accent-color() => {
+                        root.clear-accent-color();
+                    }
+                    accent-picker() => {
+                        root.accent-picker();
+                    }
+                    font-picker() => {
+                        root.font-picker();
                     }
                 }
             }
