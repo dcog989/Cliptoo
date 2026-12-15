@@ -144,6 +144,9 @@ fn show_link_preview(ctx: &PreviewContext<'_>) {
     let generation = ctx.request_generation;
     let generation_cell = ctx.generation;
     let has_cached_title = cached_title.is_some();
+    if has_cached_title && !crate::favicon::fetch_enabled() {
+        return;
+    }
     let ledger_id = i64::from(clip_id);
     tokio::spawn(async move {
         // A newer hover (or a dismissal) already replaced this request: never
@@ -167,21 +170,24 @@ fn show_link_preview(ctx: &PreviewContext<'_>) {
         let (title, fav_path) = if has_cached_title {
             (None, crate::favicon::fetch_favicon(&c, &fd, dark).await)
         } else {
-            // One page download yields both the title and the icon.
+            // One page download yields both the title and the icon when
+            // favicon fetching is enabled.
             let (t, f) = crate::favicon::fetch_link_meta(&c, &fd, dark).await;
             if let Some(ref t) = t {
                 crate::favicon::cache_page_title(&c, t, &fd);
             }
             (t, f)
         };
-        if fav_path.is_none() {
-            // Record the failure so repeated hovers stop re-downloading the
-            // page; a later success by the batch fetch clears the count.
-            cliptoo_core::favicon_failures::record(&fd, &[(ledger_id, false)]);
-        } else if failures.contains_key(&ledger_id) {
-            // A successful hover clears earlier failures, as the ledger's
-            // contract promises; skip the write when there is nothing to clear.
-            cliptoo_core::favicon_failures::record(&fd, &[(ledger_id, true)]);
+        if crate::favicon::fetch_enabled() {
+            if fav_path.is_none() {
+                // Record the failure so repeated hovers stop re-downloading the
+                // page; a later success by the batch fetch clears the count.
+                cliptoo_core::favicon_failures::record(&fd, &[(ledger_id, false)]);
+            } else if failures.contains_key(&ledger_id) {
+                // A successful hover clears earlier failures, as the ledger's
+                // contract promises; skip the write when there is nothing to clear.
+                cliptoo_core::favicon_failures::record(&fd, &[(ledger_id, true)]);
+            }
         }
         let _ = preview_w.upgrade_in_event_loop(move |preview| {
             // Ignore the result if a newer request has taken over the popup.

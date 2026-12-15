@@ -217,6 +217,21 @@ pub(super) fn setup_setting_commit(
                 }
                 "paste_as_plain_text" => s.paste_as_plain_text = value == "true",
                 "paste_moves_to_top" => s.paste_moves_clip_to_top = value == "true",
+                "fetch_favicons" => {
+                    let enabled = value == "true";
+                    s.fetch_favicons = enabled;
+                    crate::favicon::set_fetch_enabled(enabled);
+                    if let Some(ui) = settings_ui.upgrade() {
+                        crate::thumbnail_cache::reload_favicons(&ui, &favicons_dir);
+                        if enabled {
+                            crate::favicon::check_pending_favicons(
+                                &ui,
+                                &reapply_db,
+                                &favicons_dir,
+                            );
+                        }
+                    }
+                }
                 "send_to_apps" => s.send_to_apps = parse_send_to_apps(&value),
                 "blacklisted_apps" => s.blacklisted_apps = parse_blacklist(&value),
                 "max_clips" => {

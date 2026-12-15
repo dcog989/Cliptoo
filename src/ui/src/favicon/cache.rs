@@ -87,6 +87,9 @@ fn link_icon(store_path: &Path, fav_path: &Path) -> bool {
 /// Icons are stored once per icon URL and hardlinked into the page's cache
 /// file, so pages that declare the same icon share one download.
 pub async fn fetch_favicon(url: &str, fav_dir: &Path, dark: bool) -> Option<PathBuf> {
+    if !super::fetch_enabled() {
+        return None;
+    }
     let key = url_cache_key(url)?;
     let fav_path = fav_dir.join(favicon_file_name(&key, dark));
     if let Some(path) = cached_favicon(&fav_path) {
@@ -117,15 +120,21 @@ pub async fn fetch_link_meta(
     };
     let html = fetch_page(client, url).await;
     let title = html.as_deref().and_then(page_title);
-    let favicon = match url_cache_key(url) {
-        Some(key) => {
-            let fav_path = fav_dir.join(favicon_file_name(&key, dark));
-            match cached_favicon(&fav_path) {
-                Some(path) => Some(path),
-                None => store_favicon(client, url, fav_dir, &fav_path, dark, html.as_deref()).await,
+    let favicon = if !super::fetch_enabled() {
+        None
+    } else {
+        match url_cache_key(url) {
+            Some(key) => {
+                let fav_path = fav_dir.join(favicon_file_name(&key, dark));
+                match cached_favicon(&fav_path) {
+                    Some(path) => Some(path),
+                    None => {
+                        store_favicon(client, url, fav_dir, &fav_path, dark, html.as_deref()).await
+                    }
+                }
             }
+            None => None,
         }
-        None => None,
     };
     (title, favicon)
 }
@@ -156,7 +165,7 @@ async fn store_favicon(
     // The local/LAN ban covers the whole fetch, including the root-icon and
     // DuckDuckGo fallbacks: otherwise a private hostname would still be sent
     // to the public icon proxy.
-    if !is_fetchable_url(url) {
+    if !super::fetch_enabled() || !is_fetchable_url(url) {
         return None;
     }
     let mut fetched = false;

@@ -54,6 +54,7 @@ async fn main() -> Result<()> {
     // Mirror the preview size for list-driven thumbnail generation (see
     // `thumbnail_cache::check_pending_thumbnails`).
     thumbnail_cache::set_preview_max_dim(settings.hover_image_preview_size);
+    favicon::set_fetch_enabled(settings.fetch_favicons);
     let _log_guard = cliptoo_core::logger::init(&dirs.logs_dir, settings.log_level_filter());
     for warning in settings_warnings {
         tracing::warn!("{warning}");

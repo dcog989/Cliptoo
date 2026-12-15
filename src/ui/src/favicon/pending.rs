@@ -10,6 +10,7 @@ use slint::ComponentHandle;
 use slint::Model;
 
 use super::cache::{favicon_file_name, fetch_favicon};
+use super::fetch_enabled;
 
 /// Domains fetched at once. Every fetch can make up to three HTTP requests, so
 /// this keeps a large link history from opening hundreds of connections.
@@ -60,6 +61,9 @@ pub fn reset_attempted_favicons() {
 /// because it accesses the Slint model synchronously to collect pending
 /// clip IDs.  The actual HTTP fetching happens on the tokio runtime.
 pub fn check_pending_favicons(ui: &crate::AppWindow, db: &Arc<DbPool>, favicons_dir: &Path) {
+    if !fetch_enabled() {
+        return;
+    }
     let model = ui.get_clips();
     let mut pending = Vec::new();
     let mut attempted = attempted_favicons()
@@ -116,10 +120,16 @@ pub fn check_pending_favicons(ui: &crate::AppWindow, db: &Arc<DbPool>, favicons_
                 let db = db.clone();
                 let fav_dir = fetch_dir.clone();
                 async move {
+                    if !fetch_enabled() {
+                        return None;
+                    }
                     let content = db
                         .with(|conn| cliptoo_core::db::queries::get_clip_content(conn, clip_id))
                         .await
                         .ok()?;
+                    if !fetch_enabled() {
+                        return None;
+                    }
                     let key = url_cache_key(&content);
                     let fetched = fetch_favicon(&content, &fav_dir, dark).await.is_some();
                     Some((clip_id, key, fetched))

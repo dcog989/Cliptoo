@@ -669,6 +669,16 @@ msgctxt "SettingsPage"
 msgid "Move a clip to the top of the list when you paste it"
 msgstr ""
 
+#: src/ui/ui/SettingsPage.slint:129
+msgctxt "SettingsPage"
+msgid "Fetch favicons"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint:130
+msgctxt "SettingsPage"
+msgid "Download website favicons for link clips; otherwise show a generic link icon"
+msgstr ""
+
 #: src/ui/ui/SettingsPage.slint:145 src/ui/ui/SettingsPage.slint:91
 msgctxt "SettingsPage"
 msgid "Appearance"

@@ -94,6 +94,9 @@ fn thumbnail(thumbnails_dir: &Path, hash: &str) -> Image {
 /// variant because the light and dark icons for a page are distinct files
 /// and both may be cached side-by-side on disk.
 fn favicon(favicons_dir: &Path, content: &str) -> Image {
+    if !crate::favicon::fetch_enabled() {
+        return Image::default();
+    }
     let Some(key) = url_cache_key(content) else {
         return Image::default();
     };

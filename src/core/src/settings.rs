@@ -54,6 +54,9 @@ pub struct Settings {
     pub paste_as_plain_text: bool,
     // When true, pasting a clip bumps it to the top of the list.
     pub paste_moves_clip_to_top: bool,
+    // When true, link clips fetch and show site favicons; otherwise they show
+    // the generic link icon and make no favicon requests.
+    pub fetch_favicons: bool,
     // Modifier key that activates the quick-paste overlay:
     // "Right Alt" | "Left Alt" | "Control".
     pub quick_paste_modifier: String,
@@ -101,6 +104,7 @@ impl Default for Settings {
             hover_action_buttons: true,
             paste_as_plain_text: false,
             paste_moves_clip_to_top: true,
+            fetch_favicons: true,
             quick_paste_modifier: "Right Alt".to_string(),
             max_clips: 1000,
             max_age_days: 30,
@@ -349,8 +353,10 @@ mod tests {
             .as_object_mut()
             .unwrap()
             .remove("hover_action_buttons");
+        value.as_object_mut().unwrap().remove("fetch_favicons");
         let s: Settings = serde_json::from_value(value).unwrap();
         assert!(s.paste_moves_clip_to_top);
+        assert!(s.fetch_favicons);
         assert_eq!(s.quick_paste_modifier, "Right Alt");
         assert!(s.show_tray_icon);
         assert!(s.always_close_to_tray);

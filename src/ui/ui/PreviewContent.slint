@@ -91,8 +91,15 @@ export component PreviewContent inherits Rectangle {
                 if root.preview-web-title != "": HorizontalLayout {
                     spacing: 8px;
 
-                    Image {
+                    if root.preview-favicon.width != 0: Image {
                         source: root.preview-favicon;
+                        width: 16px;
+                        height: 16px;
+                    }
+
+                    if root.preview-favicon.width == 0: Image {
+                        source: @image-url("icons/link.svg");
+                        colorize: Theme.fg-secondary;
                         width: 16px;
                         height: 16px;
                     }

@@ -125,6 +125,15 @@ export component SettingsPage inherits ScrollView {
             }
         }
 
+        ToggleRow {
+            label: @tr("Fetch favicons");
+            tooltip-text: @tr("Download website favicons for link clips; otherwise show a generic link icon");
+            value <=> SettingsValues.s-fetch-favicons;
+            committed(v) => {
+                root.setting-changed("fetch_favicons", v ? "true" : "false");
+            }
+        }
+
         SliderRow {
             label: @tr("Preview hover delay");
             tooltip-text: @tr("Delay before the hover preview appears");
