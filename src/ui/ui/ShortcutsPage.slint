@@ -97,6 +97,11 @@ export component ShortcutsPage inherits ScrollView {
         }
 
         ShortcutRow {
+            keys: "Ctrl+Home / Ctrl+End";
+            action: @tr("Jump to the first / last clip, even while searching");
+        }
+
+        ShortcutRow {
             keys: "PgUp / PgDn";
             action: @tr("Move one page");
         }

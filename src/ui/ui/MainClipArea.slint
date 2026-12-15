@@ -161,6 +161,16 @@ export component MainClipArea inherits Rectangle {
                 root.menu-settings();
                 return true;
             }
+            // Ctrl+Home/End always jump the clip list, even while the search
+            // field holds focus (where plain Home/End move the caret).
+            if (e.modifiers.control && e.text == Key.Home) {
+                clip-list.nav-home();
+                return true;
+            }
+            if (e.modifiers.control && e.text == Key.End) {
+                clip-list.nav-end();
+                return true;
+            }
             // Quick-paste must run before the search field sees the key:
             // TextInput consumes printable digits itself, so the modifier
             // and 1–9 keys are captured here, before the focused child.

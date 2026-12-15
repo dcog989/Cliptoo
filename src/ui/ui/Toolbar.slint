@@ -31,7 +31,8 @@ export component Toolbar {
     callback accepted();
     // Up/Down/PageUp/PageDown pressed in the search field. TextInput consumes
     // those keys for cursor movement, so the field forwards them to the clip
-    // list itself. Home/End stay with the caret.
+    // list itself. Home/End stay with the caret; Ctrl+Home/End are captured by
+    // MainClipArea before the field sees them.
     callback search-nav-up();
     callback search-nav-down();
     callback search-nav-page-up();

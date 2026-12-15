@@ -826,6 +826,11 @@ msgstr ""
 
 #: src/ui/ui/ShortcutsPage.slint:101
 msgctxt "ShortcutsPage"
+msgid "Jump to the first / last clip, even while searching"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint:101
+msgctxt "ShortcutsPage"
 msgid "Move one page"
 msgstr ""
 
