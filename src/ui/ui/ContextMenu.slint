@@ -21,6 +21,7 @@ export component ContextMenu {
     in property <bool> multi-selection: false;
 
     callback preview-edit();
+    callback open-default();        // open clip with the desktop default handler
     callback decode-qr();           // image clips only: show decoded QR payloads
     callback paste();               // default paste for plain text clips
     callback paste-as(string);      // "rich" | "plain"
@@ -62,12 +63,14 @@ export component ContextMenu {
         + (root.show-rich-paste ? 1 : 0)
         + (root.show-plain-paste ? 1 : 0);
     property <int> send-to-row: root.send-to-apps.length > 0 ? 1 : 0;
-    property <int> row-count: 7 + root.paste-count + (root.is-text-type ? 1 : 0) + root.send-to-row + (root.show-qr ? 1 : 0) + (root.multi-selection ? 1 : 0);
+    property <int> row-count: 8 + root.paste-count + (root.is-text-type ? 1 : 0) + root.send-to-row + (root.show-qr ? 1 : 0) + (root.multi-selection ? 1 : 0);
 
     // Row indices, in menu order. Conditional rows share an index with the row
     // that follows them when hidden, so activation always guards on the same
     // boolean that decided the row was rendered.
-    property <int> idx-paste: 1 + (root.show-qr ? 1 : 0);
+    property <int> idx-open-default: 1;
+    property <int> idx-qr: 2;
+    property <int> idx-paste: root.idx-qr + (root.show-qr ? 1 : 0);
     property <int> idx-rich: root.idx-paste + (root.show-paste ? 1 : 0);
     property <int> idx-plain: root.idx-rich + (root.show-rich-paste ? 1 : 0);
     property <int> idx-format: root.idx-paste + root.paste-count;
@@ -139,7 +142,9 @@ export component ContextMenu {
         let i = root.selected;
         if (i == 0) {
             root.preview-edit();
-        } else if (root.show-qr && i == 1) {
+        } else if (i == root.idx-open-default) {
+            root.open-default();
+        } else if (root.show-qr && i == root.idx-qr) {
             root.decode-qr();
         } else if (root.show-paste && i == root.idx-paste) {
             root.paste();
@@ -200,10 +205,20 @@ export component ContextMenu {
                 }
             }
 
+            MenuRow {
+                label: @tr("Open in default app");
+                icon: @image-url("icons/external-link.svg");
+                selected: root.selected == root.idx-open-default;
+                hovered => { root.submenu-requested(""); }
+                clicked => {
+                    root.open-default();
+                }
+            }
+
             if root.show-qr: MenuRow {
                 label: @tr("Decode QR");
                 icon: @image-url("icons/file-image.svg");
-                selected: root.selected == 1;
+                selected: root.selected == root.idx-qr;
                 hovered => { root.submenu-requested(""); }
                 clicked => {
                     root.decode-qr();

@@ -1,3 +1,5 @@
+use anyhow::{Context, Result, bail};
+use cliptoo_core::db::models::ClipType;
 use slint::ComponentHandle;
 
 use super::paste::report_missing_clip;
@@ -11,6 +13,89 @@ fn content_for_transform(content: String, clip_type: &str) -> String {
         "rtf" => cliptoo_core::content::strip_rtf(&content),
         "html" => cliptoo_core::content::strip_html(&content),
         _ => content,
+    }
+}
+
+/// `www.` links have no scheme, so prepend HTTPS for xdg-open.
+fn link_target(content: &str) -> String {
+    let trimmed = content.trim();
+    if trimmed
+        .get(..4)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("www."))
+    {
+        format!("https://{trimmed}")
+    } else {
+        trimmed.to_string()
+    }
+}
+
+fn expand_home(path: &str) -> String {
+    let Some(home) = dirs::home_dir() else {
+        return path.to_string();
+    };
+    if path == "~" {
+        return home.display().to_string();
+    }
+    if let Some(rest) = path.strip_prefix("~/") {
+        return home.join(rest).display().to_string();
+    }
+    path.to_string()
+}
+
+fn open_path(path: &str) -> Result<()> {
+    if path.is_empty() {
+        bail!("open: empty path");
+    }
+    let target = expand_home(path);
+    let path = std::path::Path::new(&target);
+    if !path.exists() {
+        bail!("open: path does not exist: {}", path.display());
+    }
+    crate::external::try_open_with_default(&target)
+        .with_context(|| format!("open {}", path.display()))
+}
+
+fn open_paths(content: &str) -> Result<()> {
+    let paths: Vec<&str> = content.lines().filter(|line| !line.is_empty()).collect();
+    if paths.is_empty() {
+        bail!("open: clip has no paths");
+    }
+    // Open every copied file; report the first failure once.
+    let mut first_error: Option<anyhow::Error> = None;
+    for path in paths {
+        if let Err(e) = open_path(path)
+            && first_error.is_none()
+        {
+            first_error = Some(e);
+        }
+    }
+    first_error.map_or(Ok(()), Err)
+}
+
+async fn open_temp_file(content: &str, extension: &str) -> Result<()> {
+    let template = format!("cliptoo_open_{{}}.{extension}");
+    cliptoo_core::temp::launch_with_temp_files(&[(&template, content.as_bytes())], |paths| {
+        crate::external::try_open_with_default(&paths[0].to_string_lossy())
+            .with_context(|| format!("open {}", paths[0].display()))
+    })
+    .await
+}
+
+async fn open_in_default_app(content: &str, clip_type: &str) -> Result<()> {
+    let kind = ClipType::parse(clip_type);
+    if kind.is_file_clip() {
+        return open_paths(content);
+    }
+    match kind {
+        ClipType::Link => {
+            let target = link_target(content);
+            crate::external::try_open_with_default(&target)
+                .with_context(|| format!("open {target}"))
+        }
+        ClipType::FilePath => open_path(content),
+        ClipType::Rtf => open_temp_file(content, "rtf").await,
+        ClipType::Html => open_temp_file(content, "html").await,
+        _ => open_temp_file(content, "txt").await,
     }
 }
 
@@ -101,6 +186,36 @@ pub(super) fn setup_handlers(
         });
     }
 
+    // ── Open in default app ──────────────────────────────────────────────
+    {
+        let open_deps = deps.clone();
+        ui.on_open_in_default_app(move |id: i32| {
+            let deps = open_deps.clone();
+            tokio::spawn(async move {
+                match deps
+                    .db
+                    .with(|conn| {
+                        cliptoo_core::db::queries::get_clip_content_type_and_hash(conn, id as i64)
+                    })
+                    .await
+                {
+                    Ok((content, clip_type, _hash)) => {
+                        if let Err(e) = open_in_default_app(&content, &clip_type).await {
+                            tracing::error!("Open in default app error (clip {id}): {e}");
+                            let ui = deps.ui.clone();
+                            let _ = ui.upgrade_in_event_loop(move |ui| {
+                                let message =
+                                    ui.global::<crate::Translations>().get_err_open_default();
+                                show_main_toast(&ui, &message, "error");
+                            });
+                        }
+                    }
+                    Err(e) => report_missing_clip(&deps, id, &e),
+                }
+            });
+        });
+    }
+
     // ── Send to app ──────────────────────────────────────────────────────
     {
         let sendto_deps = deps.clone();
@@ -145,7 +260,20 @@ pub(super) fn setup_handlers(
 
 #[cfg(test)]
 mod tests {
-    use super::content_for_transform;
+    use super::{content_for_transform, link_target};
+
+    #[test]
+    fn link_target_adds_https_to_www_and_leaves_schemes_alone() {
+        assert_eq!(
+            link_target("www.example.com/path"),
+            "https://www.example.com/path"
+        );
+        assert_eq!(link_target("  HTTPS://example.com"), "HTTPS://example.com");
+        assert_eq!(
+            link_target("mailto:user@example.com"),
+            "mailto:user@example.com"
+        );
+    }
 
     #[test]
     fn transform_strips_rich_markup() {

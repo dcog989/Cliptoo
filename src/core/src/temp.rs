@@ -1,7 +1,8 @@
 //! Temp-file helpers shared by the external-tool integrations.
 //!
 //! "Send to app" (`send_to.rs`) writes clip content to a temp file and
-//! launches an external process that reads it. The KWin tracker script
+//! launches an external process that reads it. "Open in default app" uses the
+//! same handoff for text clips. The KWin tracker script
 //! (`src/ui/src/source_app.rs`) also stages its script through [`runtime_dir`].
 //!
 //! Handoff files are *not* deleted on a timer: a cold editor can take longer
@@ -57,7 +58,9 @@ pub async fn ensure_runtime_dir() -> Result<PathBuf> {
 fn is_handoff_file(name: &str) -> bool {
     // `cliptoo_compare_` covers leftovers from releases that had the dropped
     // compare feature.
-    name.starts_with("cliptoo_compare_") || name.starts_with("cliptoo_sendto_")
+    name.starts_with("cliptoo_compare_")
+        || name.starts_with("cliptoo_sendto_")
+        || name.starts_with("cliptoo_open_")
 }
 
 /// Best-effort removal of handoff files older than [`STALE_AGE_SECS`]. A file
@@ -109,7 +112,7 @@ async fn write_private(path: &Path, content: &[u8]) -> std::io::Result<()> {
 /// external process. On error the files are removed immediately; on success
 /// they are left for [`sweep_stale`], because the launched tool may take a
 /// while to open them.
-pub(crate) async fn launch_with_temp_files<F>(files: &[(&str, &[u8])], spawn: F) -> Result<()>
+pub async fn launch_with_temp_files<F>(files: &[(&str, &[u8])], spawn: F) -> Result<()>
 where
     F: FnOnce(&[PathBuf]) -> Result<()>,
 {
@@ -158,6 +161,7 @@ mod tests {
     #[test]
     fn sweep_only_targets_handoff_files() {
         assert!(is_handoff_file("cliptoo_sendto_abc.txt"));
+        assert!(is_handoff_file("cliptoo_open_abc.html"));
         assert!(is_handoff_file("cliptoo_compare_left_abc.txt"));
         assert!(is_handoff_file("cliptoo_compare_right_abc.txt"));
         assert!(!is_handoff_file("cliptoo-activewindow.previous"));

@@ -55,6 +55,7 @@ export component AppWindow inherits Window {
     callback hover-preview-exited();
     callback dismiss-hover-preview();
     callback preview-clip(int);        // open the Preview window pinned
+    callback open-in-default-app(int); // open clip with the desktop default handler
     callback load-more();              // list neared its end: append the next page
     callback close-window();           // ESC pressed
     callback blur-closed();            // window lost focus
@@ -333,6 +334,9 @@ export component AppWindow inherits Window {
 
         preview-edit(id) => {
             root.preview-clip(id);
+        }
+        open-in-default-app(id) => {
+            root.open-in-default-app(id);
         }
         decode-qr(id) => {
             root.decode-qr(id);

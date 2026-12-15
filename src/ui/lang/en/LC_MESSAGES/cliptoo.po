@@ -271,6 +271,11 @@ msgctxt "ContextMenu"
 msgid "Send To"
 msgstr ""
 
+#: src/ui/ui/ContextMenu.slint
+msgctxt "ContextMenu"
+msgid "Open in default app"
+msgstr ""
+
 #: src/ui/ui/SettingsPage.slint
 msgctxt "SettingsPage"
 msgid "Max clips"
@@ -1170,6 +1175,11 @@ msgstr ""
 #: src/ui/ui/Translations.slint
 msgctxt "Translations"
 msgid "Could not open this clip in that app. Check the app's path in Settings."
+msgstr ""
+
+#: src/ui/ui/Translations.slint
+msgctxt "Translations"
+msgid "Could not open this clip in the default app."
 msgstr ""
 
 #: src/ui/ui/Translations.slint

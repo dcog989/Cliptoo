@@ -28,6 +28,7 @@ export component ContextMenuHost {
     out property <bool> popup-open: main-popup.is-open;
 
     callback preview-edit(int);  // id (opens the Preview window)
+    callback open-in-default-app(int);
     callback decode-qr(int);
     callback transform-clip(int, string);
     callback paste-clip(int);              // default paste for plain text clips
@@ -205,6 +206,10 @@ export component ContextMenuHost {
 
                 preview-edit => {
                     root.preview-edit(root.ctx-clip-id);
+                    root.close-all();
+                }
+                open-default => {
+                    root.open-in-default-app(root.ctx-clip-id);
                     root.close-all();
                 }
                 decode-qr => {
