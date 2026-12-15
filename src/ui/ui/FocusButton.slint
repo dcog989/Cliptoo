@@ -21,8 +21,6 @@ export component FocusButton inherits Rectangle {
         root.clicked();
     }
 
-    @children
-
     button-focus := FocusScope {
         // Focus is requested explicitly on pointer down; leaving the default
         // focus-on-click would make an unfocused scope consume the press.
@@ -56,4 +54,8 @@ export component FocusButton inherits Rectangle {
             root.clicked();
         }
     }
+
+    // After the TouchArea so use-site children, notably Tooltip's synthesized
+    // TooltipArea, sit above it and observe hover events.
+    @children
 }

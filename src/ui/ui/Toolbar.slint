@@ -39,6 +39,8 @@ export component Toolbar {
     property <string> filter-label: ClipTypeMap.label-for(root.active-filter);
     // Tooltip text for the filter icon, e.g. "Filter: Text".
     property <string> filter-tooltip: @tr("Filter: {}", root.filter-label);
+    private property <string> tip-move: @tr("Drag to move window");
+    private property <string> tip-settings: @tr("Open settings (Ctrl+,)");
 
     out property <bool> search-focused: search-input.has-focus;
 
@@ -121,7 +123,7 @@ export component Toolbar {
                 // Custom title bar: the frameless window is moved only by
                 // dragging this grip, so expose it as the title bar region.
                 accessible-role: window-title-bar;
-                accessible-label: @tr("Move window");
+                accessible-label: root.tip-move;
 
                 // Visual grip indicator: open hand
                 Image {
@@ -146,6 +148,12 @@ export component Toolbar {
                             }
                         }
                     }
+                }
+
+                // Last child so the synthesized TooltipArea sits above the
+                // move TouchArea and sees hover events.
+                Tooltip {
+                    text: @markdown("\{root.tip-move}");
                 }
             }
 
@@ -259,7 +267,7 @@ export component Toolbar {
                 }
 
                 Tooltip {
-                    text: @markdown("\{ root.filter-tooltip}");
+                    text: @markdown("\{root.filter-tooltip}");
                 }
             }
 
@@ -270,6 +278,10 @@ export component Toolbar {
                 label: @tr("Settings");
                 clicked => {
                     root.settings-clicked();
+                }
+
+                Tooltip {
+                    text: @markdown("\{root.tip-settings}");
                 }
             }
         }

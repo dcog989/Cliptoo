@@ -935,9 +935,9 @@ msgctxt "Toolbar"
 msgid "Filter: {}"
 msgstr ""
 
-#: src/ui/ui/Toolbar.slint:84
+#: src/ui/ui/Toolbar.slint
 msgctxt "Toolbar"
-msgid "Move window"
+msgid "Drag to move window"
 msgstr ""
 
 #: src/ui/ui/Toolbar.slint:186
@@ -953,6 +953,11 @@ msgstr ""
 #: src/ui/ui/Toolbar.slint
 msgctxt "Toolbar"
 msgid "Settings"
+msgstr ""
+
+#: src/ui/ui/Toolbar.slint
+msgctxt "Toolbar"
+msgid "Open settings (Ctrl+,)"
 msgstr ""
 
 #: src/ui/ui/ContextMenu.slint:174 src/ui/ui/ContextMenu.slint:204
