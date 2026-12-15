@@ -13,7 +13,7 @@ const CHILD_RAISE_DELAY: Duration = Duration::from_millis(100);
 /// Hide the main window. Also clears `window-visible`, which stops the
 /// blur-detection poll (AppWindow.slint `focus-poll` is gated on it).
 pub fn hide_window(ui: &crate::AppWindow) {
-    crate::actions::dismiss_hover_preview();
+    crate::actions::close_preview();
     ui.set_window_visible(false);
     // Closing to tray clears any active search so the next show() reopens the
     // results for the current type filter rather than a stale search result set
@@ -38,6 +38,9 @@ pub fn hide_window(ui: &crate::AppWindow) {
 /// `window-visible`. Returns the `show` result so callers can propagate
 /// platform errors.
 pub fn show_window(ui: &crate::AppWindow) -> Result<(), slint::PlatformError> {
+    // A Preview window cannot be open while the main window was hidden; clear
+    // any stale preview state so its scrim cannot survive into this show.
+    crate::actions::close_preview();
     let result = ComponentHandle::show(ui);
     if result.is_ok() {
         ui.set_window_visible(true);
@@ -76,7 +79,7 @@ pub fn raise_after_popup<C: slint::ComponentHandle + 'static>(window: &C) {
 /// the keyboard focus, the window stays in the taskbar, and the hotkey brings
 /// it back. Keeps the search text, selection and scroll position.
 pub fn minimize_for_paste(ui: &crate::AppWindow) {
-    crate::actions::dismiss_hover_preview();
+    crate::actions::close_preview();
     crate::drag::minimize_window(ui);
 }
 
@@ -87,7 +90,7 @@ pub fn minimize_for_paste(ui: &crate::AppWindow) {
 /// back `WindowActive`).
 pub fn summon_window(ui: &crate::AppWindow) {
     if ComponentHandle::window(ui).is_visible() {
-        crate::actions::dismiss_hover_preview();
+        crate::actions::close_preview();
         ui.set_window_visible(false);
         let _ = ComponentHandle::hide(ui);
     }

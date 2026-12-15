@@ -9,7 +9,8 @@ mod open;
 
 use hover::hover_row_exited;
 pub(crate) use hover::{
-    dismiss_hover_preview, preview_mode_changed, preview_pointer_hovered, preview_window_closed,
+    close_preview, dismiss_hover_preview, preview_mode_changed, preview_pointer_hovered,
+    preview_window_closed,
 };
 use open::{open_clip_window, open_hover_preview};
 

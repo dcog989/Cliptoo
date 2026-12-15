@@ -15,7 +15,8 @@ mod toast;
 pub(crate) use delete::{delete_clips_from_db, pending_delete_ids};
 pub use delete::{flush_pending_delete, take_pending_delete_for_quit};
 pub(crate) use edit::{
-    dismiss_hover_preview, preview_mode_changed, preview_pointer_hovered, preview_window_closed,
+    close_preview, dismiss_hover_preview, preview_mode_changed, preview_pointer_hovered,
+    preview_window_closed,
 };
 pub(crate) use toast::show_main_toast;
 

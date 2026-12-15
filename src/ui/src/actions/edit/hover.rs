@@ -68,6 +68,15 @@ pub(crate) fn dismiss_hover_preview() {
     }
 }
 
+/// Close the Preview window whatever its mode and clear all preview state.
+/// Used when the main window hides or minimizes: the Preview window is its Qt
+/// child and goes away with it, so keeping the pinned state would leave the
+/// scrim stuck on and suppress hover previews when the main window returns.
+pub(crate) fn close_preview() {
+    crate::preview::cancel_preview_load();
+    preview_window_closed();
+}
+
 /// Called when the pointer enters or leaves the Preview window itself.
 pub(crate) fn preview_pointer_hovered(inside: bool) {
     let (mode, row_hovered) = PREVIEW_STATE.with(|cell| {
