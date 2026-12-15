@@ -10,14 +10,15 @@ export component InputBox inherits Rectangle {
     // Pointer hover, supplied by the caller's TouchArea around the field.
     in property <bool> hover: false;
     in property <bool> bordered: true;
+    in property <color> focus-color: Theme.accent-primary;
 
     // Preferred, not fixed: a stretched caller (the clip editor) must be able
     // to grow.
-    preferred-height: 28px;
-    border-radius: 5px;
+    preferred-height: Theme.control-height;
+    border-radius: Theme.radius-md;
     border-width: root.bordered ? 1px : 0px;
     border-color: root.hot
-        ? Theme.accent-primary
+        ? root.focus-color
         : (root.hover ? Theme.fg-muted : Theme.border-subtle);
     background: Theme.bg-input;
     animate border-color { duration: Theme.anim-fast; }

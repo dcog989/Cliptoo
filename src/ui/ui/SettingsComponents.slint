@@ -2,6 +2,21 @@ import { Theme } from "Theme.slint";
 import { InputBox } from "InputBox.slint";
 import { FocusButton } from "FocusButton.slint";
 
+// Shared body text for settings values and rows.
+component FieldValueText inherits Text {
+    color: Theme.fg-primary;
+    font-size: Theme.font-size;
+}
+
+// Fixed-width label column used by settings rows and read-only stat rows.
+component SettingsRowLabel inherits FieldValueText {
+    in property <string> label;
+
+    width: 280px;
+    text: root.label;
+    vertical-alignment: center;
+}
+
 // Row scaffolding shared by every settings row: fixed-width label column +
 // the caller's cells, normally a single `InputBox`. `fill` lets the field take
 // the row's remaining width; otherwise cells keep their preferred size, so a
@@ -29,12 +44,8 @@ export component SettingsRow {
         // the row height.
         cross-axis-alignment: start;
 
-        Text {
-            width: 280px;
-            text: root.label;
-            color: Theme.fg-primary;
-            font-size: Theme.font-size;
-            vertical-alignment: center;
+        SettingsRowLabel {
+            label: root.label;
         }
 
         @children
@@ -42,6 +53,30 @@ export component SettingsRow {
 
     if root.tooltip-text != "": Tooltip {
         text: @markdown("\{root.tooltip-text}");
+    }
+}
+
+// Read-only label/value row for the Database statistics block.
+export component StatRow {
+    in property <string> label;
+    in property <string> value;
+
+    width: 100%;
+    height: Theme.control-height-large;
+
+    HorizontalLayout {
+        spacing: 12px;
+        alignment: start;
+
+        SettingsRowLabel {
+            label: root.label;
+        }
+
+        FieldValueText {
+            text: root.value;
+            color: Theme.fg-secondary;
+            vertical-alignment: center;
+        }
     }
 }
 
@@ -79,8 +114,8 @@ export component StepperButton inherits FocusButton {
     min-width: 24px;
     // Fill the field's interior (28px field, minus 1px border top and bottom).
     // The fill is inset so it cannot touch the field outline.
-    height: 26px;
-    border-radius: 4px;
+    height: Theme.control-height-compact;
+    border-radius: Theme.radius-sm;
     border-width: self.focused ? 1px : 0px;
     border-color: Theme.accent-primary;
     label: root.action-label != "" ? root.action-label : root.text;
@@ -296,10 +331,8 @@ export component IntRow {
                     root.committed(root.value);
                 }
 
-                Text {
+                FieldValueText {
                     text: "\{root.value}\{root.unit}";
-                    color: Theme.fg-primary;
-                    font-size: Theme.font-size;
                 }
             }
         }
@@ -333,10 +366,8 @@ export component FloatRow {
                     root.committed(root.value-hundredths / 100.0);
                 }
 
-                Text {
+                FieldValueText {
                     text: "\{root.value-hundredths / 100}\{root.unit}";
-                    color: Theme.fg-primary;
-                    font-size: Theme.font-size;
                 }
             }
         }
@@ -387,7 +418,7 @@ export component SliderRow {
                 track := Rectangle {
                     horizontal-stretch: 1;
                     min-width: root.track-min-width;
-                    height: 28px;
+                    height: Theme.control-height;
                     border-radius: 3px;
 
                     Rectangle {
@@ -455,10 +486,8 @@ export component SliderRow {
                     }
                 }
 
-                Text {
+                FieldValueText {
                     text: root.zero-is-off && root.value == 0 ? @tr("Off") : "\{root.value}\{root.unit}";
-                    color: Theme.fg-primary;
-                    font-size: Theme.font-size;
                 }
             }
         }
@@ -494,10 +523,8 @@ export component DropRow {
                     root.committed(root.options[root.index]);
                 }
 
-                Text {
+                FieldValueText {
                     text: root.options[root.index];
-                    color: Theme.fg-primary;
-                    font-size: Theme.font-size;
                     horizontal-alignment: center;
                 }
             }

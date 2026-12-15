@@ -15,9 +15,9 @@ export component IconButton inherits FocusButton {
     property <bool> hot: root.hover-feedback && self.hovered && !root.active;
 
     horizontal-stretch: 0;
-    width: 32px;
-    height: 32px;
-    border-radius: 8px;
+    width: Theme.control-height-large;
+    height: Theme.control-height-large;
+    border-radius: Theme.radius-lg;
     background: root.active
         ? Theme.accent-fill
         : root.hot || (root.hover-feedback && self.focused)

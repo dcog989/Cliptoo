@@ -43,14 +43,16 @@ component LinkText inherits FocusButton {
     }
 }
 
+// About's compact fact row: 64px muted label column plus caller content.
+// Deliberately denser than SettingsRow's 280px primary-colour labels; every
+// About row (paths, version, log level) goes through this base.
 component AboutRow {
     in property <string> label;
-    in property <string> value;
-    callback value-clicked;
+    in property <bool> fill: false;
 
     HorizontalLayout {
         spacing: 32px;
-        alignment: start;
+        alignment: root.fill ? LayoutAlignment.stretch : LayoutAlignment.start;
 
         // Label column — fixed width, right-padded by spacing above.
         Text {
@@ -61,6 +63,19 @@ component AboutRow {
             horizontal-alignment: left;
             vertical-alignment: center;
         }
+
+        @children
+    }
+}
+
+// Path row: linked value with an accessible name that includes its label.
+component AboutPathRow {
+    in property <string> label;
+    in property <string> value;
+    callback value-clicked;
+
+    AboutRow {
+        label: root.label;
 
         LinkText {
             text: root.value;
@@ -94,7 +109,7 @@ component AboutButton inherits NeutralButton {
     in property <string> reserve-text: "";
     in property <string> tip;
 
-    height: 26px;
+    height: Theme.control-height-compact;
     width: max(root.label-width, reserve-label.preferred-width) + 24px;
     label: root.text;
 
@@ -208,30 +223,22 @@ export component AboutWindow inherits Window {
                 MenuSeparator { }
 
                 // Version and the update check share the paths' columns.
-            HorizontalLayout {
-                    spacing: 32px;
-
-                    Text {
-                        width: 64px;
-                        text: @tr("Version");
-                        color: Theme.fg-muted;
-                        font-size: Theme.font-size;
-                        horizontal-alignment: left;
-                        vertical-alignment: center;
-                    }
+                AboutRow {
+                    label: @tr("Version");
+                    fill: true;
 
                     Text {
                         text: root.version;
                         color: Theme.fg-primary;
                         font-size: Theme.font-size;
                         vertical-alignment: center;
-                    // The value keeps its natural width so the stretch below
-                    // pushes the update button to the row's far edge.
-                    horizontal-stretch: 0;
+                        // The value keeps its natural width so the stretch below
+                        // pushes the update button to the row's far edge.
+                        horizontal-stretch: 0;
                     }
 
                     // The update check sits at the far end of the row.
-                HorizontalLayout {
+                    HorizontalLayout {
                         horizontal-stretch: 1;
                         alignment: end;
 
@@ -248,48 +255,38 @@ export component AboutWindow inherits Window {
                     }
                 }
 
-                AboutRow {
+                AboutPathRow {
                     label: @tr("Cache");
                     value: root.cache-path;
                     value-clicked => { root.open-folder(root.cache-path); }
                 }
 
-                AboutRow {
+                AboutPathRow {
                     label: @tr("Config");
                     value: root.config-path;
                     value-clicked => { root.open-folder(root.config-path); }
                 }
 
-                AboutRow {
+                AboutPathRow {
                     label: @tr("Data");
                     value: root.data-path;
                     value-clicked => { root.open-folder(root.data-path); }
                 }
 
-                AboutRow {
+                AboutPathRow {
                     label: @tr("Install");
                     value: root.install-path;
                     value-clicked => { root.open-folder(root.install-path); }
                 }
 
-                AboutRow {
+                AboutPathRow {
                     label: @tr("Logs");
                     value: root.logs-folder-path;
                     value-clicked => { root.open-folder(root.logs-folder-path); }
                 }
 
-                HorizontalLayout {
-                    spacing: 32px;
-                    alignment: start;
-
-                    Text {
-                        width: 64px;
-                        text: @tr("Log level");
-                        color: Theme.fg-muted;
-                        font-size: Theme.font-size;
-                        horizontal-alignment: left;
-                        vertical-alignment: center;
-                    }
+                AboutRow {
+                    label: @tr("Log level");
 
                     InputBox {
                         hover: log-body.prev-hover || log-body.next-hover;

@@ -100,6 +100,7 @@ export global Theme {
     // holds the mapping.
     in property <bool> color-code-clip-types: false;
     in property <length> preview-font-size: 12px;
+    in property <length> preview-font-size-small: preview-font-size - 1px;
     // Max box (px) for the hover preview; drives the popup's width and height
     // cap for every clip type (and the on-disk image generation size).
     in property <length> preview-size: 300px;
@@ -112,6 +113,15 @@ export global Theme {
     // for a 13 px line to read as its own row instead of a paragraph.
     in property <length> row-gap:          12px;
     in property <length> border-radius:    6px;
+    // Smaller radii for controls, fields, menu rows and toolbar buttons.
+    in property <length> radius-sm:       4px;
+    in property <length> radius-md:       5px;
+    in property <length> radius-lg:       8px;
+    // Standard, compact and large control heights (fields/buttons, dense
+    // steppers, toolbar/icon buttons).
+    in property <length> control-height:        28px;
+    in property <length> control-height-compact: 26px;
+    in property <length> control-height-large:  32px;
     // Width of the frameless-window resize edge hit areas; shared so the
     // scrollbar can stay clear of the right-edge handle.
     in property <length> resize-handle-width: 5px;

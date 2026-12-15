@@ -14,7 +14,39 @@ import {
     SettingsRow,
 } from "SettingsComponents.slint";
 import { FocusButton } from "FocusButton.slint";
+import { InputBox } from "InputBox.slint";
+import { NeutralButton } from "NeutralButton.slint";
 import { ScrollView } from "std-widgets.slint";
+
+// Shared clickable field chrome for the accent swatch and font picker.
+component PickerButton inherits FocusButton {
+    in property <string> value: "";
+    in property <color> field-background: Theme.bg-input;
+    in property <color> focus-color: Theme.accent-primary;
+
+    height: Theme.control-height;
+
+    InputBox {
+        hot: root.focused;
+        hover: root.hovered;
+        focus-color: root.focus-color;
+        background: root.field-background;
+
+        HorizontalLayout {
+            visible: root.value != "";
+            padding-left: 8px;
+            padding-right: 8px;
+
+            Text {
+                text: root.value;
+                color: Theme.fg-primary;
+                font-size: Theme.font-size;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+}
 
 export component SettingsPage inherits ScrollView {
     callback setting-changed(string, string);
@@ -135,47 +167,25 @@ export component SettingsPage inherits ScrollView {
             label: @tr("Accent color");
             tooltip-text: root.tip-accent-picker;
 
-            accent-button := FocusButton {
+            accent-button := PickerButton {
                 width: 56px;
-                height: 28px;
-                border-radius: 5px;
-                background: SettingsValues.s-accent-color;
-                border-width: 1px;
-                // The border accent matches the swatch when the swatch is the
-                // accent colour, so draw the focus ring in the foreground.
-                border-color: self.focused
-                    ? Theme.fg-primary
-                    : self.hovered
-                    ? Theme.fg-muted
-                    : Theme.border-subtle;
-                animate border-color { duration: Theme.anim-fast; }
+                // Draw the focus ring in the foreground: an accent border is
+                // invisible when the swatch is the accent colour.
+                focus-color: Theme.fg-primary;
+                field-background: SettingsValues.s-accent-color;
                 label: @tr("Accent color");
                 clicked => {
                     root.accent-picker();
                 }
             }
 
-            clear-button := FocusButton {
+            clear-button := NeutralButton {
                 visible: SettingsValues.s-accent-custom;
-                width: clear-text.preferred-width + 12px;
-                height: 28px;
-                border-radius: 4px;
-                border-width: self.focused ? 1px : 0px;
-                border-color: Theme.accent-primary;
-                background: transparent;
+                width: self.label-width + 12px;
                 label: @tr("Clear");
+                danger: true;
                 clicked => {
                     root.clear-accent-color();
-                }
-
-                clear-text := Text {
-                    text: @tr("Clear");
-                    color: Theme.danger-fg;
-                    font-size: Theme.font-size;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    width: 100%;
-                    height: 100%;
                 }
             }
         }
@@ -184,35 +194,13 @@ export component SettingsPage inherits ScrollView {
             label: @tr("Font family");
             tooltip-text: root.tip-font-family;
 
-            font-button := FocusButton {
-                height: 28px;
-                border-radius: 5px;
-                border-width: 1px;
-                border-color: self.focused
-                    ? Theme.accent-primary
-                    : self.hovered
-                    ? Theme.fg-muted
-                    : Theme.border-subtle;
-                background: Theme.bg-input;
-                animate border-color { duration: Theme.anim-fast; }
+            font-button := PickerButton {
                 label: @tr("Font family");
+                value: SettingsValues.s-font-family == ""
+                    ? @tr("System default")
+                    : SettingsValues.s-font-family;
                 clicked => {
                     root.font-picker();
-                }
-
-                HorizontalLayout {
-                    padding-left: 8px;
-                    padding-right: 8px;
-
-                    Text {
-                        text: SettingsValues.s-font-family == ""
-                            ? @tr("System default")
-                            : SettingsValues.s-font-family;
-                        color: Theme.fg-primary;
-                        font-size: Theme.font-size;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
                 }
             }
         }

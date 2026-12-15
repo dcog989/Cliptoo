@@ -1,16 +1,20 @@
-// MenuSurface.slint — popup menu frame shared by the context, format,
-// send-to and hamburger menus.
+// MenuSurface.slint — bordered surface shared by popup menus and cards, plus
+// the popup menu frame with its drop shadow.
 
 import { Theme } from "Theme.slint";
 
-export component MenuSurface inherits Rectangle {
+export component Surface inherits Rectangle {
     border-radius: Theme.border-radius;
-    background: Theme.bg-header;
+    background: Theme.bg-input;
     border-width: 1px;
     border-color: Theme.border-subtle;
+
+    @children
+}
+
+export component MenuSurface inherits Surface {
+    background: Theme.bg-header;
     drop-shadow-blur: 12px;
     drop-shadow-color: Theme.shadow;
     drop-shadow-offset-y: 4px;
-
-    @children
 }

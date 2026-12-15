@@ -3,6 +3,14 @@
 // preview is not clipped to the main window.
 import { Theme } from "Theme.slint";
 
+// Base typography for every preview line so branches only override colour,
+// size, alignment, wrapping or overflow.
+component PreviewText inherits Text {
+    font-family: Theme.font-family;
+    font-size: Theme.preview-font-size;
+    color: Theme.fg-primary;
+}
+
 export component PreviewTooltip inherits Rectangle {
     in property <string> preview-clip-type: "text";
     in property <string> preview-text: "";
@@ -49,20 +57,18 @@ export component PreviewTooltip inherits Rectangle {
                 image-fit: contain;
             }
 
-            Text {
+            PreviewText {
                 text: root.preview-text;
-                font-family: Theme.font-family;
                 color: Theme.fg-secondary;
-                font-size: Theme.preview-font-size - 1px;
+                font-size: Theme.preview-font-size-small;
                 horizontal-alignment: center;
                 overflow: elide;
             }
 
-            if root.preview-file-info != "": Text {
+            if root.preview-file-info != "": PreviewText {
                 text: root.preview-file-info;
-                font-family: Theme.font-family;
                 color: Theme.fg-secondary;
-                font-size: Theme.preview-font-size - 1px;
+                font-size: Theme.preview-font-size-small;
                 horizontal-alignment: center;
                 overflow: elide;
             }
@@ -81,21 +87,17 @@ export component PreviewTooltip inherits Rectangle {
                     height: 16px;
                 }
 
-                Text {
+                PreviewText {
                     text: root.preview-web-title;
-                    font-family: Theme.font-family;
-                    color: Theme.fg-primary;
-                    font-size: Theme.preview-font-size;
                     overflow: elide;
                     horizontal-stretch: 1;
                 }
             }
 
-            Text {
+            PreviewText {
                 text: root.preview-text;
-                font-family: Theme.font-family;
                 color: Theme.accent-primary;
-                font-size: Theme.preview-font-size - 1px;
+                font-size: Theme.preview-font-size-small;
                 overflow: elide;
             }
         }
@@ -104,11 +106,9 @@ export component PreviewTooltip inherits Rectangle {
         // The preview window is an input-transparent Qt tooltip, so a
         // scrollable view is dead UI; show the text with the same height cap
         // and truncation fade as other text previews.
-        if root.preview-clip-type == "code_snippet": Text {
+        if root.preview-clip-type == "code_snippet": PreviewText {
             width: parent.width - 24px;
             text: root.preview-text;
-            color: Theme.fg-primary;
-            font-size: Theme.preview-font-size;
             font-family: "monospace";
             wrap: word-wrap;
         }
@@ -117,18 +117,15 @@ export component PreviewTooltip inherits Rectangle {
         if root.shows-file-info: VerticalLayout {
             spacing: 4px;
 
-            Text {
+            PreviewText {
                 text: root.preview-text;
-                font-family: Theme.font-family;
-                color: Theme.fg-primary;
-                font-size: Theme.preview-font-size;
                 overflow: elide;
             }
 
-            Text {
+            PreviewText {
                 text: root.preview-file-info;
                 color: Theme.fg-secondary;
-                font-size: Theme.preview-font-size - 1px;
+                font-size: Theme.preview-font-size-small;
             }
         }
 
@@ -141,14 +138,11 @@ export component PreviewTooltip inherits Rectangle {
         // Content beyond the height cap is hard-clipped (root height cap); the
         // gradient below signals truncation. Tracked as a future polish item.
         if root.preview-clip-type != "color" && root.preview-clip-type != "file_image" && root.preview-clip-type != "link" && root.preview-clip-type != "code_snippet" && !root.shows-file-info:
-        Text {
+        PreviewText {
             // parent.width is the content box; subtract padding (2 × 12px) for
             // the wrap budget.
             width: parent.width - 24px;
             text: root.preview-text;
-            font-family: Theme.font-family;
-            color: Theme.fg-primary;
-            font-size: Theme.preview-font-size;
             wrap: word-wrap;
         }
     }
@@ -164,12 +158,10 @@ export component PreviewTooltip inherits Rectangle {
         height: parent.height - 2px;
         background: root.preview-color;
 
-        Text {
+        PreviewText {
             width: 100%;
             height: 100%;
             text: root.preview-text;
-            font-family: Theme.font-family;
-            font-size: Theme.preview-font-size;
             color: root.preview-text-color;
             horizontal-alignment: center;
             vertical-alignment: center;

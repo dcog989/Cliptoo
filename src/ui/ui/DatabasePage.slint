@@ -1,9 +1,8 @@
 // DatabasePage.slint — Settings > Database page: retention limits,
 // maintenance buttons, and read-only statistics.
 
-import { Theme } from "Theme.slint";
 import { SettingsValues } from "SettingsValues.slint";
-import { IntRow, SectionHeader } from "SettingsComponents.slint";
+import { IntRow, SectionHeader, StatRow } from "SettingsComponents.slint";
 import { NeutralButton } from "NeutralButton.slint";
 import { ScrollView } from "std-widgets.slint";
 
@@ -163,109 +162,29 @@ export component DatabasePage inherits ScrollView {
         VerticalLayout {
             spacing: 0;
 
-            HorizontalLayout {
-                height: 32px;
-                spacing: 12px;
-                alignment: start;
-
-                Text {
-                    width: 280px;
-                    text: @tr("Database created");
-                    color: Theme.fg-primary;
-                    font-size: Theme.font-size;
-                    vertical-alignment: center;
-                }
-
-                Text {
-                    text: SettingsValues.s-db-created;
-                    color: Theme.fg-secondary;
-                    font-size: Theme.font-size;
-                    vertical-alignment: center;
-                }
+            StatRow {
+                label: @tr("Database created");
+                value: SettingsValues.s-db-created;
             }
 
-            HorizontalLayout {
-                height: 32px;
-                spacing: 12px;
-                alignment: start;
-
-                Text {
-                    width: 280px;
-                    text: @tr("Database size");
-                    color: Theme.fg-primary;
-                    font-size: Theme.font-size;
-                    vertical-alignment: center;
-                }
-
-                Text {
-                    text: SettingsValues.s-db-size;
-                    color: Theme.fg-secondary;
-                    font-size: Theme.font-size;
-                    vertical-alignment: center;
-                }
+            StatRow {
+                label: @tr("Database size");
+                value: SettingsValues.s-db-size;
             }
 
-            HorizontalLayout {
-                height: 32px;
-                spacing: 12px;
-                alignment: start;
-
-                Text {
-                    width: 280px;
-                    text: @tr("Bookmarked clips");
-                    color: Theme.fg-primary;
-                    font-size: Theme.font-size;
-                    vertical-alignment: center;
-                }
-
-                Text {
-                    text: SettingsValues.s-bookmarks;
-                    color: Theme.fg-secondary;
-                    font-size: Theme.font-size;
-                    vertical-alignment: center;
-                }
+            StatRow {
+                label: @tr("Bookmarked clips");
+                value: SettingsValues.s-bookmarks;
             }
 
-            HorizontalLayout {
-                height: 32px;
-                spacing: 12px;
-                alignment: start;
-
-                Text {
-                    width: 280px;
-                    text: @tr("Total clips");
-                    color: Theme.fg-primary;
-                    font-size: Theme.font-size;
-                    vertical-alignment: center;
-                }
-
-                Text {
-                    text: SettingsValues.s-total-clips;
-                    color: Theme.fg-secondary;
-                    font-size: Theme.font-size;
-                    vertical-alignment: center;
-                }
+            StatRow {
+                label: @tr("Total clips");
+                value: SettingsValues.s-total-clips;
             }
 
-            HorizontalLayout {
-                height: 32px;
-                spacing: 12px;
-                alignment: start;
-
-                Text {
-                    width: 280px;
-                    text: @tr("Unique clips ever / Pastes");
-                    color: Theme.fg-primary;
-                    font-size: Theme.font-size;
-                    vertical-alignment: center;
-                }
-
-                Text {
-                    text: @tr("{} / {}", SettingsValues.s-copies, SettingsValues.s-pastes);
-                    color: Theme.fg-secondary;
-                    font-size: Theme.font-size;
-                    vertical-alignment: center;
-                }
+            StatRow {
+                label: @tr("Unique clips ever / Pastes");
+                value: @tr("{} / {}", SettingsValues.s-copies, SettingsValues.s-pastes);
             }
         }
     }

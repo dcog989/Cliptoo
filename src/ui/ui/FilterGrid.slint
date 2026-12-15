@@ -46,7 +46,7 @@ export component FilterGrid {
                 col: Math.mod(idx, root.columns);
                 width: root.cell-size;
                 height: root.cell-size;
-                border-radius: 5px;
+                border-radius: Theme.radius-md;
                 border-width: root.selected == idx ? 1px : 0px;
                 border-color: Theme.accent-primary;
                 background: root.active-filter == key ? Theme.accent-fill : cell-touch.has-hover ? Theme.bg-row-hover : transparent;

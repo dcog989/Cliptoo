@@ -114,9 +114,9 @@ export component Toolbar {
             // ── Drag handle [3] ────────────────────────────────────
             Rectangle {
                 horizontal-stretch: 0;
-                width: 32px;
-                height: 32px;
-                border-radius: 8px;
+                width: Theme.control-height-large;
+                height: Theme.control-height-large;
+                border-radius: Theme.radius-lg;
                 background: Theme.bg-input;
                 // Custom title bar: the frameless window is moved only by
                 // dragging this grip, so expose it as the title bar region.
@@ -161,8 +161,8 @@ export component Toolbar {
             // ── Search field (stretches) ────────────────────────────
             InputBox {
                 horizontal-stretch: 1;
-                height: 32px;
-                border-radius: 8px;
+                height: Theme.control-height-large;
+                border-radius: Theme.radius-lg;
                 clip: true;
                 hot: root.typing-active;
                 hover: search-touch.has-hover;

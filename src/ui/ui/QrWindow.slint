@@ -3,6 +3,7 @@
 
 import { Theme } from "Theme.slint";
 import { NeutralButton } from "NeutralButton.slint";
+import { Surface } from "MenuSurface.slint";
 import { WindowFocusScope } from "WindowFocusScope.slint";
 import { ScrollView } from "std-widgets.slint";
 
@@ -12,9 +13,8 @@ export struct QrResult {
 }
 
 component QrButton inherits NeutralButton {
-    height: 26px;
+    height: Theme.control-height-compact;
     width: 56px;
-    border-radius: 4px;
     font-size: Theme.font-size - 2px;
 }
 
@@ -71,12 +71,7 @@ export component QrWindow inherits Window {
                 codes-layout := VerticalLayout {
                     spacing: 8px;
 
-                    for code in root.codes: Rectangle {
-                        border-radius: 6px;
-                        border-width: 1px;
-                        border-color: Theme.border-subtle;
-                        background: Theme.bg-input;
-
+                    for code in root.codes: Surface {
                         VerticalLayout {
                             padding: 8px;
                             spacing: 6px;

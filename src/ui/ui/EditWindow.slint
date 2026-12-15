@@ -6,7 +6,7 @@
 
 import { Theme } from "Theme.slint";
 import { InputBox } from "InputBox.slint";
-import { FocusButton } from "FocusButton.slint";
+import { NeutralButton } from "NeutralButton.slint";
 import { ScrollView } from "std-widgets.slint";
 import { ToastHost } from "ToastNotification.slint";
 import { Translations } from "Translations.slint";
@@ -113,25 +113,15 @@ export component EditWindow inherits Window {
                 }
 
                 // Toggle between highlighted view and edit mode
-            toggle-mode-button := FocusButton {
+                toggle-mode-button := NeutralButton {
                     visible: root.clip-type == "code_snippet" || root.clip-type == "file_dev";
-                    width: 28px;
-                    height: 28px;
-                    border-radius: 4px;
-                    border-width: self.focused ? 1px : 0px;
-                    border-color: Theme.accent-primary;
-                    background: root.editing ? Theme.accent-fill : Theme.bg-input;
+                    width: Theme.control-height;
                     label: @tr("Toggle code preview");
+                    display-text: root.editing ? "</>" : "✎";
+                    font-size: Theme.font-size - 1px;
+                    primary: root.editing;
                     clicked => {
                         root.toggle-mode();
-                    }
-
-                    Text {
-                        text: root.editing ? "</>" : "✎";
-                        color: root.editing ? Theme.accent-fg : Theme.fg-primary;
-                        font-size: Theme.font-size - 1px;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
                     }
                 }
             }
@@ -210,7 +200,7 @@ export component EditWindow inherits Window {
 
                 InputBox {
                     horizontal-stretch: 1;
-                    height: 32px;
+                    height: Theme.control-height-large;
                     border-radius: Theme.border-radius;
                     clip: true;
                     hot: tags-edit.has-focus;
@@ -255,50 +245,25 @@ export component EditWindow inherits Window {
                 alignment: end;
 
                 // Cancel — two-step when there are unsaved edits: the first click
-            // re-arms the button as "Discard?" so edits are not lost silently,
-            // the second actually closes.
-            cancel-button := FocusButton {
+                // re-arms the button as "Discard?" so edits are not lost silently,
+                // the second actually closes.
+                cancel-button := NeutralButton {
                     width: 80px;
-                    height: 30px;
-                    border-radius: 6px;
-                    border-width: self.focused ? 1px : 0px;
-                    border-color: Theme.accent-primary;
-                    background: root.confirm-cancel ? Theme.danger-bg : Theme.bg-input;
                     label: root.confirm-cancel ? @tr("Discard") : @tr("Cancel");
+                    display-text: root.confirm-cancel ? @tr("Discard?") : "";
+                    danger: root.confirm-cancel;
                     clicked => {
                         root.request-cancel();
-                    }
-
-                    Text {
-                        text: root.confirm-cancel ? @tr("Discard?") : @tr("Cancel");
-                        color: root.confirm-cancel ? Theme.danger-on-bg : Theme.fg-secondary;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                        font-size: Theme.font-size;
                     }
                 }
 
                 // Save
-            save-button := FocusButton {
+                save-button := NeutralButton {
                     width: 80px;
-                    height: 30px;
-                    border-radius: 6px;
-                    // Accent ring on an accent fill is invisible; the save
-                    // button uses the primary foreground for its focus ring.
-                    border-width: self.focused ? 1px : 0px;
-                    border-color: Theme.fg-primary;
-                    background: Theme.accent-fill;
+                    primary: true;
                     label: @tr("Save");
                     clicked => {
                         root.save();
-                    }
-
-                    Text {
-                        text: @tr("Save");
-                        color: Theme.accent-fg;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                        font-size: Theme.font-size;
                     }
                 }
             }
