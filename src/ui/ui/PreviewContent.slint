@@ -21,12 +21,11 @@ export component PreviewContent inherits Rectangle {
     in property <color> preview-color: #888888;
     in property <color> preview-text-color: #ffffff;
     in property <image> preview-image;
+    in property <int> preview-image-natural-width: 0;
+    in property <int> preview-image-natural-height: 0;
     in property <image> preview-favicon;
     in property <string> preview-web-title: "";
     in property <string> preview-file-info: "";
-
-    // On-screen box for the image preview, from the preview-size setting.
-    private property <length> image-box: Theme.preview-size;
 
     // Clip types whose popup is the path line plus the size/last-modified
     // line. Images and text documents have their own layouts; folders share
@@ -55,32 +54,28 @@ export component PreviewContent inherits Rectangle {
 
         content-layout := VerticalLayout {
             width: preview-scroll.visible-width;
-            padding: 12px;
+            // Images are full-bleed; every other preview keeps the text inset.
+            padding: root.preview-clip-type == "file_image" ? 0px : 12px;
 
             // ── Image preview ─────────────────────────────────────────────────
-        if root.preview-clip-type == "file_image": VerticalLayout {
-                spacing: 8px;
+            // The path and size/date render below the content area in the
+            // Preview window footer. All image types share the same full-pane
+            // contain box, so none carries extra internal padding.
+        if root.preview-clip-type == "file_image": Rectangle {
+                height: max(0px, preview-scroll.visible-height);
+                background: transparent;
 
                 Image {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: Math.min(parent.width, root.preview-image-natural-width > 0
+                        ? root.preview-image-natural-width * 1px
+                        : root.preview-image.width * 1px);
+                    height: Math.min(parent.height, root.preview-image-natural-height > 0
+                        ? root.preview-image-natural-height * 1px
+                        : root.preview-image.height * 1px);
                     source: root.preview-image;
-                    height: root.image-box;
                     image-fit: contain;
-                }
-
-                PreviewText {
-                    text: root.preview-text;
-                    color: Theme.fg-secondary;
-                    font-size: Theme.preview-font-size-small;
-                    horizontal-alignment: center;
-                    overflow: elide;
-                }
-
-                if root.preview-file-info != "": PreviewText {
-                    text: root.preview-file-info;
-                    color: Theme.fg-secondary;
-                    font-size: Theme.preview-font-size-small;
-                    horizontal-alignment: center;
-                    overflow: elide;
                 }
             }
 

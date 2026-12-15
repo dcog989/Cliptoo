@@ -232,6 +232,39 @@ fn read_capped(path: &Path, cap: u64) -> Result<Vec<u8>> {
     Ok(std::fs::read(path)?)
 }
 
+/// Intrinsic pixel dimensions of an image file without decoding its pixels:
+/// raster formats read just the header, SVG parses the viewport size and JXL
+/// reads the codestream header.
+pub fn image_file_dimensions(path: &Path) -> Option<(u32, u32)> {
+    if let Ok((w, h)) = image::image_dimensions(path)
+        && w > 0
+        && h > 0
+    {
+        return Some((w, h));
+    }
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase());
+    match ext.as_deref() {
+        Some("svg") => {
+            let data = read_capped(path, MAX_SVG_READ_BYTES).ok()?;
+            let tree =
+                resvg::usvg::Tree::from_data(&data, &resvg::usvg::Options::default()).ok()?;
+            let size = tree.size();
+            let w = size.width().round() as u32;
+            let h = size.height().round() as u32;
+            (w > 0 && h > 0).then_some((w, h))
+        }
+        Some("jxl") => {
+            let jxl = jxl_oxide::JxlImage::builder().open(path).ok()?;
+            let (w, h) = (jxl.width(), jxl.height());
+            (w > 0 && h > 0).then_some((w, h))
+        }
+        _ => None,
+    }
+}
+
 /// Write `path` through a temp file and a rename. A crash or a full disk must
 /// not leave a truncated file at the final name, because every caller treats
 /// "file exists" as "file is valid".

@@ -9,11 +9,6 @@ use slint::{ComponentHandle, Model};
 /// Maximum bytes read from a copied file for its text preview, so a huge file
 /// (e.g. a multi-GB log) is never slurped into memory just to render a preview.
 const FILE_TEXT_PREVIEW_MAX_BYTES: usize = 64 * 1024;
-/// Glyph repeated to separate a text file's path line from its contents in the
-/// preview popup.
-const FILE_PREVIEW_SEPARATOR_GLYPH: &str = "─";
-/// Length (in glyphs) of the path/contents divider line.
-const FILE_PREVIEW_SEPARATOR_LEN: usize = 40;
 /// Entries visited for one folder hover. A huge or network-mounted folder must
 /// not pin a blocking thread; the count is shown with a `+` past this limit.
 const FOLDER_SCAN_MAX_ENTRIES: u64 = 5000;
@@ -75,6 +70,9 @@ fn reset_preview(preview: &crate::PreviewWindow) {
     preview.set_preview_favicon(slint::Image::default());
     preview.set_preview_web_title("".into());
     preview.set_preview_file_info("".into());
+    preview.set_preview_file_path("".into());
+    preview.set_preview_image_natural_width(0);
+    preview.set_preview_image_natural_height(0);
 }
 
 /// Run `apply` on the Preview window's own `Theme` global. Slint globals are
@@ -244,6 +242,20 @@ fn file_info(path: &str) -> String {
     }
 }
 
+/// Size, pixel dimensions and last-modified line for a single image file, e.g.
+/// `1920 × 1080 · 1.2 MB · 2026-12-15 10:00`. Falls back to the plain
+/// size/date line when the dimensions cannot be read.
+fn image_info(path: &str, dimensions: Option<(u32, u32)>) -> String {
+    let info = file_info(path);
+    if info.is_empty() {
+        return String::new();
+    }
+    match dimensions {
+        Some((w, h)) => format!("{w} × {h} · {info}"),
+        None => info,
+    }
+}
+
 /// Fill the preview's info line off the UI thread: a stat on a slow or network
 /// path must not block the event loop.
 fn spawn_file_info(ctx: &PreviewContext<'_>, path: String) {
@@ -264,6 +276,34 @@ fn spawn_file_info(ctx: &PreviewContext<'_>, path: String) {
     });
 }
 
+/// Like [`spawn_file_info`], for image previews that also report dimensions
+/// and pass the natural size so small images are never upscaled.
+fn spawn_image_info(ctx: &PreviewContext<'_>, path: String) {
+    let ui = ctx.preview.as_weak();
+    let generation = ctx.request_generation;
+    let generation_cell = ctx.generation;
+    tokio::spawn(async move {
+        let result = tokio::task::spawn_blocking(move || {
+            let dimensions = cliptoo_core::image::image_file_dimensions(Path::new(&path));
+            let info = image_info(&path, dimensions);
+            (info, dimensions)
+        })
+        .await;
+        let Ok((info, dimensions)) = result else {
+            return;
+        };
+        let (w, h) = dimensions.unwrap_or((0, 0));
+        let _ = ui.upgrade_in_event_loop(move |preview| {
+            if generation_cell.load(Ordering::Relaxed) != generation {
+                return;
+            }
+            preview.set_preview_file_info(info.into());
+            preview.set_preview_image_natural_width(w as i32);
+            preview.set_preview_image_natural_height(h as i32);
+        });
+    });
+}
+
 /// Preview for a file-image clip: the stored preview WebP/SVG if present,
 /// otherwise generate it in the background and load the result when ready.
 fn show_image_preview(ctx: &PreviewContext<'_>) {
@@ -278,9 +318,9 @@ fn show_image_preview(ctx: &PreviewContext<'_>) {
     // boundary) for the filename prefix; do not slice it blindly.
     let Some(prefix) = crate::thumbnail_cache::hash_key(content_hash) else {
         preview.set_preview_clip_type("file_image".into());
-        preview.set_preview_text(content.into());
+        preview.set_preview_file_path(content.into());
         preview.set_preview_file_info("".into());
-        spawn_file_info(ctx, first_path);
+        spawn_image_info(ctx, first_path);
         return;
     };
     let prefix = prefix.to_string();
@@ -337,10 +377,10 @@ fn show_image_preview(ctx: &PreviewContext<'_>) {
         });
     }
     preview.set_preview_clip_type("file_image".into());
-    preview.set_preview_text(content.into());
-    // The caption is the stored path; add the size/date line below it.
+    // The path and size/date sit below the content area, like text files.
+    ctx.preview.set_preview_file_path(content.into());
     ctx.preview.set_preview_file_info("".into());
-    spawn_file_info(ctx, first_path);
+    spawn_image_info(ctx, first_path);
 }
 
 /// Preview for a folder clip: the path plus an entry count, total size and the
@@ -482,13 +522,14 @@ fn show_html_preview(ctx: &PreviewContext<'_>) {
 
 /// Preview for a copied file that is expected to hold text (code, config,
 /// data, plain text, documents, unknown/no extension). Reads the file's
-/// contents and previews them after the path and a size/last-modified line
-/// when the content decodes as text, whatever its extension. Reading happens
-/// on a blocking thread; large files are bounded and a binary file keeps the
-/// path plus size/date view under its own file type.
+/// contents and previews them in the content area, with the path and
+/// size/last-modified line below it when the content decodes as text, whatever
+/// its extension. Reading happens on a blocking thread; large files are
+/// bounded and a binary file keeps the path plus size/date view under its own
+/// file type.
 fn show_text_file_preview(ctx: &PreviewContext<'_>) {
-    // The path line is shown first so the popup is non-empty and the clip stays
-    // identifiable even when the contents are truncated or unreadable.
+    // The path is shown below the content area immediately so the clip stays
+    // identifiable while its contents load or when they are truncated.
     let path_line = ctx.content.to_string();
     let file_path = ctx.content.to_string();
     // Types that render the path as preview text get the size/date appended to
@@ -496,7 +537,8 @@ fn show_text_file_preview(ctx: &PreviewContext<'_>) {
     let joined_info = matches!(ctx.clip_type, "file_text" | "file_document");
     let fallback_type = ctx.clip_type.to_string();
     ctx.preview.set_preview_clip_type("file_text".into());
-    ctx.preview.set_preview_text(path_line.clone().into());
+    ctx.preview.set_preview_text("".into());
+    ctx.preview.set_preview_file_path(path_line.clone().into());
     ctx.preview.set_preview_file_info("".into());
 
     let ui_fin = ctx.preview.as_weak();
@@ -520,25 +562,18 @@ fn show_text_file_preview(ctx: &PreviewContext<'_>) {
             }
             match read {
                 Ok((contents, truncated)) => {
-                    let separator = FILE_PREVIEW_SEPARATOR_GLYPH.repeat(FILE_PREVIEW_SEPARATOR_LEN);
-                    let mut preview = path_line;
-                    if !info.is_empty() {
-                        preview.push('\n');
-                        preview.push_str(&info);
-                    }
-                    preview.push('\n');
-                    preview.push_str(&separator);
-                    preview.push('\n');
-                    preview.push_str(&contents);
+                    let mut preview = contents;
                     if truncated {
                         preview.push_str("\n… (preview truncated)");
                     }
                     preview_win.set_preview_text(preview.into());
+                    preview_win.set_preview_file_info(info.into());
                 }
                 Err(_) => {
                     // Binary or unreadable file: path plus size/date, under the
                     // clip's own file type so its layout is unchanged.
                     preview_win.set_preview_clip_type(fallback_type.into());
+                    preview_win.set_preview_file_path("".into());
                     if joined_info {
                         let mut preview = path_line;
                         if !info.is_empty() {

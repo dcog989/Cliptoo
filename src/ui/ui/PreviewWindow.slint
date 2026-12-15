@@ -20,7 +20,9 @@ export component PreviewWindow inherits Window {
     preferred-height: 420px;
     min-width: 360px;
     min-height: 300px;
-    background: Theme.bg-primary;
+    // Transparent so the rounded, clipped root frame defines the window shape,
+    // matching the main window's frameless rounded surface.
+    background: transparent;
     default-font-size: Theme.font-size;
 
     in property <int> clip-id: 0;
@@ -44,9 +46,14 @@ export component PreviewWindow inherits Window {
     in property <color> preview-color: #888888;
     in property <color> preview-text-color: #ffffff;
     in property <image> preview-image;
+    // Original pixel size of the image clip, so small images are not upscaled.
+    in property <int> preview-image-natural-width: 0;
+    in property <int> preview-image-natural-height: 0;
     in property <image> preview-favicon;
     in property <string> preview-web-title: "";
     in property <string> preview-file-info: "";
+    // File path shown below the preview content for text-file previews.
+    in property <string> preview-file-path: "";
     // True once the user edits content or tags after opening. Drives the
     // two-step Cancel button: the first click re-arms it as "Discard?" so
     // unsaved edits are not lost silently.
@@ -64,6 +71,22 @@ export component PreviewWindow inherits Window {
     // Instantiates the Translations global for this window; Rust reads it for
     // translated toast text (see Translations.slint).
     private property <string> tr-anchor: Translations.undo;
+
+    // File clips have no meaningful character count; their metadata lives in
+    // the preview footer (or inside the file/folder card), not the meta row.
+    private property <bool> hides-preview-meta: root.preview-mode && (
+        root.preview-file-path != ""
+        || root.clip-type == "folder"
+        || root.clip-type == "file_image"
+        || root.clip-type == "file_video"
+        || root.clip-type == "file_audio"
+        || root.clip-type == "file_archive"
+        || root.clip-type == "file_document"
+        || root.clip-type == "file_dev"
+        || root.clip-type == "file_danger"
+        || root.clip-type == "file_data"
+        || root.clip-type == "file_text"
+        || root.clip-type == "file_generic");
 
     callback save-clicked(int, string, string);   // id, content, tags
     callback cancel-clicked;
@@ -116,239 +139,281 @@ export component PreviewWindow inherits Window {
             return false;
         }
 
-        VerticalLayout {
+        // Rounded, 1px-bordered window surface matching the main window.
+        Rectangle {
             x: 0px;
             y: 0px;
             width: 100%;
             height: 100%;
-            padding: 16px;
-            spacing: 10px;
+            border-radius: Theme.border-radius;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+            background: Theme.bg-primary;
+            clip: true;
 
-            // Content area — rich preview in Preview mode, editor in Edit mode.
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+
+                // Content area — rich preview in Preview mode, editor in Edit mode.
             content-area := Rectangle {
-                vertical-stretch: 1;
-                min-height: 0px;
-                clip: true;
+                    vertical-stretch: 1;
+                    min-height: 0px;
+                    clip: true;
 
-                // Kept instantiated in both modes so content-edit/tags-edit ids
+                    // Kept instantiated in both modes so content-edit/tags-edit ids
                 // stay valid for the shared callbacks.
                 preview-pane := PreviewContent {
-                    visible: root.preview-mode;
-                    available-width: parent.width;
-                    available-height: parent.height;
-                    preview-clip-type: root.preview-clip-type;
-                    preview-text: root.preview-text;
-                    preview-color: root.preview-color;
-                    preview-text-color: root.preview-text-color;
-                    preview-image: root.preview-image;
-                    preview-favicon: root.preview-favicon;
-                    preview-web-title: root.preview-web-title;
-                    preview-file-info: root.preview-file-info;
-                }
+                        visible: root.preview-mode;
+                        available-width: parent.width;
+                        available-height: parent.height;
+                        preview-clip-type: root.preview-clip-type;
+                        preview-text: root.preview-text;
+                        preview-color: root.preview-color;
+                        preview-text-color: root.preview-text-color;
+                        preview-image: root.preview-image;
+                        preview-image-natural-width: root.preview-image-natural-width;
+                        preview-image-natural-height: root.preview-image-natural-height;
+                        preview-favicon: root.preview-favicon;
+                        preview-web-title: root.preview-web-title;
+                        preview-file-info: root.preview-file-info;
+                    }
 
-                // Content editor — dual mode
+                    // Content editor — dual mode
                 InputBox {
-                    visible: !root.preview-mode;
-                    width: 100%;
-                    height: 100%;
-                    border-radius: Theme.border-radius;
-                    bordered: root.editing;
-                    background: root.editing ? Theme.bg-input : transparent;
-                    clip: true;
-                    hot: content-edit.has-focus;
+                        visible: !root.preview-mode;
+                        width: 100%;
+                        height: 100%;
+                        border-radius: Theme.border-radius;
+                        bordered: root.editing;
+                        background: root.editing ? Theme.bg-input : transparent;
+                        clip: true;
+                        hot: content-edit.has-focus;
 
-                    // Edit mode: plain text input. Wrapped in a ScrollView so a long
+                        // Edit mode: plain text input. Wrapped in a ScrollView so a long
                     // document scrolls instead of growing the layout and pushing the
                     // tags row and action buttons out of the window (a bare TextInput's
                     // minimum height is the full height of its content).
                     VerticalLayout {
-                        padding: 8px;
-                        visible: root.editing;
+                            padding: 8px;
+                            visible: root.editing;
 
-                        edit-scroll := ScrollArea {
-                            vertical-stretch: 1;
-                            content-width: edit-scroll.visible-width;
-                            content-height: max(edit-scroll.visible-height, content-edit.preferred-height);
+                            edit-scroll := ScrollArea {
+                                vertical-stretch: 1;
+                                content-width: edit-scroll.visible-width;
+                                content-height: max(edit-scroll.visible-height, content-edit.preferred-height);
 
-                            content-edit := TextInput {
-                                text <=> root.edit-content;
-                                font-family: Theme.font-family;
-                                color: Theme.fg-primary;
-                                font-size: Theme.font-size;
-                                single-line: false;
-                                wrap: word-wrap;
-                                page-height: edit-scroll.visible-height;
-                                accessible-label: @tr("Clip content");
-                                edited => {
-                                    root.dirty = content-edit.text != root.original-content
-                                        || root.initial-tags != root.original-tags;
-                                    root.confirm-cancel = false;
+                                content-edit := TextInput {
+                                    text <=> root.edit-content;
+                                    font-family: Theme.font-family;
+                                    color: Theme.fg-primary;
+                                    font-size: Theme.font-size;
+                                    single-line: false;
+                                    wrap: word-wrap;
+                                    page-height: edit-scroll.visible-height;
+                                    accessible-label: @tr("Clip content");
+                                    edited => {
+                                        root.dirty = content-edit.text != root.original-content
+                                            || root.initial-tags != root.original-tags;
+                                        root.confirm-cancel = false;
+                                    }
+                                }
+                            }
+                        }
+
+                        // View mode: monospace read-only text
+                    VerticalLayout {
+                            visible: !root.editing;
+                            padding: 8px;
+
+                            preview-scroll := ScrollArea {
+                                vertical-stretch: 1;
+                                content-width: max(preview-scroll.visible-width, preview-text.preferred-width);
+                                content-height: max(preview-scroll.visible-height, preview-text.preferred-height);
+
+                                preview-text := Text {
+                                    text: root.edit-content;
+                                    color: Theme.fg-primary;
+                                    font-family: "monospace";
+                                    font-size: Theme.font-size;
+                                    wrap: no-wrap;
                                 }
                             }
                         }
                     }
+                }
 
-                    // View mode: monospace read-only text
-                    VerticalLayout {
-                        visible: !root.editing;
-                        padding: 8px;
+                // Preview info + tags
+            HorizontalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 8px;
 
-                        preview-scroll := ScrollArea {
-                            vertical-stretch: 1;
-                            content-width: max(preview-scroll.visible-width, preview-text.preferred-width);
-                            content-height: max(preview-scroll.visible-height, preview-text.preferred-height);
+                    // Text-file previews show the file path and size/date below the
+                // content area instead of inside it.
+                if root.preview-mode && root.preview-file-path != "": VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
 
-                            preview-text := Text {
-                                text: root.edit-content;
-                                color: Theme.fg-primary;
-                                font-family: "monospace";
-                                font-size: Theme.font-size;
-                                wrap: no-wrap;
-                            }
+                        Text {
+                            text: root.preview-file-path;
+                            color: Theme.fg-secondary;
+                            font-size: Theme.font-size - 1px;
+                            overflow: elide;
+                        }
+
+                        // Always rendered with a reserved line height so the
+                        // async size/date result cannot shrink the content area
+                        // and shift the preview after it loads.
+                        Text {
+                            text: root.preview-file-info;
+                            color: Theme.fg-muted;
+                            font-size: Theme.font-size - 1px;
+                            height: Theme.font-size + 4px;
+                            vertical-alignment: center;
+                            overflow: elide;
                         }
                     }
-                }
-            }
 
-            // Preview info + tags
-            HorizontalLayout {
-                horizontal-stretch: 1;
-                spacing: 8px;
+                    if !root.hides-preview-meta: Text {
+                        text: root.meta-info;
+                        color: Theme.fg-muted;
+                        font-size: Theme.font-size - 1px;
+                        vertical-alignment: center;
+                        horizontal-stretch: root.preview-mode ? 1 : 0;
+                        overflow: elide;
+                    }
 
-                Text {
-                    text: root.meta-info;
-                    color: Theme.fg-muted;
-                    font-size: Theme.font-size - 1px;
-                    vertical-alignment: center;
-                    horizontal-stretch: root.preview-mode ? 1 : 0;
-                    overflow: elide;
-                }
+                    if !root.preview-mode: Text {
+                        text: @tr("Tags:");
+                        color: Theme.fg-secondary;
+                        font-size: Theme.font-size;
+                        vertical-alignment: center;
+                    }
 
-                if !root.preview-mode: Text {
-                    text: @tr("Tags:");
-                    color: Theme.fg-secondary;
-                    font-size: Theme.font-size;
-                    vertical-alignment: center;
-                }
+                    if !root.preview-mode: InputBox {
+                        horizontal-stretch: 1;
+                        height: Theme.control-height-large;
+                        border-radius: Theme.border-radius;
+                        clip: true;
+                        hot: tags-edit.has-focus;
+                        hover: tags-touch.has-hover;
 
-                if !root.preview-mode: InputBox {
-                    horizontal-stretch: 1;
-                    height: Theme.control-height-large;
-                    border-radius: Theme.border-radius;
-                    clip: true;
-                    hot: tags-edit.has-focus;
-                    hover: tags-touch.has-hover;
+                        tags-touch := TouchArea {
+                            clicked => {
+                                tags-edit.focus();
+                            }
 
-                    tags-touch := TouchArea {
-                        clicked => {
-                            tags-edit.focus();
-                        }
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
 
-                        HorizontalLayout {
-                            padding-left: 8px;
-                            padding-right: 8px;
-
-                            tags-edit := TextInput {
+                                tags-edit := TextInput {
                             // Two-way: Rust seeds it before each open; user edits write back.
                             // Rust must NOT mutate initial-tags while the window is open.
                             text <=> root.initial-tags;
-                                color: Theme.fg-primary;
-                                font-size: Theme.font-size;
-                                vertical-alignment: center;
-                                accessible-label: @tr("Tags");
-                                edited => {
-                                    root.dirty = root.edit-content != root.original-content
-                                        || tags-edit.text != root.original-tags;
-                                    root.confirm-cancel = false;
-                                }
-                                accepted => {
-                                    root.save-clicked(
+                                    color: Theme.fg-primary;
+                                    font-size: Theme.font-size;
+                                    vertical-alignment: center;
+                                    accessible-label: @tr("Tags");
+                                    edited => {
+                                        root.dirty = root.edit-content != root.original-content
+                                            || tags-edit.text != root.original-tags;
+                                        root.confirm-cancel = false;
+                                    }
+                                    accepted => {
+                                        root.save-clicked(
                                         root.clip-id,
                                         content-edit.text,
                                         tags-edit.text);
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            // Mode and action buttons
+                // Mode and action buttons
             HorizontalLayout {
-                horizontal-stretch: 1;
-                spacing: 8px;
-
-                NeutralButton {
-                    width: 80px;
-                    label: @tr("Preview");
-                    primary: root.preview-mode;
-                    clicked => {
-                        root.preview-mode = true;
-                        root.mode-changed(true);
-                        editor-focus.focus();
-                    }
-                }
-
-                NeutralButton {
-                    width: 80px;
-                    label: @tr("Edit");
-                    primary: !root.preview-mode;
-                    clicked => {
-                        root.preview-mode = false;
-                        root.mode-changed(false);
-                        editor-focus.focus();
-                    }
-                }
-
-                // Toggle between highlighted view and edit mode
-                if !root.preview-mode
-                    && (root.clip-type == "code_snippet" || root.clip-type == "file_dev"): NeutralButton {
-                    width: Theme.control-height;
-                    label: @tr("Toggle code preview");
-                    display-text: root.editing ? "</>" : "✎";
-                    font-size: Theme.font-size - 1px;
-                    primary: root.editing;
-                    clicked => {
-                        root.toggle-mode();
-                    }
-                }
-
-                Rectangle {
                     horizontal-stretch: 1;
-                }
+                    spacing: 8px;
 
-                // Preview mode: close (two-step when edits from an earlier
+                    NeutralButton {
+                        width: 80px;
+                        font-size: Theme.font-size - 1px;
+                        label: @tr("Preview");
+                        primary: root.preview-mode;
+                        clicked => {
+                            root.preview-mode = true;
+                            root.mode-changed(true);
+                            editor-focus.focus();
+                        }
+                    }
+
+                    NeutralButton {
+                        width: 80px;
+                        font-size: Theme.font-size - 1px;
+                        label: @tr("Edit");
+                        primary: !root.preview-mode;
+                        clicked => {
+                            root.preview-mode = false;
+                            root.mode-changed(false);
+                            editor-focus.focus();
+                        }
+                    }
+
+                    // Toggle between highlighted view and edit mode
+                if !root.preview-mode
+                        && (root.clip-type == "code_snippet" || root.clip-type == "file_dev"): NeutralButton {
+                        width: Theme.control-height;
+                        label: @tr("Toggle code preview");
+                        display-text: root.editing ? "</>" : "✎";
+                        font-size: Theme.font-size - 1px;
+                        primary: root.editing;
+                        clicked => {
+                            root.toggle-mode();
+                        }
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    // Preview mode: close (two-step when edits from an earlier
                 // Edit switch are still unsaved).
                 if root.preview-mode: NeutralButton {
-                    width: 80px;
-                    label: root.confirm-cancel ? @tr("Discard") : @tr("Close");
-                    display-text: root.confirm-cancel ? @tr("Discard?") : "";
-                    danger: root.confirm-cancel;
-                    clicked => {
-                        root.request-cancel();
+                        width: 80px;
+                        font-size: Theme.font-size - 1px;
+                        label: root.confirm-cancel ? @tr("Discard") : @tr("Close");
+                        display-text: root.confirm-cancel ? @tr("Discard?") : "";
+                        danger: root.confirm-cancel;
+                        clicked => {
+                            root.request-cancel();
+                        }
                     }
-                }
 
-                // Cancel — two-step when there are unsaved edits: the first click
+                    // Cancel — two-step when there are unsaved edits: the first click
                 // re-arms the button as "Discard?" so edits are not lost silently,
                 // the second actually closes.
                 if !root.preview-mode: NeutralButton {
-                    width: 80px;
-                    label: root.confirm-cancel ? @tr("Discard") : @tr("Cancel");
-                    display-text: root.confirm-cancel ? @tr("Discard?") : "";
-                    danger: root.confirm-cancel;
-                    clicked => {
-                        root.request-cancel();
+                        width: 80px;
+                        font-size: Theme.font-size - 1px;
+                        label: root.confirm-cancel ? @tr("Discard") : @tr("Cancel");
+                        display-text: root.confirm-cancel ? @tr("Discard?") : "";
+                        danger: root.confirm-cancel;
+                        clicked => {
+                            root.request-cancel();
+                        }
                     }
-                }
 
-                // Save
+                    // Save
                 if !root.preview-mode: NeutralButton {
-                    width: 80px;
-                    primary: true;
-                    label: @tr("Save");
-                    clicked => {
-                        root.save();
+                        width: 80px;
+                        font-size: Theme.font-size - 1px;
+                        primary: true;
+                        label: @tr("Save");
+                        clicked => {
+                            root.save();
+                        }
                     }
                 }
             }
