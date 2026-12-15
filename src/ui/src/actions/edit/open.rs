@@ -251,7 +251,7 @@ fn load_text_file(path: &str) -> Option<(String, f64, u64)> {
         .modified()
         .ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_secs_f64());
+        .map(|d| d.as_secs_f64())?;
     Some((text, mtime, metadata.len()))
 }
 

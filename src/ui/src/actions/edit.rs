@@ -104,8 +104,8 @@ pub(super) fn setup_handler(
             open_hover_preview(open.clone(), id, x, y);
         });
     }
-    ui.on_hover_preview_exited(|| hover_row_exited());
-    ui.on_dismiss_hover_preview(|| dismiss_hover_preview());
+    ui.on_hover_preview_exited(hover_row_exited);
+    ui.on_dismiss_hover_preview(dismiss_hover_preview);
 }
 
 fn bump_generation(state: &mut PreviewUiState) {

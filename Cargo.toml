@@ -18,18 +18,10 @@ const-hex = "1"
 csscolorparser = "0.9"
 dirs = "7"
 evdev = "0.13"
-futures = "0.3"
-image = { version = "0.25", default-features = false, features = [
-  "avif-native",
-  "bmp",
-  "gif",
-  "ico",
-  "jpeg",
-  "png",
-  "tiff",
-  "webp",
-] }
-jxl-oxide = "0.12"
+futures = { version = "0.3", default-features = false, features = ["std"] }
+i-slint-backend-qt = "1.19"
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "webp"] }
+jxl-oxide = { version = "0.12", default-features = false }
 libc = "0.2"
 lru = "0.19"
 palette = { version = "0.7", default-features = false, features = ["std"] }
@@ -38,7 +30,7 @@ regex = "1"
 # rustls-no-provider leaves the backend unset; main.rs installs one from the
 # `rustls` entry, so both must resolve to the same version or Client::build() panics.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
-resvg = "0.51"
+resvg = "0.49"
 rqrr = "0.11"
 rusqlite = { version = "0.44", features = ["bundled"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
@@ -53,10 +45,10 @@ slint = { version = "1.19", default-features = false, features = [
   "system-tray",
 ] }
 slint-build = "1.19"
-tokio = { version = "1", features = ["full"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "rt-multi-thread", "sync", "time"] }
 tracing = "0.1"
 tracing-appender = "0.2"
-tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "registry"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 unicode-segmentation = "1"
 url = "2"
 uuid = { version = "1", features = ["v4"] }

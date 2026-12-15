@@ -3,7 +3,7 @@ use std::time::Duration;
 use slint::ComponentHandle;
 
 use super::open::open_clip_window;
-use super::{ClipWindowDeps, PREVIEW_STATE, PreviewUiState, WindowState, bump_generation};
+use super::{PREVIEW_STATE, WindowState, bump_generation};
 
 /// Grace after the pointer leaves a row before an unpinned hover preview hides.
 const ROW_EXIT_HIDE_GRACE: Duration = Duration::from_millis(160);

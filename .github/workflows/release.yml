@@ -32,12 +32,12 @@ jobs:
             echo "tag ${GITHUB_REF_NAME} does not match the project version v${version}: run 'cog bump'" >&2
             exit 1
           fi
-      - name: Install system dependencies (Qt6 + Wayland + dav1d)
+      - name: Install system dependencies (Qt6 + Wayland)
         run: |
           sudo apt-get update
           sudo apt-get install -y \
             qt6-base-dev qt6-wayland libwayland-dev \
-            libxkbcommon-dev libfontconfig1-dev libdav1d-dev pkg-config \
+            libxkbcommon-dev libfontconfig1-dev pkg-config \
             clang mold
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:

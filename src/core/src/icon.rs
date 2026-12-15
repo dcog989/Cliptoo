@@ -5,18 +5,13 @@ use anyhow::Result;
 /// malformed file (e.g. an empty placeholder) is rejected here rather than
 /// failing later at render time.
 pub fn svg_is_valid(svg_data: &[u8]) -> bool {
-    resvg::usvg::Tree::from_data(
-        svg_data,
-        &resvg::usvg::Options::default(),
-        &resvg::usvg::Resolvers::default(),
-    )
-    .is_ok()
+    resvg::usvg::Tree::from_data(svg_data, &resvg::usvg::Options::default()).is_ok()
 }
 
 /// Rasterize an SVG to RGBA pixels at the given size.
 pub fn rasterize_svg(svg_data: &[u8], size: u32) -> Result<(Vec<u8>, u32, u32)> {
     let opt = resvg::usvg::Options::default();
-    let tree = resvg::usvg::Tree::from_data(svg_data, &opt, &resvg::usvg::Resolvers::default())?;
+    let tree = resvg::usvg::Tree::from_data(svg_data, &opt)?;
 
     let pixmap_size = tree.size();
     // A malformed SVG whose root declares no width/height parses to a 0×0
