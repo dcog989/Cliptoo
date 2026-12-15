@@ -213,7 +213,7 @@ export component ContextMenu {
             if root.has-paste-block: MenuSeparator { }
             if root.show-paste: MenuRow {
                 label: @tr("Paste as plain text");
-                icon: @image-url("icons/text.svg");
+                icon: @image-url("icons/text-t.svg");
                 selected: root.selected == root.idx-paste;
                 hovered => { root.submenu-requested(""); }
                 clicked => {
@@ -231,7 +231,7 @@ export component ContextMenu {
             }
             if root.show-plain-paste: MenuRow {
                 label: @tr("Paste as plain text");
-                icon: @image-url("icons/text.svg");
+                icon: @image-url("icons/text-t.svg");
                 selected: root.selected == root.idx-plain;
                 hovered => { root.submenu-requested(""); }
                 clicked => {

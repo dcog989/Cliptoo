@@ -123,24 +123,15 @@ export component Toolbar {
                 accessible-role: window-title-bar;
                 accessible-label: @tr("Move window");
 
-                // Visual grip indicator: 2x3 dot grid
-                VerticalLayout {
-                    padding-top: 5px;
-                    padding-bottom: 5px;
-                    spacing: 3px;
-                    alignment: center;
-
-                    for i in 3: HorizontalLayout {
-                        spacing: 4px;
-                        alignment: center;
-
-                        for j in 2: Rectangle {
-                            width: 4px;
-                            height: 4px;
-                            border-radius: 2px;
-                            background: Theme.fg-muted;
-                        }
-                    }
+                // Visual grip indicator: open hand
+                Image {
+                    source: @image-url("icons/hand.svg");
+                    width: 18px;
+                    height: 18px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    colorize: Theme.fg-muted;
+                    accessible-role: none;
                 }
 
                 // Interactive window move (xdg-shell _move via the platform).
