@@ -85,6 +85,15 @@ impl ContentProcessor {
             ClipType::Rtf => crate::content::strip_rtf(&content),
             _ => crate::content::strip_html(&content),
         });
+        // Rich markup that strips to no visible text (an empty styled div, a
+        // formatting-only RTF shell) is as empty as blank plain text: discard
+        // it instead of storing a clip with a blank preview.
+        if rich_plain
+            .as_deref()
+            .is_some_and(|plain| plain.trim().is_empty())
+        {
+            return None;
+        }
         let rich_color = rich_plain
             .as_deref()
             .map(str::trim)
@@ -591,6 +600,19 @@ mod tests {
             assert_eq!(c.clip_type, ClipType::Color, "for {raw}");
             assert_eq!(c.content, color, "for {raw}");
             assert_eq!(c.preview_content, color, "for {raw}");
+        }
+    }
+
+    #[test]
+    fn empty_rich_markup_is_discarded() {
+        for raw in [
+            "<div style=\"font-family: monospace; white-space: pre;\"></div>",
+            r"{\rtf1\ansi{\fonttbl{\f0\fnil Arial;}}\f0\fs24 }",
+        ] {
+            assert!(
+                ContentProcessor::process(raw, false).is_none(),
+                "must discard empty rich markup: {raw}"
+            );
         }
     }
 
