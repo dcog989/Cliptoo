@@ -24,7 +24,7 @@ const RECENT_FILE_SLACK: Duration = Duration::from_secs(60);
 
 /// Collect the cache keys still referenced by a stored Link clip: the
 /// [`url_cache_key`], which names both the link's favicon file and its
-/// page-title file (see `ui/src/favicon.rs`).
+/// page-title file (see `ui/src/favicon/`).
 fn known_favicon_keys(conn: &Connection) -> Result<HashSet<String>> {
     let mut keys = HashSet::new();
     for content in queries::clip_contents_by_type(conn, ClipType::Link.as_str())? {
