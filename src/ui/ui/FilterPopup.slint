@@ -21,9 +21,13 @@ export component FilterPopup {
     in-out property <bool> focus-armed: false;
 
     callback filter-chosen(string);
+    // True while the popup is closing from an explicit action (picking a
+    // filter or Escape), so AppWindow does not latch it as an outside click.
+    out property <bool> explicit-close: false;
 
     // Called by AppWindow from the toolbar filter-icon click.
     public function show() {
+        root.explicit-close = false;
         root.focus-armed = true;
         popup.show();
     }
@@ -49,6 +53,7 @@ export component FilterPopup {
         esc-scope := PopupFocusScope {
             focus-armed <=> root.focus-armed;
             escape-pressed => {
+                root.explicit-close = true;
                 root.close-all();
             }
             armed => {
@@ -81,6 +86,7 @@ export component FilterPopup {
             grid := FilterGrid {
                 active-filter: root.active-filter;
                 filter-chosen(f) => {
+                    root.explicit-close = true;
                     root.filter-chosen(f);
                     popup.close();
                 }

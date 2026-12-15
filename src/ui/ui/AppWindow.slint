@@ -174,6 +174,29 @@ export component AppWindow inherits Window {
     in property <[string]> ctx-send-to-apps: [];
     property <string> ctx-selected-ids: "";
 
+    // The filter popup closes before the click on the filter icon reaches it
+    // (auto-dismiss on outside press), so latch that close and let the icon
+    // click consume it instead of reopening the grid. Explicit closes (pick /
+    // Escape) do not latch.
+    private property <bool> filter-closed-latch: false;
+    private property <bool> filter-popup-shown: filter-popup.popup-open;
+    private property <duration> filter-close-latch: 400ms;
+    changed filter-popup-shown => {
+        if (root.filter-popup-shown) {
+            root.filter-closed-latch = false;
+        } else if (!filter-popup.explicit-close) {
+            root.filter-closed-latch = true;
+        }
+    }
+
+    filter-close-timer := Timer {
+        interval: root.filter-close-latch;
+        running: root.filter-closed-latch;
+        triggered => {
+            root.filter-closed-latch = false;
+        }
+    }
+
     // Re-anchors keyboard focus to the clip area's focus-scope. forward-focus
     // only applies the *first* time the window is activated (Slint focus docs);
     // once search-input is clicked it keeps focus permanently, silencing the
@@ -315,9 +338,15 @@ export component AppWindow inherits Window {
         }
         open-filter-popup() => {
             root.dismiss-hover-preview();
-            root.popup-opening = true;
-            filter-popup.show();
-            root.popup-opening = false;
+            if (root.filter-closed-latch) {
+                root.filter-closed-latch = false;
+            } else if (filter-popup.popup-open) {
+                filter-popup.close-all();
+            } else {
+                root.popup-opening = true;
+                filter-popup.show();
+                root.popup-opening = false;
+            }
         }
         open-settings() => {
             root.open-settings();
