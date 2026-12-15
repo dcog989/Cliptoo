@@ -819,14 +819,14 @@ msgctxt "ShortcutsPage"
 msgid "Move the selection"
 msgstr ""
 
-#: src/ui/ui/ShortcutsPage.slint:96
-msgctxt "ShortcutsPage"
-msgid "Jump to the first / last clip"
-msgstr ""
-
-#: src/ui/ui/ShortcutsPage.slint:101
+#: src/ui/ui/ShortcutsPage.slint:95
 msgctxt "ShortcutsPage"
 msgid "Jump to the first / last clip, even while searching"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint:190
+msgctxt "ShortcutsPage"
+msgid "Move the search caret to the start / end"
 msgstr ""
 
 #: src/ui/ui/ShortcutsPage.slint:101

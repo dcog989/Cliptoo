@@ -26,12 +26,16 @@ export component MainClipArea inherits Rectangle {
     // Set from Rust on every show/hide of the main window. Gates the
     // focus-poll timer so it never runs while the window is hidden.
     in property <bool> window-visible: false;
-    // True once a key typed into search in this show session. The field looks
-    // focused (caret, accent border) from then on, but not at launch or after
-    // a hide/show cycle: focus-scope owns the keys, not the TextInput.
+    // True while type-to-search has non-empty search text. The field looks
+    // focused (caret, accent border) while this or search-input holds focus.
     property <bool> search-typing: false;
     changed window-visible => {
         if (root.window-visible) {
+            root.search-typing = false;
+        }
+    }
+    changed search-text => {
+        if (root.search-text == "") {
             root.search-typing = false;
         }
     }
@@ -129,8 +133,8 @@ export component MainClipArea inherits Rectangle {
 
     focus-scope := WindowFocusScope {
         handle-escape: false;
-        // Captured before the search field sees them, so the menus still open
-        // while the field has focus.
+        // Captured before the search field sees them, so menus and navigation
+        // still work while the field has focus.
         capture-key-pressed-event(e) => {
             // Context menu without a pointer: the Menu key, plus Shift+F10
             // which is the conventional keyboard binding on X11/Wayland.
@@ -161,6 +165,24 @@ export component MainClipArea inherits Rectangle {
                 root.menu-settings();
                 return true;
             }
+            // ── Navigation ──
+            // Arrow and paging keys always drive the clip list.
+            if (e.text == Key.UpArrow) {
+                clip-list.nav-up();
+                return true;
+            }
+            if (e.text == Key.DownArrow) {
+                clip-list.nav-down();
+                return true;
+            }
+            if (e.text == Key.PageUp) {
+                clip-list.nav-page-up();
+                return true;
+            }
+            if (e.text == Key.PageDown) {
+                clip-list.nav-page-down();
+                return true;
+            }
             // Ctrl+Home/End always jump the clip list, even while the search
             // field holds focus (where plain Home/End move the caret).
             if (e.modifiers.control && e.text == Key.Home) {
@@ -169,6 +191,17 @@ export component MainClipArea inherits Rectangle {
             }
             if (e.modifiers.control && e.text == Key.End) {
                 clip-list.nav-end();
+                return true;
+            }
+            // Plain Home/End act on the search caret. While the clip area's
+            // scope owns keys, focus search-input at the start/end; once it
+            // holds focus, let TextInput handle them natively (Shift-select).
+            if (!toolbar.search-focused && e.text == Key.Home) {
+                toolbar.focus-search-start();
+                return true;
+            }
+            if (!toolbar.search-focused && e.text == Key.End) {
+                toolbar.focus-search-end();
                 return true;
             }
             // Quick-paste must run before the search field sees the key:
@@ -196,33 +229,6 @@ export component MainClipArea inherits Rectangle {
             return false;
         }
         key-pressed-event(e) => {
-            // ── Navigation ──
-            // Reached when the clip list has focus; the search field forwards
-            // Up/Down itself because TextInput consumes them for the cursor.
-            if (e.text == Key.UpArrow) {
-                clip-list.nav-up();
-                return true;
-            }
-            if (e.text == Key.DownArrow) {
-                clip-list.nav-down();
-                return true;
-            }
-            if (e.text == Key.Home) {
-                clip-list.nav-home();
-                return true;
-            }
-            if (e.text == Key.End) {
-                clip-list.nav-end();
-                return true;
-            }
-            if (e.text == Key.PageUp) {
-                clip-list.nav-page-up();
-                return true;
-            }
-            if (e.text == Key.PageDown) {
-                clip-list.nav-page-down();
-                return true;
-            }
             // ── ESC: dismiss any open menu, then clear search, then close ──
             if (e.text == Key.Escape) {
                 if (root.popup-just-closed) {
@@ -451,18 +457,6 @@ export component MainClipArea inherits Rectangle {
                 }
                 accepted() => {
                     clip-list.activate();
-                }
-                search-nav-up() => {
-                    clip-list.nav-up();
-                }
-                search-nav-down() => {
-                    clip-list.nav-down();
-                }
-                search-nav-page-up() => {
-                    clip-list.nav-page-up();
-                }
-                search-nav-page-down() => {
-                    clip-list.nav-page-down();
                 }
                 toggle-filter-grid() => {
                     root.open-filter-popup();

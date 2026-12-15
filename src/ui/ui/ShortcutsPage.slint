@@ -92,11 +92,6 @@ export component ShortcutsPage inherits ScrollView {
         }
 
         ShortcutRow {
-            keys: "Home / End";
-            action: @tr("Jump to the first / last clip");
-        }
-
-        ShortcutRow {
             keys: "Ctrl+Home / Ctrl+End";
             action: @tr("Jump to the first / last clip, even while searching");
         }
@@ -184,6 +179,11 @@ export component ShortcutsPage inherits ScrollView {
         ShortcutRow {
             keys: @tr("Typing");
             action: @tr("Search — no need to click the field first");
+        }
+
+        ShortcutRow {
+            keys: "Home / End";
+            action: @tr("Move the search caret to the start / end");
         }
 
         ShortcutRow {
