@@ -106,6 +106,14 @@ export component ClipItem {
         );
     private property <brush> body-color:
         root.row-hovered ? root.body-hover-color : root.body-base-color;
+    // Type icon tint. Color coding follows FilterGrid: only types with their
+    // own colour are tinted; plain text keeps the neutral icon.
+    private property <color> type-icon-color:
+        Theme.color-code-clip-types && ClipTypeMap.has-color-for(clip-data.clip-type)
+        ? ClipTypeMap.color-for(clip-data.clip-type)
+        : touch.has-hover
+        ? Theme.fg-clip-list
+        : Theme.fg-muted;
 
     height: Theme.row-height;
 
@@ -223,7 +231,7 @@ export component ClipItem {
                         }
                         if clip-data.clip-type == "file_image" && clip-data.thumbnail-image.width == 0: Image {
                             source: ClipTypeMap.icon-for("file_image");
-                            colorize: touch.has-hover ? Theme.fg-clip-list : Theme.fg-muted;
+                            colorize: root.type-icon-color;
                             width: 100%;
                             height: 100%;
                         }
@@ -245,7 +253,7 @@ export component ClipItem {
                         // Generic link icon fallback (shown when no favicon cached)
                         if clip-data.clip-type == "link" && clip-data.favicon-image.width == 0: Image {
                             source: @image-url("icons/link.svg");
-                            colorize: touch.has-hover ? Theme.fg-clip-list : Theme.fg-muted;
+                            colorize: root.type-icon-color;
                             width: 100%;
                             height: 100%;
                         }
@@ -271,7 +279,7 @@ export component ClipItem {
                         // unknown/future ClipTypes degrade to the file icon there.
                         if clip-data.clip-type != "color" && clip-data.clip-type != "file_image" && clip-data.clip-type != "link" && clip-data.thumbnail-image.width == 0: Image {
                             source: ClipTypeMap.icon-for(clip-data.clip-type);
-                            colorize: touch.has-hover ? Theme.fg-clip-list : Theme.fg-muted;
+                            colorize: root.type-icon-color;
                             width: 100%;
                             height: 100%;
                         }
