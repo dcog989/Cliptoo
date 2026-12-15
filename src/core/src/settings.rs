@@ -47,6 +47,8 @@ pub struct Settings {
     // Behaviour
     pub hover_preview_delay: u32,
     pub hover_image_preview_size: u32,
+    // When true, hovering a clip row reveals the overlay action buttons.
+    pub hover_action_buttons: bool,
     // When true, rich clips paste as stripped text and file clips paste as
     // their path text instead of offering `text/rtf`/`text/html`/`text/uri-list`.
     pub paste_as_plain_text: bool,
@@ -96,6 +98,7 @@ impl Default for Settings {
             color_code_clip_types: false,
             hover_preview_delay: 400,
             hover_image_preview_size: 300,
+            hover_action_buttons: true,
             paste_as_plain_text: false,
             paste_moves_clip_to_top: true,
             quick_paste_modifier: "Right Alt".to_string(),
@@ -342,6 +345,10 @@ mod tests {
             .as_object_mut()
             .unwrap()
             .remove("color_code_clip_types");
+        value
+            .as_object_mut()
+            .unwrap()
+            .remove("hover_action_buttons");
         let s: Settings = serde_json::from_value(value).unwrap();
         assert!(s.paste_moves_clip_to_top);
         assert_eq!(s.quick_paste_modifier, "Right Alt");
@@ -351,5 +358,6 @@ mod tests {
         assert_eq!(s.settings_window_height, None);
         assert!(!s.settings_window_height_custom);
         assert!(!s.color_code_clip_types);
+        assert!(s.hover_action_buttons);
     }
 }

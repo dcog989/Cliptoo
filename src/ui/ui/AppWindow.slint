@@ -1,8 +1,8 @@
 // AppWindow.slint — Root component.
 // Imports all sub-components and manages global UI state. The clip list +
 // keyboard handling live in MainClipArea; popups and resize handles are
-// delegated to child host components. The hover preview is a separate
-// top-level `PreviewWindow` (rendered as a Qt tooltip from Rust).
+// delegated to child host components. Preview/Edit lives in one lazy
+// `PreviewWindow` child window.
 
 import { MainClipArea } from "MainClipArea.slint";
 import { ContextMenuHost } from "ContextMenuHost.slint";
@@ -13,7 +13,6 @@ import { ResizeHandles } from "ResizeHandles.slint";
 import { Theme } from "Theme.slint";
 import { SettingsValues } from "SettingsValues.slint";
 import { ClipData } from "ClipData.slint";
-import { EditWindow } from "EditWindow.slint";
 import { SettingsWindow } from "SettingsWindow.slint";
 import { AboutWindow } from "AboutWindow.slint";
 import { QrWindow, QrResult } from "QrWindow.slint";
@@ -25,7 +24,6 @@ export {
     SettingsValues,
     Translations,
     SettingsWindow,
-    EditWindow,
     AboutWindow,
     QrWindow,
     QrResult,
@@ -54,8 +52,10 @@ export component AppWindow inherits Window {
 
     callback filter-changed(string);   // "all" | "bookmarked" | "text" | "link" | "file_path" | "file_image" | "color" | "code_snippet" | "folder" | "file_danger" | "file_dev" | "file_audio" | "file_video" | "file_archive" | "file_document" | "rtf" | "file" | "file_text"
     callback item-activated(int);      // paste item with given id
-    callback request-preview(int, float, float);  // id, x, y
-    callback dismiss-preview();
+    callback hover-preview(int, float, float);  // id, x, y (hover-shown Preview window)
+    callback hover-preview-exited();
+    callback dismiss-hover-preview();
+    callback preview-clip(int);        // open the Preview window pinned
     callback load-more();              // list neared its end: append the next page
     callback close-window();           // ESC pressed
     callback blur-closed();            // window lost focus
@@ -114,10 +114,13 @@ export component AppWindow inherits Window {
     property <string> quick-paste-mod-text:
         root.quick-paste-mod == "Right Alt" ? "\u{0013}" : root.quick-paste-mod == "Left Alt" ? "\u{0012}" : "\u{0011}";
     in-out property <bool> popup-just-closed: false;
-    // Set when the context menu's Preview action is taken. Closing that popup
-    // restores keyboard focus to the search field when it had focus, and that
-    // focus gain must not dismiss the preview request the menu just started.
-    in-out property <bool> menu-preview-pending: false;
+    // True when hovering rows reveals the overlay action buttons
+    // (Settings → Show actions on hover). Set from Rust.
+    in property <bool> hover-actions: false;
+    // True while the Preview window is shown by hover (unpinned). Drives the
+    // scrim without guarding main-window blur/close.
+    in property <bool> hover-preview-visible: false;
+    private property <float> preview-scrim-opacity: 0.60;
     // Set from Rust on a 200ms poll of the Qt window system: true while any
     // of the app's windows still holds OS activation. MainClipArea's
     // blur-detection poll uses it because an open popup menu steals the main
@@ -136,26 +139,20 @@ export component AppWindow inherits Window {
     // it can never get stuck true; Rust sets settings-open while the settings
     // window is visible. popup-opening is set by the popup-open handlers so the
     // guard is already true the moment a host popup's show() runs.
-    property <bool> popup-open: root.popup-opening || ctx-menu-host.popup-open || hamburger-host.popup-open || filter-popup.popup-open || root.settings-open || root.about-open || root.edit-open || root.qr-open;
-    changed popup-open => {
-        if (root.popup-open) {
-            root.dismiss-preview();
-        }
-    }
+    property <bool> popup-open: root.popup-opening || ctx-menu-host.popup-open || hamburger-host.popup-open || filter-popup.popup-open || root.settings-open || root.about-open || root.preview-open || root.qr-open;
     property <bool> popup-opening: false;
-    // Only the PopupWindow menus (not the Settings/About/Edit child windows).
+    // Only the PopupWindow menus (not the Settings/About/Preview child windows).
     // MainClipArea's blur poll keys its popup-open branch off this so blurring
     // while the settings window is open keeps its current behavior.
     property <bool> popup-windows-open: ctx-menu-host.popup-open || hamburger-host.popup-open || filter-popup.popup-open;
     in-out property <bool> settings-open: false;
     in-out property <bool> about-open: false;
-    in-out property <bool> edit-open: false;
+    in-out property <bool> preview-open: false;
     in-out property <bool> qr-open: false;
     // A child window takes activation, which makes Slint drop this window's
     // focused item. Re-anchor it when the last child window closes, or the
-    // focus poll treats every tick as a blur and keeps hiding hover previews
-    // until the next show().
-    private property <bool> child-window-open: root.settings-open || root.about-open || root.edit-open || root.qr-open;
+    // focus poll treats every tick as a blur until the next show().
+    private property <bool> child-window-open: root.settings-open || root.about-open || root.preview-open || root.qr-open;
     changed child-window-open => {
         if (!root.child-window-open) {
             root.reset-focus();
@@ -246,7 +243,7 @@ export component AppWindow inherits Window {
         popup-windows-open: root.popup-windows-open;
         window-active: root.window-active;
         popup-just-closed <=> root.popup-just-closed;
-        menu-preview-pending <=> root.menu-preview-pending;
+        hover-actions: root.hover-actions;
         selected-index <=> root.selected-index;
         search-text <=> root.search-text;
         active-filter <=> root.active-filter;
@@ -278,11 +275,20 @@ export component AppWindow inherits Window {
         edit-clip(id) => {
             root.edit-clip(id);
         }
-        request-preview(id, x, y) => {
-            root.request-preview(id, x, y);
+        hover-preview(id, x, y) => {
+            root.hover-preview(id, x, y);
         }
-        dismiss-preview() => {
-            root.dismiss-preview();
+        hover-preview-exited() => {
+            root.hover-preview-exited();
+        }
+        preview-clip(id) => {
+            root.preview-clip(id);
+        }
+        paste-as(id, mode) => {
+            root.paste-as(id, mode);
+        }
+        toggle-bookmark(id, current) => {
+            root.toggle-bookmark(id, current);
         }
         load-more() => {
             root.load-more();
@@ -297,10 +303,7 @@ export component AppWindow inherits Window {
             root.focus-regained();
         }
         open-context-menu(id, x, y, bookmarked, ctype) => {
-            // The hover tooltip is a separate always-on-top window. Hide it
-            // before any popup opens, or it keeps sitting over the menu (and
-            // over the clip the menu is for).
-            root.dismiss-preview();
+            root.dismiss-hover-preview();
             root.popup-opening = true;
             root.ctx-selected-ids = root.snapshot-selection(
                 main-clip-area.selection-lo(),
@@ -312,13 +315,13 @@ export component AppWindow inherits Window {
             root.popup-opening = false;
         }
         open-hamburger-menu() => {
-            root.dismiss-preview();
+            root.dismiss-hover-preview();
             root.popup-opening = true;
             hamburger-host.show();
             root.popup-opening = false;
         }
         open-filter-popup() => {
-            root.dismiss-preview();
+            root.dismiss-hover-preview();
             root.popup-opening = true;
             filter-popup.show();
             root.popup-opening = false;
@@ -336,16 +339,8 @@ export component AppWindow inherits Window {
         window-height: root.height;
         send-to-apps: root.ctx-send-to-apps;
 
-        preview-requested(id, x, y) => {
-            // The popup closes right after this and may hand keyboard focus
-            // back to the search field. That focus gain is not the user asking
-            // for search, so it must not dismiss this request while the DB
-            // read is still in flight.
-            root.menu-preview-pending = true;
-            root.request-preview(id, x, y);
-        }
-        edit-clip(id) => {
-            root.edit-clip(id);
+        preview-edit(id) => {
+            root.preview-clip(id);
         }
         decode-qr(id) => {
             root.decode-qr(id);
@@ -417,6 +412,15 @@ export component AppWindow inherits Window {
             root.active-filter = f;
             root.filter-changed(f);
         }
+    }
+
+    // ── Dim scrim while the Preview window is open ────────────────────────
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #000000;
+        opacity: (root.preview-open || root.hover-preview-visible) ? root.preview-scrim-opacity : 0.0;
+        animate opacity { duration: Theme.anim-fast; }
     }
 
     // ── Toast notification overlay ────────────────────────────────────────

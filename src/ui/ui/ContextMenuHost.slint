@@ -27,8 +27,7 @@ export component ContextMenuHost {
     // Read-only for AppWindow: reflects whether the main menu is open.
     out property <bool> popup-open: main-popup.is-open;
 
-    callback preview-requested(int, float, float);  // id, x, y in logical px
-    callback edit-clip(int);
+    callback preview-edit(int);  // id (opens the Preview window)
     callback decode-qr(int);
     callback transform-clip(int, string);
     callback paste-clip(int);              // default paste for plain text clips
@@ -204,15 +203,8 @@ export component ContextMenuHost {
                 send-to-apps: root.send-to-apps;
                 multi-selection: root.multi-selection;
 
-                preview => {
-                    // Anchor at the clip's row, not the menu: the menu is
-                    // clamped upward near the window bottom and would open the
-                    // preview away from the row that is being previewed.
-                    root.preview-requested(root.ctx-clip-id, root.ctx-menu-x / 1px, root.ctx-menu-anchor-y / 1px);
-                    root.close-all();
-                }
-                edit => {
-                    root.edit-clip(root.ctx-clip-id);
+                preview-edit => {
+                    root.preview-edit(root.ctx-clip-id);
                     root.close-all();
                 }
                 decode-qr => {

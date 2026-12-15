@@ -410,7 +410,6 @@ pub fn apply_row_move(ui: &crate::AppWindow, id: i32, how: RowMove) {
     ui.invoke_reset_selection();
     restore_selection(ui, previous_selection, 0);
     ui.invoke_scroll_selected_into_view();
-    ui.invoke_dismiss_preview();
 }
 
 /// Resolve clip ids to distinct model row indexes in descending order, safe to
@@ -454,7 +453,6 @@ pub fn remove_rows_by_id(ui: &crate::AppWindow, ids: &[i32]) -> bool {
     // would map onto whatever rows shifted up into it.
     ui.invoke_reset_selection();
     restore_selection(ui, previous_selection, fallback);
-    ui.invoke_dismiss_preview();
     true
 }
 

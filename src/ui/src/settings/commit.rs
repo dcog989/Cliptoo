@@ -177,6 +177,13 @@ pub(super) fn setup_setting_commit(
                         });
                     }
                 }
+                "hover_action_buttons" => {
+                    let enabled = value == "true";
+                    s.hover_action_buttons = enabled;
+                    if let Some(ui) = settings_ui.upgrade() {
+                        ui.set_hover_actions(enabled);
+                    }
+                }
                 "hover_image_preview_size" => {
                     if let Some(v) = parse_u32(&value) {
                         s.hover_image_preview_size = v;

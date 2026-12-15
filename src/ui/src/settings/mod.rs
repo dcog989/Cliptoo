@@ -168,6 +168,7 @@ fn init_settings_properties(
     v.set_s_preview_font_size_hundredths((s.preview_font_size * 100.0) as i32);
     v.set_s_row_padding_idx(idx_of(&s.clip_item_padding, &ROW_PADDINGS));
     v.set_hover_delay(s.hover_preview_delay as i32);
+    v.set_s_hover_action_buttons(s.hover_action_buttons);
     v.set_s_image_preview_size(s.hover_image_preview_size as i32);
     v.set_s_color_code_clip_types(s.color_code_clip_types);
     v.set_s_paste_as_plain_text(s.paste_as_plain_text);

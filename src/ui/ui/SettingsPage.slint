@@ -139,6 +139,15 @@ export component SettingsPage inherits ScrollView {
             }
         }
 
+        ToggleRow {
+            label: @tr("Show actions on hover");
+            tooltip-text: @tr("Show action buttons when hovering a clip row");
+            value <=> SettingsValues.s-hover-action-buttons;
+            committed(v) => {
+                root.setting-changed("hover_action_buttons", v ? "true" : "false");
+            }
+        }
+
         // ── Appearance ───────────────────────────────────────────────────
         SectionHeader {
             text: @tr("Appearance");
@@ -243,7 +252,7 @@ export component SettingsPage inherits ScrollView {
 
         IntRow {
             label: @tr("Preview size");
-            tooltip-text: @tr("Maximum width/height of hover previews");
+            tooltip-text: @tr("Maximum width/height of image previews");
             value <=> SettingsValues.s-image-preview-size;
             min-val: 100;
             max-val: 800;

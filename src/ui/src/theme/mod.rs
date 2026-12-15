@@ -226,7 +226,6 @@ pub fn fill_theme(
     t.set_clip_list_font_size(settings.font_size as f32);
     t.set_preview_font_size(settings.preview_font_size as f32);
     t.set_preview_size(settings.hover_image_preview_size as f32);
-
     t.set_hover_preview_delay(settings.hover_preview_delay as i64);
 
     // Respect the desktop's "disable animations" preference instead of a fixed
@@ -364,7 +363,6 @@ macro_rules! register_theme_filler {
 
 register_theme_filler!(register_about_theme_filler, crate::AboutWindow);
 register_theme_filler!(register_preview_theme_filler, crate::PreviewWindow);
-register_theme_filler!(register_edit_theme_filler, crate::EditWindow);
 register_theme_filler!(register_qr_theme_filler, crate::QrWindow);
 
 #[cfg(test)]

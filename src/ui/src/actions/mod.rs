@@ -14,6 +14,9 @@ mod toast;
 
 pub(crate) use delete::{delete_clips_from_db, pending_delete_ids};
 pub use delete::{flush_pending_delete, take_pending_delete_for_quit};
+pub(crate) use edit::{
+    dismiss_hover_preview, preview_mode_changed, preview_pointer_hovered, preview_window_closed,
+};
 pub(crate) use toast::show_main_toast;
 
 /// Handles shared by the clip actions, cloned per callback so each background
@@ -57,7 +60,7 @@ impl ClipDeps {
 #[allow(clippy::too_many_arguments)]
 pub fn setup_clip_actions(
     ui: &crate::AppWindow,
-    edit_slot: &crate::lazy_window::LazyWindow<crate::EditWindow>,
+    edit_slot: &crate::lazy_window::LazyWindow<crate::PreviewWindow>,
     db: &Arc<cliptoo_core::db::DbPool>,
     settings: &std::rc::Rc<std::cell::RefCell<cliptoo_core::Settings>>,
     dirs: &crate::app_dirs::AppDirs,

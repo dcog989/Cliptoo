@@ -1,7 +1,7 @@
 //! Child windows built on first use.
 //!
-//! Settings, About, Edit and QR are created by their open handler instead of at
-//! startup, so a session that never opens one never pays for its scene graph.
+//! Settings, About, Preview and QR are created by their open handler instead of
+//! at startup, so a session that never opens one never pays for its scene graph.
 
 use std::cell::RefCell;
 use std::rc::Rc;

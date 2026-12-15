@@ -42,27 +42,28 @@ export component ClipList {
     // Number of rows currently selected. The list always keeps at least one
     // row selected, so shortcuts never act on an unhighlighted cursor row.
     private property <int> sel-count: 0;
-    // Mirrors the window's popup state so rows end their hover session while a
-    // menu owns the pointer (see ClipItem.popup-open).
-    in property <bool> popup-open: false;
+    // True when hovering rows reveals the overlay action buttons.
+    in property <bool> hover-actions: false;
     // True while the current view has older rows the model has not appended
     // yet. Cleared by Rust when a page comes back short (end of the view).
     in property <bool> has-more: false;
 
     callback item-activated(int);
     callback item-right-clicked(int, float, float, bool, string);
-    callback request-preview(int, float, float);  // id, x, y in logical px
-    callback dismiss-preview;
+    callback hover-preview(int, float, float);  // id, x, y in logical px
+    callback hover-preview-exited;
+    callback preview-clip(int);      // open the Preview window pinned
+    callback paste-as(int, string);  // overlay: "rich" | "plain"
+    callback toggle-bookmark(int, bool);
     callback load-more;              // viewport neared the end of the loaded rows
     callback clear-search;           // empty-state "Clear search" action
     callback focus-requested;        // pointer press on list/scrollbar: focus the list scope
 
-    // A new model (search, filter, ingest) drops the multi-selection and any
-    // hover preview that belonged to the old rows; Rust re-points selected-index
-    // right after.
+    // A new model (search, filter, ingest) drops the multi-selection; Rust
+    // re-points selected-index right after.
     changed clips => {
         root.reset-selection();
-        root.dismiss-preview();
+        root.hover-preview-exited();
     }
 
     pure function id-token(id: int) -> string {
@@ -288,7 +289,7 @@ export component ClipList {
             quick-paste-active: root.quick-paste-active;
             quick-paste-slots: root.quick-paste-slots;
             is-searching: root.is-searching;
-            popup-open: root.popup-open;
+            hover-actions: root.hover-actions;
 
             activated(ctrl, shift) => {
                 root.click-row(idx, ctrl, shift);
@@ -303,10 +304,19 @@ export component ClipList {
                 root.item-right-clicked(clip.id, x, root.row-y(idx) + y, clip.is-bookmarked, clip.clip-type);
             }
             hovered(mx, my) => {
-                root.request-preview(clip.id, mx, root.row-y(idx) + my);
+                root.hover-preview(clip.id, mx, root.row-y(idx) + my);
             }
             hover-exited => {
-                root.dismiss-preview();
+                root.hover-preview-exited();
+            }
+            preview-clip(id) => {
+                root.preview-clip(id);
+            }
+            paste-as(id, mode) => {
+                root.paste-as(id, mode);
+            }
+            toggle-bookmark(id, current) => {
+                root.toggle-bookmark(id, current);
             }
             focus-requested => {
                 root.focus-requested();

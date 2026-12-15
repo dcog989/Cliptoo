@@ -56,9 +56,7 @@ export component MainClipArea inherits Rectangle {
     // main window's keyboard focus, so item focus is no blur signal there.
     in property <bool> window-active: true;
     in-out property <bool> popup-just-closed: false;
-    // Mirrors AppWindow's flag: set by the context menu's Preview action so
-    // the focus restore from the closing popup does not dismiss the request.
-    in-out property <bool> menu-preview-pending: false;
+    in property <bool> hover-actions: false;
 
     // Window-space anchor of the hamburger button, forwarded to the menu host.
     out property <length> menu-anchor-x: toolbar.menu-anchor-x;
@@ -81,9 +79,12 @@ export component MainClipArea inherits Rectangle {
     callback request-delete-selection(int, int, string, string);
     callback merge-selection(int, int, string, string);
     callback copy-clip(int);           // Ctrl+C: copy without pasting
-    callback edit-clip(int);           // Ctrl+E: open the editor
-    callback request-preview(int, float, float);  // id, x, y
-    callback dismiss-preview();
+    callback edit-clip(int);           // Ctrl+E: open the Preview window in Edit mode
+    callback hover-preview(int, float, float);  // id, x, y: hover-shown Preview window
+    callback hover-preview-exited;
+    callback preview-clip(int);        // open the Preview window pinned
+    callback paste-as(int, string);    // row overlay: paste as "rich" | "plain"
+    callback toggle-bookmark(int, bool);
     callback load-more();              // list neared its end: append the next page
     callback close-window();           // ESC pressed
     callback blur-closed();            // window lost focus
@@ -342,16 +343,6 @@ export component MainClipArea inherits Rectangle {
             }
         }
 
-        // Safety net: if the popup close did not hand focus back to the search
-        // field, stop suppressing the next genuine search click after a moment.
-        menu-preview-expiry := Timer {
-            interval: 500ms;
-            running: root.menu-preview-pending;
-            triggered => {
-                root.menu-preview-pending = false;
-            }
-        }
-
         focus-poll := Timer {
             interval: 200ms;
             // Gated on visibility: Rust sets window-visible on every
@@ -416,7 +407,7 @@ export component MainClipArea inherits Rectangle {
                 quick-paste-slots: root.quick-paste-slots;
                 is-searching: root.is-searching;
                 is-filtered: root.is-searching || root.active-filter != "all";
-                popup-open: root.popup-open;
+                hover-actions: root.hover-actions;
                 selected-index <=> root.selected-index;
                 horizontal-stretch: 1;
                 vertical-stretch: 1;
@@ -431,11 +422,20 @@ export component MainClipArea inherits Rectangle {
                 item-right-clicked(id, x, y, bookmarked, ctype) => {
                     root.open-context-menu(id, x, y, bookmarked, ctype);
                 }
-                request-preview(id, x, y) => {
-                    root.request-preview(id, x, y);
+                hover-preview(id, x, y) => {
+                    root.hover-preview(id, x, y);
                 }
-                dismiss-preview => {
-                    root.dismiss-preview();
+                hover-preview-exited => {
+                    root.hover-preview-exited();
+                }
+                preview-clip(id) => {
+                    root.preview-clip(id);
+                }
+                paste-as(id, mode) => {
+                    root.paste-as(id, mode);
+                }
+                toggle-bookmark(id, current) => {
+                    root.toggle-bookmark(id, current);
                 }
                 load-more => {
                     root.load-more();
@@ -468,19 +468,6 @@ export component MainClipArea inherits Rectangle {
                     focus-scope.focus();
                 }
                 active-filter: root.active-filter;
-                search-focus-changed(focused) => {
-                    if (focused) {
-                        // Focus handed back when the context menu closed,
-                        // often to the search field. The menu's Preview action
-                        // just requested a preview; dismissing here would bump
-                        // the preview generation and cancel that request.
-                        if (root.menu-preview-pending) {
-                            root.menu-preview-pending = false;
-                        } else {
-                            root.dismiss-preview();
-                        }
-                    }
-                }
             }
         }
     }

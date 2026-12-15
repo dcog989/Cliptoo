@@ -1,15 +1,13 @@
 use std::cell::RefCell;
 use std::io::Read;
 use std::path::Path;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock};
 
 use slint::{ComponentHandle, Model};
 
-/// Horizontal offset (logical px) of the preview popup from the pointer.
-const POPUP_OFFSET_X: f32 = 20.0;
 /// Maximum bytes read from a copied file for its text preview, so a huge file
-/// (e.g. a multi-GB log) is never slurped into memory just to render a tooltip.
+/// (e.g. a multi-GB log) is never slurped into memory just to render a preview.
 const FILE_TEXT_PREVIEW_MAX_BYTES: usize = 64 * 1024;
 /// Glyph repeated to separate a text file's path line from its contents in the
 /// preview popup.
@@ -23,10 +21,30 @@ const FOLDER_SCAN_MAX_ENTRIES: u64 = 5000;
 /// for many previews; stale requests are dropped before they take a permit.
 const HOVER_FETCH_CONCURRENCY: usize = 4;
 
-/// Bumped on every preview request and on every dismissal. A request still in
-/// flight when the pointer leaves (or the window hides) must not show the
-/// tooltip afterwards — nobody would be left to dismiss it.
+/// Bumped on every Preview window load and on every close. In-flight async
+/// work (title/favicon, thumbnail generation, file reads) applies its result
+/// only while this still equals its request generation.
 static PREVIEW_GENERATION: AtomicU64 = AtomicU64::new(0);
+
+/// Reserve the next preview generation, invalidating old in-flight work.
+pub fn begin_preview_load() -> u64 {
+    PREVIEW_GENERATION.fetch_add(1, Ordering::Relaxed) + 1
+}
+
+/// Invalidate in-flight preview work when the Preview window closes.
+pub fn cancel_preview_load() {
+    PREVIEW_GENERATION.fetch_add(1, Ordering::Relaxed);
+}
+
+pub fn preview_generation_cell() -> &'static AtomicU64 {
+    &PREVIEW_GENERATION
+}
+
+/// Whether an open request is still the newest one before it overwrites the
+/// shared Preview window.
+pub fn preview_generation_is_current(generation: u64) -> bool {
+    PREVIEW_GENERATION.load(Ordering::Relaxed) == generation
+}
 
 /// Caps concurrent hover fetches so a pointer sweep cannot queue one page
 /// download per row.
@@ -36,43 +54,30 @@ fn hover_fetch_limit() -> &'static tokio::sync::Semaphore {
 }
 
 thread_local! {
-    // The live preview window, registered at startup so modules without a
-    // handle (e.g. `window::hide_window`) can hide it. UI-thread only.
+    // The lazily created single Preview window, so settings that change theme
+    // tokens live can reach its own Theme global. UI-thread only.
     static PREVIEW_WINDOW: RefCell<Option<slint::Weak<crate::PreviewWindow>>> =
         const { RefCell::new(None) };
 }
 
-/// Remember the created preview window so [`hide_preview`] can reach it.
+/// Remember the created Preview window for live per-token theme updates.
 pub fn register_preview_window(window: &crate::PreviewWindow) {
     PREVIEW_WINDOW.with(|slot| *slot.borrow_mut() = Some(window.as_weak()));
 }
 
-/// Release the tooltip's payload and hide it. Leaving it mapped off-screen
-/// breaks later hovers on Wayland: a mapped tooltip cannot be moved back on
-/// screen by setting its position, so every preview after the first stays hidden.
-fn hide_tooltip(window: &crate::PreviewWindow) {
-    window.set_preview_text("".into());
-    window.set_preview_image(slint::Image::default());
-    window.set_preview_favicon(slint::Image::default());
-    window.set_preview_web_title("".into());
-    window.set_preview_file_info("".into());
-    let _ = window.hide();
+/// Reset preview properties to their empty defaults before loading a new clip.
+fn reset_preview(preview: &crate::PreviewWindow) {
+    preview.set_preview_clip_type("text".into());
+    preview.set_preview_text("".into());
+    preview.set_preview_color(slint::Color::from_rgb_u8(0x88, 0x88, 0x88));
+    preview.set_preview_text_color(slint::Color::from_rgb_u8(0xFF, 0xFF, 0xFF));
+    preview.set_preview_image(slint::Image::default());
+    preview.set_preview_favicon(slint::Image::default());
+    preview.set_preview_web_title("".into());
+    preview.set_preview_file_info("".into());
 }
 
-/// Hide the hover preview without a window handle. Called when the main window
-/// hides, so a stale preview can't reappear orphaned on the next show.
-pub fn hide_preview() {
-    // Invalidate any request still in flight so a late `show()` cannot orphan
-    // the tooltip after the main window hid or a dismissal ran.
-    PREVIEW_GENERATION.fetch_add(1, Ordering::Relaxed);
-    PREVIEW_WINDOW.with(|slot| {
-        if let Some(window) = slot.borrow().as_ref().and_then(|w| w.upgrade()) {
-            hide_tooltip(&window);
-        }
-    });
-}
-
-/// Run `apply` on the preview window's own `Theme` global. Slint globals are
+/// Run `apply` on the Preview window's own `Theme` global. Slint globals are
 /// per-window instance; UI-thread only.
 pub fn apply_theme(apply: &dyn Fn(&crate::Theme)) {
     PREVIEW_WINDOW.with(|slot| {
@@ -82,13 +87,12 @@ pub fn apply_theme(apply: &dyn Fn(&crate::Theme)) {
     });
 }
 
-/// Everything a preview handler needs, bundled so the per-type handlers can
-/// share one uniform `fn(&PreviewContext)` signature and be dispatched from a
-/// table instead of a growing `match`.
+/// Everything a preview handler needs, bundled so every per-type handler fills
+/// the Preview window from the same data and generation checks.
 struct PreviewContext<'a> {
     /// The main window, for the clip model (link favicon row refresh).
     app: &'a crate::AppWindow,
-    /// The standalone window that renders the popup.
+    /// The Preview window that renders the panel.
     preview: &'a crate::PreviewWindow,
     clip_type: &'a str,
     content: &'a str,
@@ -110,19 +114,8 @@ struct PreviewContext<'a> {
     generation: &'static AtomicU64,
 }
 
-/// Place the preview next to the pointer. Coordinates are main-window-local;
-/// the preview is a Qt tooltip child of the main window, so Slint translates
-/// them to screen coordinates. Clamped to the screen afterwards so a window
-/// parked at an edge cannot open the preview mostly off-screen.
-fn position_preview(app: &crate::AppWindow, preview: &crate::PreviewWindow, x: f32, y: f32) {
-    preview
-        .window()
-        .set_position(slint::LogicalPosition::new(x + POPUP_OFFSET_X, y));
-    crate::drag::clamp_tooltip(preview, app);
-}
-
 /// Preview for a code-snippet clip: the snippet text in a fixed-width popup.
-fn show_code_preview(ctx: &PreviewContext) {
+fn show_code_preview(ctx: &PreviewContext<'_>) {
     ctx.preview.set_preview_clip_type("code_snippet".into());
     ctx.preview
         .set_preview_text(bounded_preview(ctx.content).into());
@@ -130,7 +123,7 @@ fn show_code_preview(ctx: &PreviewContext) {
 
 /// Preview for a link clip: the URL plus the cached or fetched page title and
 /// favicon, updating the row in-place when the favicon arrives.
-fn show_link_preview(ctx: &PreviewContext) {
+fn show_link_preview(ctx: &PreviewContext<'_>) {
     let preview = ctx.preview;
     preview.set_preview_clip_type("link".into());
     preview.set_preview_text(ctx.content.into());
@@ -247,7 +240,7 @@ fn file_info(path: &str) -> String {
 
 /// Fill the preview's info line off the UI thread: a stat on a slow or network
 /// path must not block the event loop.
-fn spawn_file_info(ctx: &PreviewContext, path: String) {
+fn spawn_file_info(ctx: &PreviewContext<'_>, path: String) {
     let ui = ctx.preview.as_weak();
     let generation = ctx.request_generation;
     let generation_cell = ctx.generation;
@@ -267,7 +260,7 @@ fn spawn_file_info(ctx: &PreviewContext, path: String) {
 
 /// Preview for a file-image clip: the stored preview WebP/SVG if present,
 /// otherwise generate it in the background and load the result when ready.
-fn show_image_preview(ctx: &PreviewContext) {
+fn show_image_preview(ctx: &PreviewContext<'_>) {
     let preview = ctx.preview;
     let content = ctx.content;
     let content_hash = ctx.content_hash;
@@ -348,7 +341,7 @@ fn show_image_preview(ctx: &PreviewContext) {
 /// latest file modification date. The directory scan runs on a blocking thread
 /// so a large folder (or slow network mount) can't stall the UI thread; the
 /// path line is shown first so the popup is immediately non-empty.
-fn show_folder_preview(ctx: &PreviewContext) {
+fn show_folder_preview(ctx: &PreviewContext<'_>) {
     ctx.preview.set_preview_clip_type("folder".into());
     ctx.preview.set_preview_text(ctx.content.into());
     ctx.preview.set_preview_file_info("".into());
@@ -410,15 +403,15 @@ fn scan_folder_info(path: &str) -> String {
 
 /// Preview for a copied file whose contents cannot be shown (archive, video,
 /// audio): the path plus size and last-modified time.
-fn show_file_preview(ctx: &PreviewContext) {
+fn show_file_preview(ctx: &PreviewContext<'_>) {
     ctx.preview.set_preview_clip_type(ctx.clip_type.into());
     ctx.preview.set_preview_text(ctx.content.into());
     ctx.preview.set_preview_file_info("".into());
     spawn_file_info(ctx, ctx.content.to_string());
 }
 
-/// Longest text handed to the hover tooltip. Slint lays out the whole string;
-/// a multi-MB HTML clip otherwise allocates tens of MB for a tooltip.
+/// Longest text handed to the preview. Slint lays out the whole string;
+/// a multi-MB HTML clip otherwise allocates tens of MB for a preview.
 const PREVIEW_TEXT_MAX_BYTES: usize = 4096;
 
 fn bounded_preview(text: &str) -> String {
@@ -436,7 +429,7 @@ fn bounded_preview(text: &str) -> String {
 
 /// Preview for every other clip type (plain text, paths copied as text): show
 /// the text and no file info.
-fn show_text_preview(ctx: &PreviewContext) {
+fn show_text_preview(ctx: &PreviewContext<'_>) {
     ctx.preview.set_preview_clip_type(ctx.clip_type.into());
     ctx.preview
         .set_preview_text(bounded_preview(ctx.content).into());
@@ -446,7 +439,7 @@ fn show_text_preview(ctx: &PreviewContext) {
 /// colour string. The swatch background comes from the clip content instead of
 /// the placeholder grey the popup defaults to. Falls back to transparent on a
 /// parse failure, mirroring the list-row swatch in thumbnail_cache::convert.
-fn show_color_preview(ctx: &PreviewContext) {
+fn show_color_preview(ctx: &PreviewContext<'_>) {
     ctx.preview.set_preview_clip_type("color".into());
     ctx.preview
         .set_preview_text(bounded_preview(ctx.content).into());
@@ -466,7 +459,7 @@ fn show_color_preview(ctx: &PreviewContext) {
 }
 
 /// Preview for RTF clips: show the stripped plain text, not raw markup.
-fn show_rtf_preview(ctx: &PreviewContext) {
+fn show_rtf_preview(ctx: &PreviewContext<'_>) {
     ctx.preview.set_preview_clip_type(ctx.clip_type.into());
     let stripped = cliptoo_core::content::strip_rtf(ctx.content);
     ctx.preview
@@ -474,7 +467,7 @@ fn show_rtf_preview(ctx: &PreviewContext) {
 }
 
 /// Preview for HTML clips: show the stripped plain text, not raw markup.
-fn show_html_preview(ctx: &PreviewContext) {
+fn show_html_preview(ctx: &PreviewContext<'_>) {
     ctx.preview.set_preview_clip_type(ctx.clip_type.into());
     let stripped = cliptoo_core::content::strip_html(ctx.content);
     ctx.preview
@@ -487,7 +480,7 @@ fn show_html_preview(ctx: &PreviewContext) {
 /// when the content decodes as text, whatever its extension. Reading happens
 /// on a blocking thread; large files are bounded and a binary file keeps the
 /// path plus size/date view under its own file type.
-fn show_text_file_preview(ctx: &PreviewContext) {
+fn show_text_file_preview(ctx: &PreviewContext<'_>) {
     // The path line is shown first so the popup is non-empty and the clip stays
     // identifiable even when the contents are truncated or unreadable.
     let path_line = ctx.content.to_string();
@@ -587,113 +580,63 @@ fn read_text_file_preview(path: &str) -> std::io::Result<(String, bool)> {
     Ok((String::from_utf8_lossy_owned(buf), truncated))
 }
 
-/// Uniform signature for a per-clip-type preview handler, so handlers can be
-/// dispatched from a table keyed by clip type.
-type PreviewHandler = fn(&PreviewContext<'_>);
-
 /// Per-type preview handlers. Adding a new preview type only needs a new
-/// `show_*_preview` function plus one entry here — the dispatcher itself
-/// stays unchanged.
-const PREVIEW_HANDLERS: &[(&str, PreviewHandler)] = &[
-    ("code_snippet", show_code_preview),
-    ("color", show_color_preview),
-    ("link", show_link_preview),
-    ("file_image", show_image_preview),
-    // Text-capable file types read their contents; see `ClipType::is_text_file`
-    // for the same set. Unknown/missing files fall back to the path view.
-    ("file_text", show_text_file_preview),
-    ("file_document", show_text_file_preview),
-    ("file_generic", show_text_file_preview),
-    ("file_dev", show_text_file_preview),
-    ("file_danger", show_text_file_preview),
-    ("file_data", show_text_file_preview),
-    // Binary containers and media never hold text: no read, path + size/date.
-    ("file_archive", show_file_preview),
-    ("file_video", show_file_preview),
-    ("file_audio", show_file_preview),
-    ("folder", show_folder_preview),
-    ("rtf", show_rtf_preview),
-    ("html", show_html_preview),
-];
-
-pub fn setup_preview(
-    app: &crate::AppWindow,
-    preview: &crate::PreviewWindow,
-    db: &Arc<cliptoo_core::db::DbPool>,
-    dirs: &crate::app_dirs::AppDirs,
-    preview_size: Arc<std::sync::atomic::AtomicU32>,
-) {
-    let preview_db = db.clone();
-    let app_weak = app.as_weak();
-    let preview_weak = preview.as_weak();
-    let preview_fd = dirs.favicons_dir.clone();
-    let preview_td = dirs.thumbnails_dir.clone();
-    let preview_max_dim = preview_size.clone();
-    app.on_request_preview(move |id: i32, x: f32, y: f32| {
-        // Invalidate any still-running work from an earlier request or from a
-        // preview that has since been dismissed.
-        let generation = PREVIEW_GENERATION.fetch_add(1, Ordering::Relaxed) + 1;
-        let db = preview_db.clone();
-        let app = app_weak.clone();
-        let preview = preview_weak.clone();
-        let fav_dir = preview_fd.clone();
-        let td = preview_td.clone();
-        let max_dim = preview_max_dim.clone();
-        tokio::spawn(async move {
-            let result = db
-                .with(|conn| {
-                    cliptoo_core::db::queries::get_clip_content_type_and_hash(conn, id as i64)
-                })
-                .await;
-            if let Ok((content, clip_type, content_hash)) = result {
-                let _ = app.upgrade_in_event_loop(move |app| {
-                    let Some(preview) = preview.upgrade() else {
-                        return;
-                    };
-                    // A newer request (or a dismissal) superseded this one.
-                    if PREVIEW_GENERATION.load(Ordering::Relaxed) != generation {
-                        return;
-                    }
-                    let preview_max_dim = max_dim.load(Ordering::Relaxed);
-                    let ctx = PreviewContext {
-                        app: &app,
-                        preview: &preview,
-                        clip_type: &clip_type,
-                        content: &content,
-                        content_hash: &content_hash,
-                        clip_id: id,
-                        fav_dir: &fav_dir,
-                        td: &td,
-                        preview_max_dim,
-                        request_generation: generation,
-                        generation: &PREVIEW_GENERATION,
-                    };
-                    let handler = PREVIEW_HANDLERS
-                        .iter()
-                        .find(|(t, _)| *t == clip_type.as_str())
-                        .map_or(show_text_preview as PreviewHandler, |(_, h)| *h);
-                    handler(&ctx);
-                    // Position after the content is set so the window can size
-                    // itself before it becomes visible.
-                    position_preview(&app, &preview, x, y);
-                    let _ = preview.show();
-                });
-            }
-        });
-    });
+/// `show_*_preview` function plus one arm here.
+fn dispatch_preview(ctx: &PreviewContext<'_>) {
+    match ctx.clip_type {
+        "code_snippet" => show_code_preview(ctx),
+        "color" => show_color_preview(ctx),
+        "link" => show_link_preview(ctx),
+        "file_image" => show_image_preview(ctx),
+        // Text-capable file types read their contents; see `ClipType::is_text_file`
+        // for the same set. Unknown/missing files fall back to the path view.
+        "file_text" | "file_document" | "file_generic" | "file_dev" | "file_danger"
+        | "file_data" => show_text_file_preview(ctx),
+        // Binary containers and media never hold text: no read, path + size/date.
+        "file_archive" | "file_video" | "file_audio" => show_file_preview(ctx),
+        "folder" => show_folder_preview(ctx),
+        "rtf" => show_rtf_preview(ctx),
+        "html" => show_html_preview(ctx),
+        _ => show_text_preview(ctx),
+    }
 }
 
-pub fn setup_dismiss_preview(app: &crate::AppWindow, preview: &crate::PreviewWindow) {
-    let preview = preview.as_weak();
-    app.on_dismiss_preview(move || {
-        // Also invalidate a request that is still waiting on the DB read: its
-        // late `show()` would reopen the tooltip with no row left to dismiss
-        // it (e.g. the pointer has already moved to the search box).
-        PREVIEW_GENERATION.fetch_add(1, Ordering::Relaxed);
-        if let Some(preview) = preview.upgrade() {
-            hide_tooltip(&preview);
-        }
-    });
+/// Clip data needed to fill a preview surface.
+pub struct PreviewRequest<'a> {
+    pub clip_id: i32,
+    pub clip_type: &'a str,
+    pub content: &'a str,
+    pub content_hash: &'a str,
+}
+
+/// Fill the Preview window from one clip's stored data. Async lookups apply
+/// their result only while `generation_cell` still equals `generation`.
+#[allow(clippy::too_many_arguments)]
+pub fn render_preview(
+    app: &crate::AppWindow,
+    preview: &crate::PreviewWindow,
+    request: PreviewRequest<'_>,
+    favicons_dir: &Path,
+    thumbnails_dir: &Path,
+    preview_max_dim: u32,
+    generation_cell: &'static AtomicU64,
+    generation: u64,
+) {
+    reset_preview(preview);
+    let ctx = PreviewContext {
+        app,
+        preview,
+        clip_type: request.clip_type,
+        content: request.content,
+        content_hash: request.content_hash,
+        clip_id: request.clip_id,
+        fav_dir: favicons_dir,
+        td: thumbnails_dir,
+        preview_max_dim,
+        request_generation: generation,
+        generation: generation_cell,
+    };
+    dispatch_preview(&ctx);
 }
 
 #[cfg(test)]
@@ -761,7 +704,7 @@ mod tests {
     }
 
     #[test]
-    fn bounded_preview_caps_the_tooltip_text() {
+    fn bounded_preview_caps_the_preview_text() {
         assert_eq!(bounded_preview("short"), "short");
         let long = "\u{00e9}".repeat(PREVIEW_TEXT_MAX_BYTES);
         let out = bounded_preview(&long);

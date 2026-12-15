@@ -115,15 +115,13 @@ async fn main() -> Result<()> {
     // App-wide: complete a click whose press the compositor consumed while
     // activating the inactive window, so the first click registers.
     drag::repair_activation_clicks();
-    // App-wide: dismiss the hover preview on any left click, including a click
-    // on an already-focused search field that emits no focus change.
-    drag::dismiss_preview_on_left_press();
 
     ui.set_clips(std::rc::Rc::new(VecModel::<ClipData>::from(vec![])).into());
-    let (is_dark, system_accent) = theme::apply_theme(&ui, &settings).await;
+    theme::apply_theme(&ui, &settings).await;
     ui.set_stored_width(settings.window_width as f32);
     ui.set_stored_height(settings.window_height as f32);
     ui.set_quick_paste_mod(settings.quick_paste_modifier.clone().into());
+    ui.set_hover_actions(settings.hover_action_buttons);
 
     let settings = std::rc::Rc::new(std::cell::RefCell::new(settings));
     let tag_prefix = settings.borrow().tag_prefix.clone();
@@ -171,10 +169,9 @@ async fn main() -> Result<()> {
     // them too (see theme::ThemeFillers).
     let theme_fillers = theme::new_theme_fillers();
 
-    // Settings, About, Edit and QR are built on first use (see lazy_window):
+    // Settings, About, Preview and QR are built on first use (see lazy_window):
     // creating them at startup costs their whole scene graph for a window most
-    // sessions never open. Only the main, tray and hover-preview windows exist
-    // here.
+    // sessions never open. Only the main and tray windows exist here.
     let settings_slot = lazy_window::LazyWindow::<SettingsWindow>::new();
     settings::register_settings(
         &ui,
@@ -210,29 +207,12 @@ async fn main() -> Result<()> {
         theme_fillers.clone(),
     );
 
-    // Standalone hover-preview surface. It is re-parented onto the main window
-    // as an input-transparent, focus-less Qt tooltip (see drag.rs) so a preview
-    // can be larger than the main window without stealing focus (which would
-    // close the main window to the tray) or the pointer hover that opened it.
-    let preview_win = PreviewWindow::new()?;
-    theme::fill_theme(
-        &preview_win.global::<crate::Theme>(),
-        &settings.borrow(),
-        is_dark,
-        system_accent,
-    );
-    theme::register_preview_theme_filler(&theme_fillers, &preview_win.as_weak());
-    drag::make_tooltip_window(&preview_win, &ui);
-    preview::register_preview_window(&preview_win);
-
     search::setup_search(&ui, &db, &dirs, &tag_prefix);
 
     search::setup_filter(&ui, &db, &dirs, &tag_prefix);
 
-    preview::setup_preview(&ui, &preview_win, &db, &dirs, image_preview_size.clone());
-    preview::setup_dismiss_preview(&ui, &preview_win);
-
-    let edit_slot = lazy_window::LazyWindow::<EditWindow>::new();
+    // One Preview window (with an in-place Edit switch), built on first use.
+    let preview_slot = lazy_window::LazyWindow::<PreviewWindow>::new();
     let qr_slot = lazy_window::LazyWindow::<QrWindow>::new();
 
     qr::setup_qr(
@@ -245,7 +225,7 @@ async fn main() -> Result<()> {
     );
     actions::setup_clip_actions(
         &ui,
-        &edit_slot,
+        &preview_slot,
         &db,
         &settings,
         &dirs,

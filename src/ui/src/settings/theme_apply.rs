@@ -28,7 +28,7 @@ const PREVIEW_WEBP_SUFFIX: &str = "_preview.webp";
 const PREVIEW_SVG_SUFFIX: &str = "_preview.svg";
 
 /// Update a single `Theme` token on every window that shows it: the main
-/// window, the settings window and the hover-preview window. Slint globals are
+/// window, the settings window and the Preview window. Slint globals are
 /// per-window-instance, so live previews need each window's `Theme` global
 /// updated.
 pub(super) fn apply_theme_to_windows(

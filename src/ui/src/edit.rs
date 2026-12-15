@@ -13,7 +13,7 @@ thread_local! {
     /// File mtime/size captured when a clip was opened, with the clip id. Kept
     /// out of Slint properties because `float` is f32 there and cannot
     /// represent an epoch mtime precisely enough to detect an external edit.
-    /// One editor window exists, so one entry is enough.
+    /// One Preview window exists, so one entry is enough.
     static FILE_SNAPSHOT: Cell<Option<(i32, f64, u64)>> = const { Cell::new(None) };
     /// Session generation, bumped on every open and close so a late Save
     /// completion cannot touch a newer editor session.
@@ -61,12 +61,12 @@ fn file_snapshot(id: i32) -> Option<(f64, u64)> {
     })
 }
 
-/// Persist the editor window's current size to settings. Called on every close
+/// Persist the Preview window's current size to settings. Called on every close
 /// path — WM close, Cancel, and Save — because save/cancel hide the window
 /// without firing `close_requested`, which would otherwise drop any resize
 /// made while the editor was open.
 fn save_editor_size(
-    win: &crate::EditWindow,
+    win: &crate::PreviewWindow,
     settings: &std::cell::RefCell<cliptoo_core::Settings>,
     settings_path: &Path,
 ) {
@@ -77,19 +77,24 @@ fn save_editor_size(
     let _ = s.save(settings_path);
 }
 
-pub fn setup_edit_window(
+pub fn setup_preview_window(
     ui: &crate::AppWindow,
     settings: &std::rc::Rc<std::cell::RefCell<cliptoo_core::Settings>>,
     dirs: &crate::app_dirs::AppDirs,
     db: &Arc<cliptoo_core::db::DbPool>,
     tag_prefix: &str,
     theme_fillers: &crate::theme::ThemeFillers,
-) -> crate::EditWindow {
-    let edit_win = crate::EditWindow::new().expect("EditWindow creation");
+) -> crate::PreviewWindow {
+    let edit_win = crate::PreviewWindow::new().expect("PreviewWindow creation");
 
     // A lazily created window missed the startup theme fill.
     crate::theme::fill_cached_theme(&edit_win.global::<crate::Theme>(), &settings.borrow());
-    crate::theme::register_edit_theme_filler(theme_fillers, &edit_win.as_weak());
+    crate::theme::register_preview_theme_filler(theme_fillers, &edit_win.as_weak());
+    crate::preview::register_preview_window(&edit_win);
+    crate::drag::make_preview_window(&edit_win, ui);
+    edit_win.on_mode_changed(|preview_mode| {
+        crate::actions::preview_mode_changed(preview_mode);
+    });
 
     let main_ui = ui.as_weak();
 
@@ -108,10 +113,12 @@ pub fn setup_edit_window(
                     return slint::CloseRequestResponse::KeepWindowShown;
                 }
                 begin_edit_session();
+                crate::preview::cancel_preview_load();
+                crate::actions::preview_window_closed();
                 save_editor_size(&win, &s, &p);
             }
             if let Some(ui) = main_ui.upgrade() {
-                ui.set_edit_open(false);
+                ui.set_preview_open(false);
                 // Re-focus the main window once the editor is gone; it lost
                 // focus to the editor and otherwise blur-to-tray would hide it.
                 let ui = ui.as_weak();
@@ -135,12 +142,13 @@ pub fn setup_edit_window(
         let main_ui = main_ui.clone();
         edit_win.on_cancel_clicked(move || {
             begin_edit_session();
+            crate::preview::cancel_preview_load();
+            crate::actions::preview_window_closed();
             if let Some(win) = ew.upgrade() {
                 save_editor_size(&win, &s, &p);
-                let _ = win.hide();
             }
             if let Some(ui) = main_ui.upgrade() {
-                ui.set_edit_open(false);
+                ui.set_preview_open(false);
                 crate::drag::activate_window(&ui);
             }
         });
@@ -322,14 +330,15 @@ pub fn setup_edit_window(
                     }
 
                     helpers::refresh_clips(&db, &ui, &td, &fd, &view, &pfx).await;
-                    let _ = win.upgrade_in_event_loop(move |win| {
+                    let _ = win.upgrade_in_event_loop(move |_| {
                         if !edit_session_is_current(session) {
                             return;
                         }
                         clear_save_in_flight(session);
-                        let _ = win.hide();
+                        crate::preview::cancel_preview_load();
+                        crate::actions::preview_window_closed();
                         if let Some(ui) = main_ui.upgrade() {
-                            ui.set_edit_open(false);
+                            ui.set_preview_open(false);
                             crate::drag::activate_window(&ui);
                         }
                     });

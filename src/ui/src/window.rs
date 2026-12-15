@@ -13,6 +13,7 @@ const CHILD_RAISE_DELAY: Duration = Duration::from_millis(100);
 /// Hide the main window. Also clears `window-visible`, which stops the
 /// blur-detection poll (AppWindow.slint `focus-poll` is gated on it).
 pub fn hide_window(ui: &crate::AppWindow) {
+    crate::actions::dismiss_hover_preview();
     ui.set_window_visible(false);
     // Closing to tray clears any active search so the next show() reopens the
     // results for the current type filter rather than a stale search result set
@@ -20,11 +21,6 @@ pub fn hide_window(ui: &crate::AppWindow) {
     // would run a query 120 ms later for a window nobody can see.
     ui.set_is_searching(false);
     ui.set_search_text("".into());
-    // Dismiss a showing hover preview: the preview is its own top-level window
-    // and would otherwise reappear orphaned on the next show() with no cursor
-    // under it to ever dismiss it. Hide it before the main window so the
-    // tooltip doesn't linger over the desktop after the main window is gone.
-    crate::preview::hide_preview();
     // The list is rebuilt on show; holding its rows and decoded images while
     // hidden is the biggest idle UI allocation. Any delete still waiting for
     // its Undo window must land now: the hidden list is about to be rebuilt
@@ -80,7 +76,7 @@ pub fn raise_after_popup<C: slint::ComponentHandle + 'static>(window: &C) {
 /// the keyboard focus, the window stays in the taskbar, and the hotkey brings
 /// it back. Keeps the search text, selection and scroll position.
 pub fn minimize_for_paste(ui: &crate::AppWindow) {
-    crate::preview::hide_preview();
+    crate::actions::dismiss_hover_preview();
     crate::drag::minimize_window(ui);
 }
 
@@ -91,8 +87,8 @@ pub fn minimize_for_paste(ui: &crate::AppWindow) {
 /// back `WindowActive`).
 pub fn summon_window(ui: &crate::AppWindow) {
     if ComponentHandle::window(ui).is_visible() {
+        crate::actions::dismiss_hover_preview();
         ui.set_window_visible(false);
-        crate::preview::hide_preview();
         let _ = ComponentHandle::hide(ui);
     }
     // Qt coalesces a hide and a show in the same callback into a no-op, so the
@@ -262,16 +258,12 @@ pub fn setup_close_handlers(
         let tray = std::rc::Rc::clone(tray_available);
         ui.on_blur_closed(move || {
             // A blur while one of our own windows still holds activation (the
-            // Settings/About/Edit/QR windows) is not a loss of focus for the
-            // app: keep the hover preview. Only a real blur dismisses it below.
+            // Settings/About/Preview/QR windows) is not a loss of focus for the
+            // app.
             if crate::drag::app_has_focus() {
                 return;
             }
-
-            // The hover preview is its own always-on-top window: dismiss it once
-            // activation really leaves the app, or it keeps hovering over
-            // whatever took focus next.
-            crate::preview::hide_preview();
+            crate::actions::dismiss_hover_preview();
 
             let Some(guard) = CloseGuard::try_acquire(&guard) else {
                 return;
@@ -325,7 +317,11 @@ pub fn setup_window_active_poll(ui: &crate::AppWindow) -> slint::Timer {
                 // The value is only read while the window is visible (the Slint
                 // focus poll); skip the Qt query while it sits in the tray.
                 if ui.get_window_visible() {
-                    ui.set_window_active(crate::drag::app_has_focus());
+                    let active = crate::drag::app_has_focus();
+                    ui.set_window_active(active);
+                    if !active {
+                        crate::actions::dismiss_hover_preview();
+                    }
                 }
             }
         },

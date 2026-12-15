@@ -20,8 +20,7 @@ export component ContextMenu {
     // applies to every selected clip.
     in property <bool> multi-selection: false;
 
-    callback preview();
-    callback edit();
+    callback preview-edit();
     callback decode-qr();           // image clips only: show decoded QR payloads
     callback paste();               // default paste for plain text clips
     callback paste-as(string);      // "rich" | "plain"
@@ -63,12 +62,12 @@ export component ContextMenu {
         + (root.show-rich-paste ? 1 : 0)
         + (root.show-plain-paste ? 1 : 0);
     property <int> send-to-row: root.send-to-apps.length > 0 ? 1 : 0;
-    property <int> row-count: 8 + root.paste-count + (root.is-text-type ? 1 : 0) + root.send-to-row + (root.show-qr ? 1 : 0) + (root.multi-selection ? 1 : 0);
+    property <int> row-count: 7 + root.paste-count + (root.is-text-type ? 1 : 0) + root.send-to-row + (root.show-qr ? 1 : 0) + (root.multi-selection ? 1 : 0);
 
     // Row indices, in menu order. Conditional rows share an index with the row
     // that follows them when hidden, so activation always guards on the same
     // boolean that decided the row was rendered.
-    property <int> idx-paste: 2 + (root.show-qr ? 1 : 0);
+    property <int> idx-paste: 1 + (root.show-qr ? 1 : 0);
     property <int> idx-rich: root.idx-paste + (root.show-paste ? 1 : 0);
     property <int> idx-plain: root.idx-rich + (root.show-rich-paste ? 1 : 0);
     property <int> idx-format: root.idx-paste + root.paste-count;
@@ -139,10 +138,8 @@ export component ContextMenu {
     public function activate-selected() {
         let i = root.selected;
         if (i == 0) {
-            root.preview();
-        } else if (i == 1) {
-            root.edit();
-        } else if (root.show-qr && i == 2) {
+            root.preview-edit();
+        } else if (root.show-qr && i == 1) {
             root.decode-qr();
         } else if (root.show-paste && i == root.idx-paste) {
             root.paste();
@@ -194,29 +191,19 @@ export component ContextMenu {
             spacing: 0px;
 
             MenuRow {
-                label: @tr("Preview");
+                label: @tr("Preview/Edit");
                 icon: @image-url("icons/eye.svg");
                 selected: root.selected == 0;
                 hovered => { root.submenu-requested(""); }
                 clicked => {
-                    root.preview();
-                }
-            }
-
-            MenuRow {
-                label: @tr("Edit");
-                icon: @image-url("icons/pencil.svg");
-                selected: root.selected == 1;
-                hovered => { root.submenu-requested(""); }
-                clicked => {
-                    root.edit();
+                    root.preview-edit();
                 }
             }
 
             if root.show-qr: MenuRow {
                 label: @tr("Decode QR");
                 icon: @image-url("icons/file-image.svg");
-                selected: root.selected == 2;
+                selected: root.selected == 1;
                 hovered => { root.submenu-requested(""); }
                 clicked => {
                     root.decode-qr();

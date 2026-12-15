@@ -1,7 +1,7 @@
-// PreviewTooltip.slint — content for the hover preview, sized to fit and
-// hosted by PreviewWindow (a separate always-on-top tooltip surface) so the
-// preview is not clipped to the main window.
+// PreviewContent.slint — rich preview content shown by the single
+// Preview window's Preview mode.
 import { Theme } from "Theme.slint";
+import { ScrollView } from "std-widgets.slint";
 
 // Base typography for every preview line so branches only override colour,
 // size, alignment, wrapping or overflow.
@@ -11,7 +11,11 @@ component PreviewText inherits Text {
     color: Theme.fg-primary;
 }
 
-export component PreviewTooltip inherits Rectangle {
+export component PreviewContent inherits Rectangle {
+    // Fills the available pane supplied by the Preview window. The caller
+    // passes the dimensions to avoid a parent-size binding loop.
+    in property <length> available-width: 0px;
+    in property <length> available-height: 0px;
     in property <string> preview-clip-type: "text";
     in property <string> preview-text: "";
     in property <color> preview-color: #888888;
@@ -30,106 +34,111 @@ export component PreviewTooltip inherits Rectangle {
     private property <bool> shows-file-info: root.preview-clip-type == "folder" || root.preview-clip-type == "file_generic" || root.preview-clip-type == "file_dev" || root.preview-clip-type == "file_archive" || root.preview-clip-type == "file_video" || root.preview-clip-type == "file_audio" || root.preview-clip-type == "file_danger" || root.preview-clip-type == "file_data";
 
     // Cap on the content height; taller content is hard-clipped and signalled
-    // by the bottom fade-out gradient below. Image previews size to their
-    // content so the caption and info rows are never cut by the cap.
-    private property <length> max-content-height: Theme.preview-size;
+    // by the bottom fade-out gradient below.
+    private property <length> max-content-height: root.available-height;
 
-    // The preview-size setting drives the popup width for every clip type; a
-    // colour clip is the swatch, so it uses the full preview-size square.
-    width: root.preview-clip-type == "file_image" ? root.image-box + 24px : Theme.preview-size;
-    height: root.preview-clip-type == "color" ? root.max-content-height : root.preview-clip-type == "file_image" ? content-layout.preferred-height : Math.min(content-layout.preferred-height, root.max-content-height);
+    width: root.available-width;
+    height: root.available-height;
     clip: true;
     border-radius: Theme.border-radius;
     background: Theme.bg-header;
     border-width: 1px;
     border-color: Theme.border-preview;
 
-    content-layout := VerticalLayout {
-        padding: 12px;
+    preview-scroll := ScrollView {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, content-layout.preferred-height);
 
-        // ── Image preview ─────────────────────────────────────────────────
+        content-layout := VerticalLayout {
+            width: preview-scroll.visible-width;
+            padding: 12px;
+
+            // ── Image preview ─────────────────────────────────────────────────
         if root.preview-clip-type == "file_image": VerticalLayout {
-            spacing: 8px;
-
-            Image {
-                source: root.preview-image;
-                height: root.image-box;
-                image-fit: contain;
-            }
-
-            PreviewText {
-                text: root.preview-text;
-                color: Theme.fg-secondary;
-                font-size: Theme.preview-font-size-small;
-                horizontal-alignment: center;
-                overflow: elide;
-            }
-
-            if root.preview-file-info != "": PreviewText {
-                text: root.preview-file-info;
-                color: Theme.fg-secondary;
-                font-size: Theme.preview-font-size-small;
-                horizontal-alignment: center;
-                overflow: elide;
-            }
-        }
-
-        // ── Web link preview ──────────────────────────────────────────────
-        if root.preview-clip-type == "link": VerticalLayout {
-            spacing: 6px;
-
-            if root.preview-web-title != "": HorizontalLayout {
                 spacing: 8px;
 
                 Image {
-                    source: root.preview-favicon;
-                    width: 16px;
-                    height: 16px;
+                    source: root.preview-image;
+                    height: root.image-box;
+                    image-fit: contain;
                 }
 
                 PreviewText {
-                    text: root.preview-web-title;
+                    text: root.preview-text;
+                    color: Theme.fg-secondary;
+                    font-size: Theme.preview-font-size-small;
+                    horizontal-alignment: center;
                     overflow: elide;
-                    horizontal-stretch: 1;
+                }
+
+                if root.preview-file-info != "": PreviewText {
+                    text: root.preview-file-info;
+                    color: Theme.fg-secondary;
+                    font-size: Theme.preview-font-size-small;
+                    horizontal-alignment: center;
+                    overflow: elide;
                 }
             }
 
-            PreviewText {
-                text: root.preview-text;
-                color: Theme.accent-primary;
-                font-size: Theme.preview-font-size-small;
-                overflow: elide;
-            }
-        }
+            // ── Web link preview ──────────────────────────────────────────────
+        if root.preview-clip-type == "link": VerticalLayout {
+                spacing: 6px;
 
-        // ── Code snippet preview ─────────────────────────────────────────
-        // The preview window is an input-transparent Qt tooltip, so a
-        // scrollable view is dead UI; show the text with the same height cap
-        // and truncation fade as other text previews.
+                if root.preview-web-title != "": HorizontalLayout {
+                    spacing: 8px;
+
+                    Image {
+                        source: root.preview-favicon;
+                        width: 16px;
+                        height: 16px;
+                    }
+
+                    PreviewText {
+                        text: root.preview-web-title;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                }
+
+                PreviewText {
+                    text: root.preview-text;
+                    color: Theme.accent-primary;
+                    font-size: Theme.preview-font-size-small;
+                    overflow: elide;
+                }
+            }
+
+            // ── Code snippet preview ─────────────────────────────────────────
+        // Show the text with the same height cap and truncation fade as other
+        // text previews; Edit mode exposes the full content.
         if root.preview-clip-type == "code_snippet": PreviewText {
-            width: parent.width - 24px;
-            text: root.preview-text;
-            font-family: "monospace";
-            wrap: word-wrap;
-        }
-
-        // ── File / folder preview ────────────────────────────────────────
-        if root.shows-file-info: VerticalLayout {
-            spacing: 4px;
-
-            PreviewText {
+                width: parent.width - 24px;
                 text: root.preview-text;
-                overflow: elide;
+                font-family: "monospace";
+                wrap: word-wrap;
             }
 
-            PreviewText {
-                text: root.preview-file-info;
-                color: Theme.fg-secondary;
-                font-size: Theme.preview-font-size-small;
-            }
-        }
+            // ── File / folder preview ────────────────────────────────────────
+        if root.shows-file-info: VerticalLayout {
+                spacing: 4px;
 
-        // ── Text preview (default) ───────────────────────────────────────
+                PreviewText {
+                    text: root.preview-text;
+                    overflow: elide;
+                }
+
+                PreviewText {
+                    text: root.preview-file-info;
+                    color: Theme.fg-secondary;
+                    font-size: Theme.preview-font-size-small;
+                }
+            }
+
+            // ── Text preview (default) ───────────────────────────────────────
         // Falls through for: text, rtf, html, file_text, file_document,
         // file_path, and any future unknown types. These show plain text
         // since the favicon/title pipeline doesn't run for them. If that
@@ -142,8 +151,9 @@ export component PreviewTooltip inherits Rectangle {
             // parent.width is the content box; subtract padding (2 × 12px) for
             // the wrap budget.
             width: parent.width - 24px;
-            text: root.preview-text;
-            wrap: word-wrap;
+                text: root.preview-text;
+                wrap: word-wrap;
+            }
         }
     }
 

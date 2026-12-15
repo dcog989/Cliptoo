@@ -23,7 +23,7 @@
 ### Content
 
 - **Filters:** text, links, images, colors, bookmarks, ++.
-- **Images:** hover previews for all common image formats.
+- **Images:** rich previews for all common image formats in the Preview window.
 - **QR codes:** decode QR images via right-click; copy the text or open the URL.
 - **Colors:** displays color swatch for all CSS formats.
 - **URLs and Files:** fetched titles and favicons; file size, mtime, and type.
@@ -47,7 +47,7 @@
 
 ### Customisation
 
-- Light/Dark/System theme, accent color, fonts, row padding, hover-preview delay and size.
+- Light/Dark/System theme, accent color, fonts, row padding, hover action buttons and preview size.
 
 ### System Integration
 

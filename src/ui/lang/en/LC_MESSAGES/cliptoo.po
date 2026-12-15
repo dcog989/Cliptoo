@@ -426,48 +426,43 @@ msgctxt "DatabasePage"
 msgid "{} / {}"
 msgstr ""
 
-#: src/ui/ui/EditWindow.slint:13
-msgctxt "EditWindow"
-msgid "Edit Clip"
-msgstr ""
-
-#: src/ui/ui/EditWindow.slint:115
-msgctxt "EditWindow"
+#: src/ui/ui/PreviewWindow.slint:115
+msgctxt "PreviewWindow"
 msgid "Toggle code preview"
 msgstr ""
 
-#: src/ui/ui/EditWindow.slint:180
-msgctxt "EditWindow"
+#: src/ui/ui/PreviewWindow.slint:180
+msgctxt "PreviewWindow"
 msgid "Clip content"
 msgstr ""
 
-#: src/ui/ui/EditWindow.slint:211
-msgctxt "EditWindow"
+#: src/ui/ui/PreviewWindow.slint:211
+msgctxt "PreviewWindow"
 msgid "Tags:"
 msgstr ""
 
-#: src/ui/ui/EditWindow.slint:235
-msgctxt "EditWindow"
+#: src/ui/ui/PreviewWindow.slint:235
+msgctxt "PreviewWindow"
 msgid "Tags"
 msgstr ""
 
-#: src/ui/ui/EditWindow.slint:268
-msgctxt "EditWindow"
+#: src/ui/ui/PreviewWindow.slint:268
+msgctxt "PreviewWindow"
 msgid "Discard"
 msgstr ""
 
-#: src/ui/ui/EditWindow.slint:268 src/ui/ui/EditWindow.slint:285
-msgctxt "EditWindow"
+#: src/ui/ui/PreviewWindow.slint:268 src/ui/ui/PreviewWindow.slint:285
+msgctxt "PreviewWindow"
 msgid "Cancel"
 msgstr ""
 
-#: src/ui/ui/EditWindow.slint:285
-msgctxt "EditWindow"
+#: src/ui/ui/PreviewWindow.slint:285
+msgctxt "PreviewWindow"
 msgid "Discard?"
 msgstr ""
 
-#: src/ui/ui/EditWindow.slint:312 src/ui/ui/EditWindow.slint:329
-msgctxt "EditWindow"
+#: src/ui/ui/PreviewWindow.slint:312 src/ui/ui/PreviewWindow.slint:329
+msgctxt "PreviewWindow"
 msgid "Save"
 msgstr ""
 
@@ -751,7 +746,7 @@ msgstr ""
 
 #: src/ui/ui/SettingsPage.slint:276 src/ui/ui/SettingsPage.slint:223
 msgctxt "SettingsPage"
-msgid "Maximum width/height of hover previews"
+msgid "Maximum width/height of image previews"
 msgstr ""
 
 #: src/ui/ui/SettingsPage.slint:289 src/ui/ui/SettingsPage.slint:236
@@ -1610,4 +1605,49 @@ msgstr ""
 #: src/ui/ui/SettingsPage.slint
 msgctxt "SettingsPage"
 msgid "System follows the desktop setting"
+msgstr ""
+
+#: src/ui/ui/ClipItem.slint
+msgctxt "ClipItem"
+msgid "Paste as plain text"
+msgstr ""
+
+#: src/ui/ui/ClipItem.slint
+msgctxt "ClipItem"
+msgid "Remove bookmark"
+msgstr ""
+
+#: src/ui/ui/ClipItem.slint
+msgctxt "ClipItem"
+msgid "Bookmark"
+msgstr ""
+
+#: src/ui/ui/PreviewWindow.slint
+msgctxt "PreviewWindow"
+msgid "Edit"
+msgstr ""
+
+#: src/ui/ui/PreviewWindow.slint
+msgctxt "PreviewWindow"
+msgid "Close"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Show actions on hover"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Show action buttons when hovering a clip row"
+msgstr ""
+
+#: src/ui/ui/ContextMenu.slint
+msgctxt "ContextMenu"
+msgid "Preview/Edit"
+msgstr ""
+
+#: src/ui/ui/ClipItem.slint
+msgctxt "ClipItem"
+msgid "Preview/Edit"
 msgstr ""
