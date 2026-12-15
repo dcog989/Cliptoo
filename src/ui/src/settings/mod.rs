@@ -180,6 +180,17 @@ fn init_settings_properties(
     rewritten
 }
 
+/// Forward the header's About button to the main window, which owns the lazy
+/// About window.
+fn setup_about_forwarding(settings_win: &crate::SettingsWindow, main_ui: &crate::AppWindow) {
+    let main_ui = main_ui.as_weak();
+    settings_win.on_about_clicked(move || {
+        if let Some(ui) = main_ui.upgrade() {
+            ui.invoke_open_about();
+        }
+    });
+}
+
 /// Forward maintenance actions from the settings window to the main window.
 fn setup_maintenance_forwarding(settings_win: &crate::SettingsWindow, main_ui: &crate::AppWindow) {
     let main_ui = main_ui.as_weak();
@@ -208,7 +219,7 @@ fn setup_settings_closing(
     });
 }
 
-/// Show the settings window from the hamburger menu.
+/// Show the settings window from the toolbar button or Ctrl+,.
 fn present_settings(
     win: &crate::SettingsWindow,
     main_ui: &crate::AppWindow,
@@ -243,7 +254,7 @@ fn present_settings(
     });
     win.show().ok();
     // Qt's show() doesn't raise a freshly-shown window; after a popup
-    // (context/hamburger menu) closes it can restart under the main window.
+    // (context/filter menu) closes it can restart under the main window.
     // Raise+activate so Settings always opens on top.
     crate::drag::activate_window(win);
 }
@@ -318,7 +329,7 @@ pub fn register_settings(
 ) {
     let weak_ui = ui.as_weak();
     let slot = slot.clone();
-    ui.on_menu_settings(move || {
+    ui.on_open_settings(move || {
         let Some(ui) = weak_ui.upgrade() else {
             return;
         };
@@ -376,6 +387,7 @@ fn create_settings_window(
         );
     }
     setup_maintenance_forwarding(&settings_win, ui);
+    setup_about_forwarding(&settings_win, ui);
     pickers::setup_clear_accent(
         &settings_win,
         ui,

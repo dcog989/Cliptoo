@@ -593,6 +593,11 @@ msgctxt "SettingsHeader"
 msgid "Back to settings"
 msgstr ""
 
+#: src/ui/ui/SettingsHeader.slint
+msgctxt "SettingsHeader"
+msgid "About Cliptoo"
+msgstr ""
+
 #: src/ui/ui/SettingsHeader.slint:19
 msgctxt "SettingsHeader"
 msgid "Database"
@@ -849,12 +854,7 @@ msgctxt "ShortcutsPage"
 msgid "Move through the filter grid and apply a filter"
 msgstr ""
 
-#: src/ui/ui/ShortcutsPage.slint:126
-msgctxt "ShortcutsPage"
-msgid "Open the main menu"
-msgstr ""
-
-#: src/ui/ui/ShortcutsPage.slint:129
+#: src/ui/ui/ShortcutsPage.slint
 msgctxt "ShortcutsPage"
 msgid "Open Settings"
 msgstr ""
@@ -950,9 +950,9 @@ msgctxt "Toolbar"
 msgid "Search…"
 msgstr ""
 
-#: src/ui/ui/Toolbar.slint:291
+#: src/ui/ui/Toolbar.slint
 msgctxt "Toolbar"
-msgid "Main menu"
+msgid "Settings"
 msgstr ""
 
 #: src/ui/ui/ContextMenu.slint:174 src/ui/ui/ContextMenu.slint:204

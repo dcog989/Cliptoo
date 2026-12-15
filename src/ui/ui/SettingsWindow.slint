@@ -48,6 +48,7 @@ export component SettingsWindow inherits Window {
     callback accent-picker();
     callback font-picker();
     callback database-page-shown();
+    callback about-clicked();
 
     // Restart the toast's auto-dismiss clock after Rust re-shows it.
     public function restart-toast() {
@@ -74,6 +75,9 @@ export component SettingsWindow inherits Window {
                 on-shortcuts-page <=> root.on-shortcuts-page;
                 database-page-shown() => {
                     root.database-page-shown();
+                }
+                about-clicked() => {
+                    root.about-clicked();
                 }
             }
 

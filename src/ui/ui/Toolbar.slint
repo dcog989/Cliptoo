@@ -1,12 +1,12 @@
-// Toolbar.slint — Bottom bar: search input + active-filter icon + hamburger menu.
+// Toolbar.slint — Bottom bar: search input + active-filter icon + settings.
 //
 // Layout:
 //   |────────────────────────────────────────────────────────|
-//   | [Search input field ...........     [filter] [≡]      |
+//   | [Search input field ...........     [filter] [⚙]      |
 //   |────────────────────────────────────────────────────────|
 //
 // [filter] icon of the currently selected clip-type filter; click to toggle filter grid
-// [≡]      hamburger menu (settings, about, ...)
+// [⚙]      settings window (Ctrl+,)
 //
 // Active filter keys: "all" | "bookmarked" | "text" | "link" | "file_path" |
 //                     "file_image" | "color" | "code_snippet" | "folder" |
@@ -20,7 +20,7 @@ import { IconButton } from "IconButton.slint";
 
 export component Toolbar {
     callback toggle-filter-grid();
-    callback menu-clicked();
+    callback settings-clicked();
     // Pointer press on the window drag handle: return focus to the clip list's
     // root scope so no button keeps a focused border.
     callback background-pressed();
@@ -85,11 +85,6 @@ export component Toolbar {
             root.caret-on = !root.caret-on;
         }
     }
-
-    // Window-space top-right corner of the hamburger button, so its popup does
-    // not have to re-derive the toolbar's padding.
-    out property <length> menu-anchor-x: hamburger-button.absolute-position.x + hamburger-button.width;
-    out property <length> menu-anchor-y: hamburger-button.absolute-position.y;
 
     // Report focus transitions on the search field.
     changed search-focused => {
@@ -277,13 +272,13 @@ export component Toolbar {
                 }
             }
 
-            // ── Hamburger menu [5] (settings, about, ...) ─────────
-            hamburger-button := IconButton {
+            // ── Settings [5] ───────────────────────────────────────
+            settings-button := IconButton {
                 hover-feedback: false;
-                icon: @image-url("icons/menu.svg");
-                label: @tr("Main menu");
+                icon: @image-url("icons/settings.svg");
+                label: @tr("Settings");
                 clicked => {
-                    root.menu-clicked();
+                    root.settings-clicked();
                 }
             }
         }

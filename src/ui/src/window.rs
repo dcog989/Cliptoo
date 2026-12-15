@@ -43,7 +43,7 @@ pub fn show_window(ui: &crate::AppWindow) -> Result<(), slint::PlatformError> {
         ui.set_window_visible(true);
         // Activate/focus the window now. Otherwise the first click on a just-
         // shown window is consumed merely focusing it, so controls (e.g. the
-        // hamburger menu) would need a second click.
+        // toolbar buttons) would need a second click.
         crate::drag::activate_window(ui);
         // forward-focus only seeds focus-scope on the window's first-ever
         // activation. Re-anchor it explicitly on every show so a prior
@@ -269,9 +269,9 @@ pub fn setup_close_handlers(
                 return;
             };
 
-            // An open popup (context menu / hamburger / filter) steals the
-            // window's keyboard focus, so the poll can only notice the blur
-            // via OS activation. Close the menu here — it is a separate
+            // An open popup (context menu / filter) steals the window's
+            // keyboard focus, so the poll can only notice the blur via OS
+            // activation. Close the menu here — it is a separate
             // top-level window and would otherwise linger over the desktop
             // after the main window hides.
             if let Some(ui) = weak.upgrade() {

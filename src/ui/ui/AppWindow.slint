@@ -6,7 +6,6 @@
 
 import { MainClipArea } from "MainClipArea.slint";
 import { ContextMenuHost } from "ContextMenuHost.slint";
-import { HamburgerMenuHost } from "HamburgerMenuHost.slint";
 import { FilterPopup } from "FilterPopup.slint";
 import { PreviewWindow } from "PreviewWindow.slint";
 import { ResizeHandles } from "ResizeHandles.slint";
@@ -63,9 +62,9 @@ export component AppWindow inherits Window {
     callback resize-start();               // window resize started (pointer down)
     callback resize-delta(float, float);   // window resize delta from press point
     callback resize-ended();               // window resize ended (pointer up)
-    // ── Hamburger menu callbacks ─────────────────────────────
-    callback menu-settings();
-    callback menu-about();
+    // ── Child-window callbacks ────────────────────────────────
+    callback open-settings();
+    callback open-about();
     // Phase-5 callbacks
     callback transform-clip(int, string);       // id, transform key
     callback send-to-clip(int, int);            // id, app index
@@ -139,12 +138,12 @@ export component AppWindow inherits Window {
     // it can never get stuck true; Rust sets settings-open while the settings
     // window is visible. popup-opening is set by the popup-open handlers so the
     // guard is already true the moment a host popup's show() runs.
-    property <bool> popup-open: root.popup-opening || ctx-menu-host.popup-open || hamburger-host.popup-open || filter-popup.popup-open || root.settings-open || root.about-open || root.preview-open || root.qr-open;
+    property <bool> popup-open: root.popup-opening || ctx-menu-host.popup-open || filter-popup.popup-open || root.settings-open || root.about-open || root.preview-open || root.qr-open;
     property <bool> popup-opening: false;
     // Only the PopupWindow menus (not the Settings/About/Preview child windows).
     // MainClipArea's blur poll keys its popup-open branch off this so blurring
     // while the settings window is open keeps its current behavior.
-    property <bool> popup-windows-open: ctx-menu-host.popup-open || hamburger-host.popup-open || filter-popup.popup-open;
+    property <bool> popup-windows-open: ctx-menu-host.popup-open || filter-popup.popup-open;
     in-out property <bool> settings-open: false;
     in-out property <bool> about-open: false;
     in-out property <bool> preview-open: false;
@@ -204,12 +203,11 @@ export component AppWindow inherits Window {
     public function scroll-selected-into-view() {
         main-clip-area.scroll-selected-into-view();
     }
-    // Closes every PopupWindow menu (context/hamburger/filter) at once. Called
-    // from Rust on blur so a menu can't linger as its own top-level window
-    // after the main window closes to tray.
+    // Closes every PopupWindow menu (context/filter) at once. Called from Rust
+    // on blur so a menu can't linger as its own top-level window after the
+    // main window closes to tray.
     public function close-all-popups() {
         ctx-menu-host.close-all();
-        hamburger-host.close-all();
         filter-popup.close-all();
     }
     // Restart the toast's auto-dismiss clock after Rust re-shows it.
@@ -228,7 +226,7 @@ export component AppWindow inherits Window {
     //  2 = multi-line clip icon and / or bookmarked icon
     //  3 = grab / drag icon
     //  4 = current filter icon, click to popup filter list
-    //  5 = hamburger menu reveals list of icons for Settings, About, etc.
+    //  5 = settings button opens the Settings window
 
     // Clip list + toolbar + all keyboard handling. Clipping Rectangle rounds
     // the window corners on the no-frame window.
@@ -314,20 +312,14 @@ export component AppWindow inherits Window {
             ctx-menu-host.open-at(id, x, y, bookmarked, ctype);
             root.popup-opening = false;
         }
-        open-hamburger-menu() => {
-            root.dismiss-hover-preview();
-            root.popup-opening = true;
-            hamburger-host.show();
-            root.popup-opening = false;
-        }
         open-filter-popup() => {
             root.dismiss-hover-preview();
             root.popup-opening = true;
             filter-popup.show();
             root.popup-opening = false;
         }
-        menu-settings() => {
-            root.menu-settings();
+        open-settings() => {
+            root.open-settings();
         }
     }
 
@@ -380,22 +372,6 @@ export component AppWindow inherits Window {
         }
         merge-selection() => {
             root.merge-selection-ids(root.ctx-selected-ids);
-        }
-    }
-
-    // ── Hamburger menu popup host ────────────────────────────────
-    hamburger-host := HamburgerMenuHost {
-        x: 0px;
-        y: 0px;
-        anchor-x: main-clip-area.menu-anchor-x;
-        anchor-y: main-clip-area.menu-anchor-y;
-        popup-just-closed <=> root.popup-just-closed;
-
-        menu-settings() => {
-            root.menu-settings();
-        }
-        menu-about() => {
-            root.menu-about();
         }
     }
 

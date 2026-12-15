@@ -21,7 +21,7 @@ pub fn register_about(
     let weak_ui = ui.as_weak();
     let slot = slot.clone();
     let suppression = suppression.clone();
-    ui.on_menu_about(move || {
+    ui.on_open_about(move || {
         let Some(ui) = weak_ui.upgrade() else {
             return;
         };
@@ -32,12 +32,11 @@ pub fn register_about(
     });
 }
 
-/// Show the About window from the hamburger menu.
+/// Show the About window from the Settings header info button.
 fn present_about(about_win: &crate::AboutWindow, main_ui: &crate::AppWindow) {
     main_ui.set_about_open(true);
     let _ = about_win.show();
-    // Qt's show() doesn't raise; after the hamburger popup closes the About
-    // window can land under the main window.
+    // Qt's show() doesn't raise; the About window can land under Settings.
     crate::window::raise_after_popup(about_win);
 }
 

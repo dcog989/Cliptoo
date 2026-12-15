@@ -46,7 +46,7 @@ export component MainClipArea inherits Rectangle {
     in property <string> quick-paste-mod-text: "\u{0013}";
     // Blur guards, aggregated/owned by AppWindow (popups are host components).
     in property <bool> popup-open: false;
-    // Only the PopupWindow menus (context/hamburger/filter), excluding the
+    // Only the PopupWindow menus (context/filter), excluding the
     // Settings/About/Edit child windows. The blur poll keys its popup branch
     // off this so blurring while the settings window is open keeps its current
     // behavior.
@@ -57,10 +57,6 @@ export component MainClipArea inherits Rectangle {
     in property <bool> window-active: true;
     in-out property <bool> popup-just-closed: false;
     in property <bool> hover-actions: false;
-
-    // Window-space anchor of the hamburger button, forwarded to the menu host.
-    out property <length> menu-anchor-x: toolbar.menu-anchor-x;
-    out property <length> menu-anchor-y: toolbar.menu-anchor-y;
 
     in-out property <int> selected-index: 0;  // reset by Rust on search/filter change
     in-out property <string> search-text: "";
@@ -89,9 +85,8 @@ export component MainClipArea inherits Rectangle {
     callback close-window();           // ESC pressed
     callback blur-closed();            // window lost focus
     callback open-context-menu(int, float, float, bool, string);  // id, x, y, is-bookmarked, clip-type
-    callback open-hamburger-menu();
     callback open-filter-popup();
-    callback menu-settings();          // Ctrl+, (KDE's Settings shortcut)
+    callback open-settings();          // Toolbar settings icon and Ctrl+,
     callback focus-regained();         // window regained OS focus (e.g. Alt+Tab back in)
 
     // Re-anchors keyboard focus to focus-scope. Called by AppWindow's
@@ -150,20 +145,14 @@ export component MainClipArea inherits Rectangle {
                 }
                 return true;
             }
-            if (e.modifiers.control && e.modifiers.shift) {
-                if (e.text.to-lowercase() == "f") {
-                    root.open-filter-popup();
-                    return true;
-                }
-                if (e.text.to-lowercase() == "m") {
-                    root.open-hamburger-menu();
-                    return true;
-                }
+            if (e.modifiers.control && e.modifiers.shift && e.text.to-lowercase() == "f") {
+                root.open-filter-popup();
+                return true;
             }
             // KDE convention: Ctrl+, opens Settings, also while the search
             // field has focus.
             if (e.modifiers.control && e.text == ",") {
-                root.menu-settings();
+                root.open-settings();
                 return true;
             }
             // ── Navigation ──
@@ -445,7 +434,7 @@ export component MainClipArea inherits Rectangle {
                 }
             }
 
-            // Bottom bar: search + filter icon + hamburger menu
+            // Bottom bar: search + filter icon + settings
             toolbar := Toolbar {
                 // Type-to-search goes through focus-scope, so the caret (and
                 // focused border) follow the first typed key rather than
@@ -461,8 +450,8 @@ export component MainClipArea inherits Rectangle {
                 toggle-filter-grid() => {
                     root.open-filter-popup();
                 }
-                menu-clicked() => {
-                    root.open-hamburger-menu();
+                settings-clicked() => {
+                    root.open-settings();
                 }
                 background-pressed() => {
                     focus-scope.focus();

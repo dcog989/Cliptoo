@@ -1,7 +1,7 @@
 // SettingsHeader.slint — Top bar of the settings window.
 // Page title ("Settings"; "Keyboard shortcuts" or "Database" on a sub-page,
-// preceded by
-// a Back button), plus the shortcut and Database icons that switch pages.
+// preceded by a Back button), plus the shortcut and Database icons that switch
+// pages and the info icon that opens the About window.
 
 import { Theme } from "Theme.slint";
 import { IconButton } from "IconButton.slint";
@@ -11,12 +11,14 @@ export component SettingsHeader {
     in-out property <bool> on-shortcuts-page: false;
 
     callback database-page-shown();
+    callback about-clicked();
 
     // Tooltip text for the header icons (Tooltip.text is styled-text, so @tr
     // is bound here and interpolated through @markdown at the use site).
     private property <string> tip-database: @tr("Database: retention, maintenance, and statistics");
     private property <string> tip-shortcuts: @tr("Shortcuts: hotkeys and keyboard shortcuts");
     private property <string> tip-back: @tr("Back to settings");
+    private property <string> tip-about: @tr("About Cliptoo");
     private property <bool> on-sub-page: root.on-database-page || root.on-shortcuts-page;
     private property <string> sub-page-title: root.on-database-page ? @tr("Database") : @tr("Keyboard shortcuts");
 
@@ -121,6 +123,19 @@ export component SettingsHeader {
 
                 Tooltip {
                     text: @markdown("\{root.tip-database}");
+                }
+            }
+
+            // About icon — opens the About window.
+            about-button := IconButton {
+                icon: @image-url("icons/info.svg");
+                label: root.tip-about;
+                clicked => {
+                    root.about-clicked();
+                }
+
+                Tooltip {
+                    text: @markdown("\{root.tip-about}");
                 }
             }
         }

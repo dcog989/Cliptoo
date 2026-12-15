@@ -90,7 +90,7 @@ extern "C" void cliptoo_clamp_preview(void* child_ptr, void* parent_ptr) {
 }
 
 // Raise and activate the window so the first click isn't consumed just
-// focusing it (e.g. the hamburger menu needing two clicks). On Wayland,
+// focusing it (e.g. a toolbar button needing two clicks). On Wayland,
 // activation is subject to the compositor's focus-stealing policy.
 extern "C" void cliptoo_activate_window(void* widget_ptr) {
     auto* widget = static_cast<QWidget*>(widget_ptr);
