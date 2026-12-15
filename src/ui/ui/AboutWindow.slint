@@ -50,6 +50,10 @@ component AboutRow {
     in property <string> label;
     in property <bool> fill: false;
 
+    // Fill the wrapper component's width: inside its implicit root an unset
+    // width would center the layout at its preferred size.
+    width: 100%;
+
     HorizontalLayout {
         spacing: 32px;
         alignment: root.fill ? LayoutAlignment.stretch : LayoutAlignment.start;

@@ -29,6 +29,10 @@ export component PreviewWindow inherits Window {
     // edits write back. A one-way init would be broken by the first edit and
     // then leak the previous clip's tags into the next one.
     in-out property <string> initial-tags: "";
+    // Values captured when the clip was opened, compared against the live
+    // fields to decide whether anything actually changed.
+    in property <string> original-content: "";
+    in property <string> original-tags: "";
     in property <string> clip-type: "text";
     in property <string> meta-info: "";   // "1.4 KB · 320 chars" etc.
     in property <bool> editing: true;
@@ -176,7 +180,8 @@ export component PreviewWindow inherits Window {
                                 page-height: edit-scroll.visible-height;
                                 accessible-label: @tr("Clip content");
                                 edited => {
-                                    root.dirty = true;
+                                    root.dirty = content-edit.text != root.original-content
+                                        || root.initial-tags != root.original-tags;
                                     root.confirm-cancel = false;
                                 }
                             }
@@ -252,7 +257,8 @@ export component PreviewWindow inherits Window {
                                 vertical-alignment: center;
                                 accessible-label: @tr("Tags");
                                 edited => {
-                                    root.dirty = true;
+                                    root.dirty = root.edit-content != root.original-content
+                                        || tags-edit.text != root.original-tags;
                                     root.confirm-cancel = false;
                                 }
                                 accepted => {

@@ -445,7 +445,9 @@ fn open_clip_window(
                 return;
             };
             edit.set_clip_id(id);
+            edit.set_original_content(edit_content.clone().into());
             edit.set_edit_content(edit_content.into());
+            edit.set_original_tags(tags.clone().into());
             edit.set_initial_tags(tags.into());
             edit.set_clip_type(clip_type.clone().into());
             edit.set_meta_info(meta.into());
