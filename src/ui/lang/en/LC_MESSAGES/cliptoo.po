@@ -1224,6 +1224,11 @@ msgstr ""
 
 #: src/ui/ui/Translations.slint
 msgctxt "Translations"
+msgid "Cliptoo accent color"
+msgstr ""
+
+#: src/ui/ui/Translations.slint
+msgctxt "Translations"
 msgid "The action did not finish. Try again."
 msgstr ""
 

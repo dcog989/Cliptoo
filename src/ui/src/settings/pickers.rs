@@ -209,11 +209,19 @@ pub(super) fn setup_accent_picker(
             let c = win.global::<crate::SettingsValues>().get_s_accent_color();
             format!("#{:02X}{:02X}{:02X}", c.red(), c.green(), c.blue())
         });
+        let title = sw
+            .upgrade()
+            .map(|win| {
+                win.global::<crate::Translations>()
+                    .get_accent_picker_title()
+                    .to_string()
+            })
+            .unwrap_or_else(|| "Cliptoo accent".to_string());
         let request = ACCENT_PICKER_REQUEST.fetch_add(1, Ordering::Relaxed) + 1;
         if let Err(e) = slint::spawn_local(async move {
             let result = tokio::task::spawn_blocking(move || {
                 let mut cmd = std::process::Command::new("kdialog");
-                cmd.arg("--title").arg("Cliptoo accent color");
+                cmd.arg("--title").arg(title);
                 if let Some(current) = current.as_deref() {
                     cmd.arg("--default").arg(current);
                 }
