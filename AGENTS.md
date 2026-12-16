@@ -4,7 +4,7 @@
 
 - Name: Cliptoo
 - Description: native background clipboard manager for Wayland / KDE Plasma 6.
-- Tech: Rust 2024 workspace — `cliptoo-core` (lib) + `cliptoo` (bin). SQLite/FTS5 (`rusqlite`, bundled), Slint (Qt backend), Tokio, `wl-clipboard-rs` capture, `enigo` paste, `zbus` / `ashpd` for tray and portal hotkeys (`org.freedesktop.portal.GlobalShortcuts`).
+- Tech: Rust 2024 workspace — `cliptoo-core` (lib) + `cliptoo` (bin). SQLite/FTS5 (`rusqlite`, bundled), Slint (Qt backend, SystemTrayIcon), Tokio, `wl-clipboard-rs` capture, `evdev`/uinput paste, `zbus` / `ashpd` for D-Bus integration and portal hotkeys (`org.freedesktop.portal.GlobalShortcuts`).
 
 ### Environment
 
@@ -15,7 +15,7 @@
 ### Key Files
 
 - `src/core/src/` — cliptoo-core: `content/` parser + classifier, `db/` (schema, queries, pool), `settings.rs`, `logger.rs`, `maintenance/`, `color/`, `export.rs`, `transform.rs`.
-- `src/ui/src/` — binary and OS integration: `main.rs` (wiring), `hotkeys/` (portal), `drag.rs` (only `unsafe`), `clipboard/`, `settings/`, `theme/`.
+- `src/ui/src/` — binary and OS integration: `main.rs` (wiring), `actions/` (paste, delete, merge, reorder callbacks), `preview.rs`, `edit.rs`, `helpers.rs`, `hotkeys/` (portal), `drag.rs` (only `unsafe`), `clipboard/`, `settings/`, `theme/`.
 - `src/ui/ui/*.slint` — windows and components; Rust types come from `build.rs` (`include_modules!`).
 - `src/ui/lang/en/LC_MESSAGES/cliptoo.po` — translations; edit by hand (see Gotchas: never run `just translations`).
 - `src/core/tests/` — integration tests (temp dirs, no fixtures).
@@ -23,7 +23,7 @@
 
 ### Workflow
 
-- Check: `just check` (format check, clippy, tests, build, workflow lint)
+- Check: `just check` (typos, clippy, format check, conventions, tests, build, workflow lint)
 - Install: `just install` (runs sudo; confirm first)
 - Dev: `just run`
 - Format: `just format` (Rust and Slint)

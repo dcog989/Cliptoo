@@ -19,7 +19,7 @@
 - **Paste:** Enter pastes via an `evdev` virtual keyboard; optional plain-text mode.
 - **Global Hotkey:** toggle the window via keyboard shortcut (default `Ctrl+Alt+Q`).
 - **Action Shortcuts:** assign in-app keys to clip actions and Format transforms in Settings → Shortcuts.
-- **Quick Paste:** hold Right Alt and press `1`–`9`.
+- **Quick Paste:** hold Right Alt (default, configurable) and press `1`–`9`.
 
 ### Content
 
@@ -29,16 +29,16 @@
 - **Colors:** displays color swatch for all CSS formats.
 - **URLs and Files:** fetched titles and favicons; file size, mtime, and type.
 - **Tags:** `##`-prefixed search.
-- **Code:** monospace view toggle for code clips.
+- **Code:** code clips preview in a monospace font.
 
 ### Organization & Tools
 
 - **Bookmarks:** exempt from auto-cleanup.
-- **Multi-select:** Ctrl+click, Shift+click, Ctrl+A to select; Enter pastes the selection joined into one payload, Delete removes it (double click safeguard).
-- **Merge:** multi-select then Ctrl+M (or right-click → Merge Selected) joins into one clip.
+- **Multi-select:** Ctrl+click, Shift+click, Ctrl+A to select; Enter, click, or the context menu pastes the selection joined into one payload; Delete removes it (double click safeguard).
+- **Merge:** multi-select then Ctrl+M (or right-click → Merge selected) joins into one clip.
 - **Reordering:** move clips up/down or top/bottom.
 - **Transforms:** `upper`, `lower`, `camel`, `kebab`, `snake`, `trim`, `timestamp`, ++.
-- **Send To / Compare:** specify external apps or a diff tool.
+- **Send To:** send clips to configured external apps.
 
 ### Storage & Maintenance
 
