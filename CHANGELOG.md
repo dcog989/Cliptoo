@@ -3,6 +3,137 @@
 Version history of notable project changes, using [conventional commits](https://www.conventionalcommits.org/):
 
 - - -
+## v2.25.0 - 2026-12-16
+#### Features
+- (**image**) decode TIFF and AVIF previews, evict stale placeholders - (8c12811) - dcog989
+- (**settings**) trim whitespace on every paste - (57ab465) - dcog989
+- (**settings**) use one font size for the clip list and preview window - (92e467e) - dcog989
+- (**settings**) split hover actions into per-action checkboxes - (62072f9) - dcog989
+- (**settings**) tabbed header, refined layout, fixed scrollbar function - (fdcf8ef) - dcog989
+- (**settings**) make favicon fetching optional - (4fe1756) - dcog989
+- (**stats**) show bookmarked clip count in database statistics - (992359c) - dcog989
+- (**ui**) add Trim whitespace option to clip context menu - (9f3bba8) - dcog989
+- (**ui**) assignable shortcuts - (70efca2) - dcog989
+- (**ui**) add Open in default app to clip context menu - (ba6528e) - dcog989
+- (**ui**) add tooltips to main window controls - (d1e4cf7) - dcog989
+- (**ui**) use t, T and hand icons for paste and drag controls - (49484fc) - dcog989
+- (**ui**) replace hamburger menu with settings button and move About to settings header - (49e160a) - dcog989
+- (**ui**) unify preview and edit into one hover-shown Preview window - (9df5352) - dcog989
+- (**ui**) make Ctrl+Home/End jump the clip list from search - (8a449bf) - dcog989
+- (**ui**) show a caret and magnifier in the search field once typing starts - (f9bab47) - dcog989
+#### Bug Fixes
+- (**about**) ignore stale copy-status completions - (b20c045) - dcog989
+- (**clipboard**) latch stalled reads, keep newest snapshot and split ingest - (6fcedce) - dcog989
+- (**color**) clamp bare okhsl alpha above one - (eb04de2) - dcog989
+- (**content**) preserve paths, multiline flags and bound memory - (2524943) - dcog989
+- (**content**) keep text when stripping html and rtf - (1565579) - dcog989
+- (**context-menu**) position submenus against the screen bounds - (7e03651) - dcog989
+- (**core**) discard rich text with no visible content - (e664b13) - dcog989
+- (**core**) capitalise sentence after leading punctuation - (6169f4f) - dcog989
+- (**core**) preserve tracker state during temp stale sweep - (71e2bb3) - dcog989
+- (**core**) refresh trim flags when a re-copied clip is bumped - (d6fff17) - dcog989
+- (**core**) pass empty usvg resolvers when parsing SVG icons - (f57aff2) - dcog989
+- (**dbus**) serialize shared session connection creation - (f4bca30) - dcog989
+- (**edit**) clear dirty state when content and tags return to original - (80fe7fc) - dcog989
+- (**edit**) serialize saves and ignore stale completions - (d4fb2aa) - dcog989
+- (**editor**) scroll long lines in preview mode - (bb525c1) - dcog989
+- (**export**) keep import off the DB lock and pin state explicit - (dcf0cb8) - dcog989
+- (**favicon**) serialize failure ledger and clear counts on hover success - (86dc808) - dcog989
+- (**favicon**) bound link fetches and restore root-icon fallback - (ba8a734) - dcog989
+- (**filter**) start keyboard selection from the first cell - (14efbd7) - dcog989
+- (**format**) strip rich-text markup before transforming - (b4d2fdd) - dcog989
+- (**hotkeys**) harden portal binding and key translation - (55a7664) - dcog989
+- (**image**) write SVG thumbs atomically and decode once per ingest - (82cd61a) - dcog989
+- (**maintenance**) honor keep signals and harden cleanup - (12a3f58) - dcog989
+- (**menus**) fix context menu state, layout and send-to lookup - (ddbbd4b) - dcog989
+- (**paste**) group suppression and retry uinput startup - (a7fa727) - dcog989
+- (**preview**) show text file path and info below content, various fixes - (0b31e9c) - dcog989
+- (**preview**) hide tooltip so later hovers are visible - (d3c461f) - dcog989
+- (**preview**) make tooltip content readable and APCA-contrasted - (313d173) - dcog989
+- (**preview**) bound tooltips and key link favicons by the full URL - (2de3a90) - dcog989
+- (**qr**) translate result count and clear stale results - (2557510) - dcog989
+- (**qr**) bound decoding and guard stale results - (65b531f) - dcog989
+- (**settings**) keep window above the main window - (17adabc) - dcog989
+- (**settings**) lock settings above the main window - (13aad1c) - dcog989
+- (**settings**) raise max clips ceiling to 10000 - (6c71349) - dcog989
+- (**settings**) confirm destructive maintenance actions with scope - (3ffd1a4) - dcog989
+- (**settings**) harden parsing, persistence and live apply - (b1daec4) - dcog989
+- (**settings**) persist defaults after an unreadable settings file - (6f39f71) - dcog989
+- (**source-app**) reinstall tracker after KWin restart and verify run - (2f83b58) - dcog989
+- (**taplo**) match excludes in nested directories - (d604218) - dcog989
+- (**theme**) read kdeglobals live and test its parsers - (21339f6) - dcog989
+- (**theme**) enforce accent contrast on every surface and fill - (3482b94) - dcog989
+- (**toast**) block click-through, restart timer, and add keyboard access - (63c7ef3) - dcog989
+- (**ui**) keep preview text scrollbars always visible - (68325e5) - dcog989
+- (**ui**) confirm hover overlay delete on second click - (a91008b) - dcog989
+- (**ui**) keep currentColor SVG previews visible on dark backgrounds - (b2fef6b) - dcog989
+- (**ui**) stop row activation when clicking hover action buttons - (13d730e) - dcog989
+- (**ui**) paste all selected clips instead of the cursor row - (5cd6adf) - dcog989
+- (**ui**) dismiss tooltips on press, deactivation, and hide - (5946971) - dcog989
+- (**ui**) show focus rings for keyboard focus only - (777bba0) - dcog989
+- (**ui**) clear preview state when the main window hides - (dea203d) - dcog989
+- (**ui**) use a serif T for the rich text icon - (23ee5c7) - dcog989
+- (**ui**) toggle filter grid closed on second icon click - (bd6df0d) - dcog989
+- (**ui**) clear settings button focus after closing settings - (b4024f4) - dcog989
+- (**ui**) add en-GB translation catalog for British spellings - (d5eaa7c) - dcog989
+- (**ui**) color clip type icons when color coding is enabled - (42cabd9) - dcog989
+- (**ui**) vertically center clip hover action icons - (424baf6) - dcog989
+- (**ui**) route Home/End to search and navigation to clip list - (f7b99f1) - dcog989
+- (**ui**) scroll reordered clips into view on refresh path - (9cd533c) - dcog989
+- (**ui**) fix scrollbar drag and resize handle conflicts - (7a0d02c) - dcog989
+- (**ui**) keep main-window shortcuts, selection and hover state in sync - (16a1bfc) - dcog989
+- (**ui**) make hide, delete and quit paths keep state consistent - (f642372) - dcog989
+- (**ui**) remove generated AppImage entry when a package install exists - (e57614f) - dcog989
+- (**ui**) repair the About release update check - (c3f72f5) - dcog989
+- (**ui**) harden list refresh, search and link preview safety - (815c32c) - dcog989
+- (**ui**) clear multi-selection after in-place row removal - (7fe4c7c) - dcog989
+#### Documentation
+- update screenshots - (85aab95) - dcog989
+- align README and AGENTS with current implementation - (76e08d0) - dcog989
+- update stale module paths after the split - (e0c026f) - dcog989
+#### Tests
+- (**core**) cover color round trip and SVG raster sizing - (24df6b3) - dcog989
+- (**core**) cover rich-text/file filters and the snippet size cap - (997f7dd) - dcog989
+#### Build system
+- (**deps**) bump taiki-e/install-action from 2.90.11 to 2.90.16 - (25ed85c) - dependabot[bot]
+- (**deps**) bump actions/setup-go from 7.0.0 to 7.1.0 - (1654101) - dependabot[bot]
+#### Refactoring
+- (**cache**) derive cache-key prefixes through image::hash_key - (2d4e515) - dcog989
+- (**clipboard**) extract rendition probe plan and cover it - (2088855) - dcog989
+- (**context-menu**) reorder menu actions - (7868493) - dcog989
+- (**core**) move stats SQL into db queries - (c746250) - dcog989
+- (**core**) name the history cap and clip getter for their jobs - (d6cca77) - dcog989
+- (**toolbar**) collapse repeated grip dots into loops - (2ec2447) - dcog989
+- (**ui**) move paste and format to top of context menu - (8b354e3) - dcog989
+- (**ui**) move hover actions group to bottom of Function page - (ddfd8b7) - dcog989
+- (**ui**) split preview hover state from clip loading - (b1c36c9) - dcog989
+- (**ui**) use shared styling bases instead of per-element styles - (6a0b755) - dcog989
+- (**ui**) share child-window theme init and raise - (7995419) - dcog989
+- (**ui**) share popup scaffolding and menu navigation - (5bfc85a) - dcog989
+- (**ui**) share one focusable button and clear focus natively - (c69576a) - dcog989
+- (**ui**) extract and test clear-history undo cancellation - (bb922d1) - dcog989
+- (**ui**) reuse shared session bus for file dialogs - (13134fa) - dcog989
+- split oversized action, hotkey, favicon, query, and settings UI files - (7067240) - dcog989
+- remove unreachable clip compare feature - (da4e744) - dcog989
+#### Miscellaneous Chores
+- (**deps**) bump taiki-e/install-action from 2.90.16 to 2.91.1 - (99c7fd0) - dependabot[bot]
+- (**deps**) trim crate features and unused system dependencies - (ec8a75d) - dcog989
+- (**deps**) set dependabot commit prefix - (b4c6515) - dcog989
+- (**i18n**) remove stale PreviewWindow catalog entry - (dd246fb) - dcog989
+- (**template**) exclude .copier-answers.yml from yamlfmt - (8f1f6ba) - dcog989
+- (**ui**) rename launch hotkey label to open main window - (40a8061) - dcog989
+- updates - (481d25a) - dcog989
+- updates - (d49ddd6) - dcog989
+- format - (3adcd7b) - dcog989
+- updates - (324e49d) - dcog989
+- updates - (566f48a) - dcog989
+- slint format - (92fcdf6) - dcog989
+#### Style
+- (**ui**) redraw text icons with Noto Serif glyphs - (7972dac) - dcog989
+- (**ui**) remove stray blank line - (e91200d) - dcog989
+
+- - -
+
 ## v2.24.4 - 2026-12-04
 #### Bug Fixes
 - (**about**) collapse nested if to satisfy clippy - (dbf540e) - dcog989
