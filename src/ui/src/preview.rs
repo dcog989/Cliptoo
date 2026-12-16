@@ -304,6 +304,18 @@ fn spawn_image_info(ctx: &PreviewContext<'_>, path: String) {
     });
 }
 
+/// Load a cached preview file. SVG caches are sanitised on load so legacy
+/// copies with `currentColor` stay visible on dark backgrounds.
+fn load_cached_preview(path: &Path) -> slint::Image {
+    if path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("svg"))
+    {
+        return crate::thumbnail_cache::load_svg_image(path).unwrap_or_default();
+    }
+    slint::Image::load_from_path(path).unwrap_or_default()
+}
+
 /// Preview for a file-image clip: the stored preview WebP/SVG if present,
 /// otherwise generate it in the background and load the result when ready.
 fn show_image_preview(ctx: &PreviewContext<'_>) {
@@ -327,10 +339,10 @@ fn show_image_preview(ctx: &PreviewContext<'_>) {
     let preview_webp = td.join(format!("{prefix}_preview.webp"));
     let preview_svg = td.join(format!("{prefix}_preview.svg"));
     if preview_webp.exists() {
-        let img = slint::Image::load_from_path(&preview_webp).unwrap_or_default();
+        let img = load_cached_preview(&preview_webp);
         preview.set_preview_image(img);
     } else if preview_svg.metadata().is_ok_and(|m| m.len() > 0) {
-        let img = slint::Image::load_from_path(&preview_svg).unwrap_or_default();
+        let img = load_cached_preview(&preview_svg);
         preview.set_preview_image(img);
     } else {
         let file_path = first_path.clone();
@@ -371,7 +383,7 @@ fn show_image_preview(ctx: &PreviewContext<'_>) {
                 if generation_cell.load(Ordering::Relaxed) != generation {
                     return;
                 }
-                let img = slint::Image::load_from_path(&preview_path).unwrap_or_default();
+                let img = load_cached_preview(&preview_path);
                 preview.set_preview_image(img);
             });
         });

@@ -54,11 +54,20 @@ const SVG_RENDER_SIZE: u32 = 1024;
 /// legible on both light and dark themes.
 const SVG_CURRENT_COLOR_FALLBACK: &str = "#888888";
 
-/// Bytes to feed the SVG rasteriser for a source clip's thumbnail. Only the
-/// rendering copy substitutes `currentColor`; the stored clip content keeps
-/// the original markup so a paste re-offers it unchanged.
+/// Bytes to feed the SVG rasteriser for a source clip's thumbnail, or for a
+/// cached SVG file (which may already contain `currentColor`). Only the
+/// rendering copy substitutes `currentColor`; the stored clip content keeps the
+/// original markup so a paste re-offers it unchanged.
 pub fn svg_thumbnail_bytes(svg: &str) -> Vec<u8> {
-    svg.replace("currentColor", SVG_CURRENT_COLOR_FALLBACK)
+    svg_bytes_with_color_fallback(svg.as_bytes())
+}
+
+/// Byte-slice form for cached SVG files read from disk. `currentColor` is
+/// resolved to a mid-grey so alpha-mask-style icons stay visible on both light
+/// and dark preview backgrounds.
+pub fn svg_bytes_with_color_fallback(data: &[u8]) -> Vec<u8> {
+    String::from_utf8_lossy(data)
+        .replace("currentColor", SVG_CURRENT_COLOR_FALLBACK)
         .into_bytes()
 }
 
@@ -523,9 +532,11 @@ fn make_placeholder(size: u32) -> image::DynamicImage {
 
 /// Write thumbnails for a `FileImage` clip backed by an on-disk file.
 ///
-/// * **SVG** – a valid file is copied directly to `{hash}.svg` /
-///   `{hash}_preview.svg` so Slint can load it natively. An invalid or empty
-///   SVG falls back to the placeholder, like the undecodable formats below.
+/// * **SVG** – a valid file is copied to `{hash}.svg` /
+///   `{hash}_preview.svg` with `currentColor` replaced by a mid-grey so
+///   alpha-mask icons remain visible on dark and light backgrounds; Slint then
+///   loads them natively. An invalid or empty SVG falls back to the
+///   placeholder, like the undecodable formats below.
 /// * **PSD, XCF, RAW, …** – a generic gradient placeholder is written as WebP
 ///   since the `image` crate cannot decode these.
 /// * **All other formats** – decoded and written as WebP (same as
@@ -564,16 +575,19 @@ pub fn store_both_thumbnails_for_file(
                 let _ = std::fs::remove_file(&preview_svg);
                 return write_placeholder_pair(&thumb_webp, &preview_webp, preview_max_dim);
             }
+            let render_data = svg_bytes_with_color_fallback(&data);
             if thumb_svg.exists() {
                 touch_modified(&thumb_svg);
             } else {
-                write_via_temp(&thumb_svg, |file| file.write_all(&data).map_err(Into::into))?;
+                write_via_temp(&thumb_svg, |file| {
+                    file.write_all(&render_data).map_err(Into::into)
+                })?;
             }
             if preview_svg.exists() {
                 touch_modified(&preview_svg);
             } else {
                 write_via_temp(&preview_svg, |file| {
-                    file.write_all(&data).map_err(Into::into)
+                    file.write_all(&render_data).map_err(Into::into)
                 })?;
             }
             Ok(())

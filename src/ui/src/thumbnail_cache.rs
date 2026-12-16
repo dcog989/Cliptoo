@@ -62,6 +62,15 @@ impl Default for ImageLru {
     }
 }
 
+/// Load an SVG cache file with `currentColor` substituted so legacy caches
+/// written verbatim are also legible on dark backgrounds. Must be called on
+/// the UI thread.
+pub(crate) fn load_svg_image(path: &Path) -> Option<Image> {
+    let data = std::fs::read(path).ok()?;
+    let sanitized = cliptoo_core::image::svg_bytes_with_color_fallback(&data);
+    Image::load_from_svg_data(&sanitized).ok()
+}
+
 fn load_thumbnail(thumbnails_dir: &Path, hash: &str) -> Option<Image> {
     let key = hash_key(hash)?;
     let webp = thumbnails_dir.join(format!("{key}.webp"));
@@ -72,7 +81,7 @@ fn load_thumbnail(thumbnails_dir: &Path, hash: &str) -> Option<Image> {
     // A 0-byte SVG (a copied empty source file from before validation was
     // added) would make Slint log a parse error; treat it as absent.
     if svg.metadata().is_ok_and(|m| m.len() > 0) {
-        return Image::load_from_path(&svg).ok();
+        return load_svg_image(&svg);
     }
     None
 }
