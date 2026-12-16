@@ -162,6 +162,31 @@ export component SettingsPage inherits ScrollArea {
                 }
             }
 
+            IntRow {
+                label: @tr("Max clips");
+                tooltip-text: @tr("Maximum number of non-bookmarked clips kept in history, 0 = keep all");
+                value <=> SettingsValues.s-max-clips;
+                min-val: 0;
+                max-val: 10000;
+                step: 100;
+                committed(v) => {
+                    root.setting-changed("max_clips", "\{v}");
+                }
+            }
+
+            IntRow {
+                label: @tr("Max age");
+                tooltip-text: @tr("Automatically remove clips older than this many days. 0 = keep forever");
+                value <=> SettingsValues.s-max-age-days;
+                min-val: 0;
+                max-val: 3650;
+                step: 5;
+                unit: " days";
+                committed(v) => {
+                    root.setting-changed("max_age_days", "\{v}");
+                }
+            }
+
             SettingsGroup {
                 label: @tr("Show actions on hover");
                 tooltip-text: @tr("Show action buttons when hovering a clip row");
@@ -213,31 +238,6 @@ export component SettingsPage inherits ScrollArea {
                             root.setting-changed("hover_action_open_default", v ? "true" : "false");
                         }
                     }
-                }
-            }
-
-            IntRow {
-                label: @tr("Max clips");
-                tooltip-text: @tr("Maximum number of non-bookmarked clips kept in history, 0 = keep all");
-                value <=> SettingsValues.s-max-clips;
-                min-val: 0;
-                max-val: 10000;
-                step: 100;
-                committed(v) => {
-                    root.setting-changed("max_clips", "\{v}");
-                }
-            }
-
-            IntRow {
-                label: @tr("Max age");
-                tooltip-text: @tr("Automatically remove clips older than this many days. 0 = keep forever");
-                value <=> SettingsValues.s-max-age-days;
-                min-val: 0;
-                max-val: 3650;
-                step: 5;
-                unit: " days";
-                committed(v) => {
-                    root.setting-changed("max_age_days", "\{v}");
                 }
             }
         }
