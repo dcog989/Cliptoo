@@ -31,6 +31,12 @@ pub fn dismiss_tooltips<C: ComponentHandle + 'static>(ui: &C) {
 /// Hide the main window. Also clears `window-visible`, which stops the
 /// blur-detection poll (AppWindow.slint `focus-poll` is gated on it).
 pub fn hide_window(ui: &crate::AppWindow) {
+    // Settings is a modal transient of main. Unmapping main while it is open
+    // drops the Wayland transient relationship, so the next show maps main
+    // above Settings. Keep main mapped until Settings closes.
+    if ui.get_settings_open() {
+        return;
+    }
     dismiss_tooltips(ui);
     crate::actions::close_preview();
     ui.set_window_visible(false);
@@ -57,6 +63,10 @@ pub fn hide_window(ui: &crate::AppWindow) {
 /// `window-visible`. Returns the `show` result so callers can propagate
 /// platform errors.
 pub fn show_window(ui: &crate::AppWindow) -> Result<(), slint::PlatformError> {
+    // Never activate main over its open modal Settings window.
+    if ui.get_settings_open() {
+        return Ok(());
+    }
     // A Preview window cannot be open while the main window was hidden; clear
     // any stale preview state so its scrim cannot survive into this show.
     crate::actions::close_preview();
@@ -108,6 +118,11 @@ pub fn minimize_for_paste(ui: &crate::AppWindow) {
 /// merely un-iconified (verified from the Qt Wayland log: every re-map comes
 /// back `WindowActive`).
 pub fn summon_window(ui: &crate::AppWindow) {
+    // Re-mapping main would drop Settings' transient parent and put main above
+    // it; leave the modal Settings window on top instead.
+    if ui.get_settings_open() {
+        return;
+    }
     if ComponentHandle::window(ui).is_visible() {
         crate::actions::close_preview();
         ui.set_window_visible(false);
@@ -126,6 +141,11 @@ pub fn summon_window(ui: &crate::AppWindow) {
 /// Toggle the main window's visibility: hide when visible, show when hidden.
 /// Shared by the global-hotkey and system-tray handlers.
 pub fn toggle_window(ui: &crate::AppWindow) {
+    // Settings is modal to main; toggling main underneath it would either
+    // orphan Settings or raise main above it.
+    if ui.get_settings_open() {
+        return;
+    }
     if ComponentHandle::window(ui).is_visible() {
         hide_window(ui);
     } else {
