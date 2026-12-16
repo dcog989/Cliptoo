@@ -316,78 +316,72 @@ async fn main() -> Result<()> {
     }
 
     // ── System tray ────────────────────────────────────────────────────
-    // The tray is optional: it is the last-resort surface, so the user can
-    // turn it off. Without a tray the window can never hide, or it would be
-    // unreachable (see the close handlers).
+    // The tray is always attempted: it is the only way to reach the window
+    // while hidden. If creation or showing fails, the window never hides (see
+    // the close handlers).
     let mut _tray = None;
     let quit_in_progress = std::rc::Rc::new(std::cell::Cell::new(false));
-    if settings.borrow().show_tray_icon {
-        match CliptooTray::new() {
-            Ok(tray) => {
-                {
-                    let win = ui.as_weak();
-                    tray.on_toggle_window(move || {
-                        if let Some(w) = win.upgrade() {
-                            window::toggle_window(&w);
-                        }
-                    });
-                }
-
-                // Quit via the event loop so `main` returns cleanly: the log
-                // guard is flushed on drop and the "Cliptoo exiting" line is
-                // emitted, instead of a hard exit that skips teardown.
-                let quit_settings = settings.clone();
-                let quit_settings_path = dirs.settings_path.clone();
-                let quit_ui = ui.as_weak();
-                let quit_guard = quit_in_progress.clone();
-                tray.on_quit_app(move || {
-                    if quit_guard.replace(true) {
-                        return;
-                    }
-                    // Persist the live window size and settings before the
-                    // event loop stops, or the last edit is lost on quit.
-                    if let Some(win) = quit_ui.upgrade() {
-                        window::save_current_size(&win, &quit_settings);
-                    }
-                    let _ = quit_settings.borrow().save(&quit_settings_path);
-                    match crate::actions::take_pending_delete_for_quit() {
-                        Some((db, ids)) => {
-                            let ui_for_quit = quit_ui.clone();
-                            tokio::spawn(async move {
-                                if let Err(e) =
-                                    crate::actions::delete_clips_from_db(&db, &ids).await
-                                {
-                                    tracing::error!("quit delete failed: {e:#}");
-                                }
-                                let _ = ui_for_quit.upgrade_in_event_loop(|_| {
-                                    let _ = slint::quit_event_loop();
-                                });
-                            });
-                        }
-                        None => {
-                            let _ = slint::quit_event_loop();
-                        }
+    match CliptooTray::new() {
+        Ok(tray) => {
+            {
+                let win = ui.as_weak();
+                tray.on_toggle_window(move || {
+                    if let Some(w) = win.upgrade() {
+                        window::toggle_window(&w);
                     }
                 });
+            }
 
-                // Slint 1.18 reports a missing system tray backend from show().
-                // Only keep the tray when it actually appeared: otherwise
-                // start_hidden below would hide the window behind a tray icon
-                // that isn't there, leaving the app unreachable.
-                match tray.show() {
-                    Ok(()) => {
-                        tray_available.set(true);
-                        _tray = Some(tray);
+            // Quit via the event loop so `main` returns cleanly: the log
+            // guard is flushed on drop and the "Cliptoo exiting" line is
+            // emitted, instead of a hard exit that skips teardown.
+            let quit_settings = settings.clone();
+            let quit_settings_path = dirs.settings_path.clone();
+            let quit_ui = ui.as_weak();
+            let quit_guard = quit_in_progress.clone();
+            tray.on_quit_app(move || {
+                if quit_guard.replace(true) {
+                    return;
+                }
+                // Persist the live window size and settings before the
+                // event loop stops, or the last edit is lost on quit.
+                if let Some(win) = quit_ui.upgrade() {
+                    window::save_current_size(&win, &quit_settings);
+                }
+                let _ = quit_settings.borrow().save(&quit_settings_path);
+                match crate::actions::take_pending_delete_for_quit() {
+                    Some((db, ids)) => {
+                        let ui_for_quit = quit_ui.clone();
+                        tokio::spawn(async move {
+                            if let Err(e) = crate::actions::delete_clips_from_db(&db, &ids).await {
+                                tracing::error!("quit delete failed: {e:#}");
+                            }
+                            let _ = ui_for_quit.upgrade_in_event_loop(|_| {
+                                let _ = slint::quit_event_loop();
+                            });
+                        });
                     }
-                    Err(e) => {
-                        tracing::warn!("System tray unavailable, keeping the window visible: {e}")
+                    None => {
+                        let _ = slint::quit_event_loop();
                     }
                 }
+            });
+
+            // Slint 1.18 reports a missing system tray backend from show().
+            // Only keep the tray when it actually appeared: otherwise
+            // start_hidden below would hide the window behind a tray icon
+            // that isn't there, leaving the app unreachable.
+            match tray.show() {
+                Ok(()) => {
+                    tray_available.set(true);
+                    _tray = Some(tray);
+                }
+                Err(e) => {
+                    tracing::warn!("System tray unavailable, keeping the window visible: {e}")
+                }
             }
-            Err(e) => tracing::warn!("System tray unavailable (app will still work): {e}"),
         }
-    } else {
-        info!("system tray icon disabled in settings");
+        Err(e) => tracing::warn!("System tray unavailable (app will still work): {e}"),
     }
 
     // Start closed to tray. Only fall back to showing the window when the

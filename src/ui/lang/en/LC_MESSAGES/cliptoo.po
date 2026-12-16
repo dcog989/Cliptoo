@@ -1439,16 +1439,6 @@ msgstr ""
 
 #: src/ui/ui/SettingsPage.slint
 msgctxt "SettingsPage"
-msgid "Show tray icon"
-msgstr ""
-
-#: src/ui/ui/SettingsPage.slint
-msgctxt "SettingsPage"
-msgid "Show Cliptoo in the system tray. Applies on next launch"
-msgstr ""
-
-#: src/ui/ui/SettingsPage.slint
-msgctxt "SettingsPage"
 msgid "Hide when focus is lost"
 msgstr ""
 

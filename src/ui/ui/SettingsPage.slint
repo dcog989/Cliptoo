@@ -104,15 +104,6 @@ export component SettingsPage inherits ScrollArea {
             }
 
             ToggleRow {
-                label: @tr("Show tray icon");
-                tooltip-text: @tr("Show Cliptoo in the system tray. Applies on next launch");
-                value <=> SettingsValues.s-show-tray-icon;
-                committed(v) => {
-                    root.setting-changed("show_tray_icon", v ? "true" : "false");
-                }
-            }
-
-            ToggleRow {
                 label: @tr("Hide when focus is lost");
                 tooltip-text: @tr("Hide the window instead of leaving it open when it loses focus");
                 value <=> SettingsValues.s-always-close-to-tray;

@@ -114,7 +114,6 @@ pub(super) fn setup_setting_commit(
                     }
                 }
                 "always_close_to_tray" => s.always_close_to_tray = value == "true",
-                "show_tray_icon" => s.show_tray_icon = value == "true",
                 "quick_paste_modifier" => {
                     s.quick_paste_modifier = value.clone();
                     if let Some(ui) = settings_ui.upgrade() {

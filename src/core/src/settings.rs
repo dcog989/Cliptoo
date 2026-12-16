@@ -82,10 +82,6 @@ pub struct Settings {
 
     // System
     pub start_with_system: bool,
-    // Keep a system tray icon. A tray is the only way to reach the window
-    // while "close when focus is lost" is on, so turning it off also keeps the
-    // window on screen.
-    pub show_tray_icon: bool,
     pub always_close_to_tray: bool,
     pub logging_level: String,
 }
@@ -127,7 +123,6 @@ impl Default for Settings {
             send_to_apps: vec![],
             blacklisted_apps: vec![],
             start_with_system: true,
-            show_tray_icon: true,
             always_close_to_tray: true,
             logging_level: "Info".to_string(),
         }
@@ -380,7 +375,6 @@ mod tests {
             .as_object_mut()
             .unwrap()
             .remove("always_close_to_tray");
-        value.as_object_mut().unwrap().remove("show_tray_icon");
         value
             .as_object_mut()
             .unwrap()
@@ -407,7 +401,6 @@ mod tests {
         assert!(s.paste_moves_clip_to_top);
         assert!(s.fetch_favicons);
         assert_eq!(s.quick_paste_modifier, "Right Alt");
-        assert!(s.show_tray_icon);
         assert!(s.always_close_to_tray);
         assert!((s.settings_window_width - 560.0).abs() < f64::EPSILON);
         assert_eq!(s.settings_window_height, None);

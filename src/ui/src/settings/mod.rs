@@ -164,7 +164,6 @@ fn init_settings_properties(
     let v = settings_win.global::<crate::SettingsValues>();
     v.set_s_hotkey(clean_hotkey_text(s.hotkey.as_str()).into());
     v.set_s_start_with_system(s.start_with_system);
-    v.set_s_show_tray_icon(s.show_tray_icon);
     v.set_s_always_close_to_tray(s.always_close_to_tray);
     v.set_s_quick_paste_mod_idx(idx_of(&s.quick_paste_modifier, &QUICK_PASTE_MODIFIERS));
     v.set_s_theme_idx(idx_of(&s.theme, &THEMES));
