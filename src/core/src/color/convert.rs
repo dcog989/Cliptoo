@@ -84,7 +84,7 @@ pub fn okhsl_to_srgb_bytes(h_deg: f64, s: f64, l: f64) -> [u8; 3] {
 
 #[cfg(test)]
 mod tests {
-    use super::oklch_to_srgb_bytes;
+    use super::{oklch_to_srgb_bytes, srgb_bytes_to_oklch};
 
     #[test]
     fn out_of_gamut_chroma_clamps_to_gamut_boundary() {
@@ -93,5 +93,22 @@ mod tests {
         let boundary = oklch_to_srgb_bytes(0.452, 0.4, 264.05);
         assert_eq!(oklch_to_srgb_bytes(0.452, 0.5, 264.05), boundary);
         assert_eq!(oklch_to_srgb_bytes(0.452, 0.8, 264.05), boundary);
+    }
+
+    #[test]
+    fn srgb_to_oklch_round_trips_without_drifting_a_channel() {
+        const SAMPLES: [u8; 6] = [0, 1, 127, 128, 254, 255];
+        for r in SAMPLES {
+            for g in SAMPLES {
+                for b in SAMPLES {
+                    let (l, c, h) = srgb_bytes_to_oklch(r, g, b);
+                    assert_eq!(
+                        oklch_to_srgb_bytes(l, c, h),
+                        [r, g, b],
+                        "round trip for ({r}, {g}, {b})"
+                    );
+                }
+            }
+        }
     }
 }

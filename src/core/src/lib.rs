@@ -6,7 +6,6 @@
 // Modules are gated here; each owns its own error types via thiserror.
 
 pub mod color;
-pub mod compare;
 pub mod content;
 pub mod db;
 pub mod export;

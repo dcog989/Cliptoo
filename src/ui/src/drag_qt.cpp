@@ -6,15 +6,15 @@
 #include <QPointingDevice>
 #include <QScreen>
 #include <QSet>
+#include <QWindow>
 #include <QWheelEvent>
 #include <QWidget>
 
 namespace {
 
-// Keep a parented tooltip inside the screen's available area. The preview is
-// sized from its content after the new clip is set, so clamping at the desired
-// position alone would use the previous size; this runs again on every resize.
-void clamp_tooltip(QWidget* child, QWidget* parent) {
+// Keep the Preview window inside the screen's available area. It is sized from
+// its content after the new clip is set, so clamp again on resize.
+void clamp_preview(QWidget* child, QWidget* parent) {
     QScreen* screen = parent->screen();
     if (screen == nullptr) {
         return;
@@ -31,15 +31,15 @@ void clamp_tooltip(QWidget* child, QWidget* parent) {
     }
 }
 
-class TooltipClampFilter : public QObject {
+class PreviewClampFilter : public QObject {
 public:
-    TooltipClampFilter(QWidget* child, QWidget* parent)
+    PreviewClampFilter(QWidget* child, QWidget* parent)
         : QObject(child), child(child), parent(parent) {}
 
 protected:
     bool eventFilter(QObject*, QEvent* event) override {
         if (event->type() == QEvent::Resize || event->type() == QEvent::Show) {
-            clamp_tooltip(child, parent);
+            clamp_preview(child, parent);
         }
         return false;
     }
@@ -49,10 +49,99 @@ private:
     QWidget* parent;
 };
 
+class PreviewHoverFilter : public QObject {
+public:
+    PreviewHoverFilter(QWidget* widget, void (*callback)(bool))
+        : QObject(widget), callback(callback) {}
+
+protected:
+    bool eventFilter(QObject*, QEvent* event) override {
+        if (event->type() == QEvent::Enter) {
+            callback(true);
+        } else if (event->type() == QEvent::Leave) {
+            callback(false);
+        }
+        return false;
+    }
+
+private:
+    void (*callback)(bool);
+};
+
 } // namespace
 
+// Available screen area in logical pixels relative to the window's top-left,
+// so Slint popup coordinates can clamp to the monitor instead of the window.
+extern "C" void cliptoo_available_screen_geometry(void* widget_ptr, int* left,
+                                                   int* top, int* width,
+                                                   int* height) {
+    auto* widget = static_cast<QWidget*>(widget_ptr);
+    QScreen* screen = widget != nullptr ? widget->screen() : nullptr;
+    if (screen == nullptr) {
+        *left = 0;
+        *top = 0;
+        *width = 0;
+        *height = 0;
+        return;
+    }
+    const QRect avail = screen->availableGeometry();
+    const QPoint origin = widget->mapToGlobal(QPoint(0, 0));
+    *left = avail.left() - origin.x();
+    *top = avail.top() - origin.y();
+    *width = avail.width();
+    *height = avail.height();
+}
+
+// Parent Settings to the main window as a modal dialog. The transient parent
+// keeps it above main when main is clicked, and WindowModal makes Qt block
+// interactions with main until Settings closes. Called before the first show.
+extern "C" void cliptoo_make_settings_dialog(void* dialog_ptr, void* parent_ptr) {
+    auto* dialog = static_cast<QWidget*>(dialog_ptr);
+    auto* parent = static_cast<QWidget*>(parent_ptr);
+    dialog->setParent(parent, Qt::Dialog);
+    dialog->setWindowModality(Qt::WindowModal);
+}
+
+// Slint applies window flags during show(), which recreates the Qt window and
+// drops the transient parent set before show. Re-attach it so Wayland (where
+// WindowStaysOnTopHint is not honoured) keeps Settings above main.
+extern "C" void cliptoo_lock_settings_above(void* dialog_ptr, void* parent_ptr) {
+    auto* dialog = static_cast<QWidget*>(dialog_ptr);
+    auto* parent = static_cast<QWidget*>(parent_ptr);
+    if (dialog == nullptr || parent == nullptr) {
+        return;
+    }
+    if (QWindow* dialog_window = dialog->windowHandle()) {
+        if (QWindow* parent_window = parent->windowHandle()) {
+            dialog_window->setTransientParent(parent_window);
+        }
+    }
+    dialog->raise();
+    dialog->activateWindow();
+}
+
+// Anchor the one Preview window to the main window as a tool window (not a
+// tooltip, which is always on top). It stays clickable and focusable (no mouse
+// transparency or WindowDoesNotAcceptFocus), but showing it does not activate
+// it; explicit opens and the Edit switch activate it from Rust.
+extern "C" void cliptoo_make_preview_window(void* child_ptr, void* parent_ptr,
+                                           void (*hover_callback)(bool)) {
+    auto* child = static_cast<QWidget*>(child_ptr);
+    auto* parent = static_cast<QWidget*>(parent_ptr);
+    child->setParent(parent, Qt::Tool | Qt::FramelessWindowHint);
+    child->setAttribute(Qt::WA_ShowWithoutActivating, true);
+    child->installEventFilter(new PreviewClampFilter(child, parent));
+    if (hover_callback != nullptr) {
+        child->installEventFilter(new PreviewHoverFilter(child, hover_callback));
+    }
+}
+
+extern "C" void cliptoo_clamp_preview(void* child_ptr, void* parent_ptr) {
+    clamp_preview(static_cast<QWidget*>(child_ptr), static_cast<QWidget*>(parent_ptr));
+}
+
 // Raise and activate the window so the first click isn't consumed just
-// focusing it (e.g. the hamburger menu needing two clicks). On Wayland,
+// focusing it (e.g. a toolbar button needing two clicks). On Wayland,
 // activation is subject to the compositor's focus-stealing policy.
 extern "C" void cliptoo_activate_window(void* widget_ptr) {
     auto* widget = static_cast<QWidget*>(widget_ptr);
@@ -68,32 +157,10 @@ extern "C" void cliptoo_minimize_window(void* widget_ptr) {
     static_cast<QWidget*>(widget_ptr)->showMinimized();
 }
 
-// Turn a top-level widget into a focus-less, input-transparent tooltip window
-// anchored to `parent_ptr`, so the hover preview can extend beyond the main
-// window without stealing OS focus (which would close the main window to the
-// tray) or the pointer hover that opened it. Must run before the first show().
-extern "C" void cliptoo_make_tooltip_window(void* child_ptr, void* parent_ptr) {
-    auto* child = static_cast<QWidget*>(child_ptr);
-    auto* parent = static_cast<QWidget*>(parent_ptr);
-    child->setParent(parent, Qt::ToolTip | Qt::FramelessWindowHint
-                                 | Qt::WindowStaysOnTopHint
-                                 | Qt::WindowDoesNotAcceptFocus);
-    child->setAttribute(Qt::WA_TransparentForMouseEvents, true);
-    child->setAttribute(Qt::WA_ShowWithoutActivating, true);
-    child->installEventFilter(new TooltipClampFilter(child, parent));
-}
-
-// Pull the tooltip back inside the screen's available area after a position
-// change. Slint already handled the coordinate space; this only reads the
-// resulting global geometry, so no scale conversion happens here.
-extern "C" void cliptoo_clamp_tooltip(void* child_ptr, void* parent_ptr) {
-    clamp_tooltip(static_cast<QWidget*>(child_ptr), static_cast<QWidget*>(parent_ptr));
-}
-
 // True while any of this application's top-level windows still holds OS
 // activation. Qt tracks active-window state per process, so this is a single
 // static query: it covers the main window, its PopupWindow menus, and the
-// Settings/About/Edit child windows alike. The blur-detection poll uses it
+// Settings/About/Preview child windows alike. The blur-detection poll uses it
 // because an open popup steals the main window's keyboard focus, making item
 // focus useless as a "still focused" signal while a menu is up.
 extern "C" bool cliptoo_app_has_focus() {
@@ -189,26 +256,44 @@ private:
     bool replaying = false;
 };
 
-// Dismiss the hover preview on any left-button press. The preview is a separate
-// always-on-top tooltip; Slint only reports focus/click changes on widgets, and
-// a click on an already-focused field (the search LineEdit) emits neither, so
-// the press that should hide the tooltip would otherwise go unnoticed.
-class LeftPressDismissFilter : public QObject {
+// Slint's TooltipArea hides only on a pointer-exit event. A click that opens a
+// window, window deactivation, or hiding the parent suppresses that event, so
+// the tooltip's Qt::ToolTip window (always above other windows) stays visible.
+// On press, hide only the native tooltip windows: synthesizing a Leave on the
+// whole window here would clear Slint's hover state before the click is
+// delivered, hiding hover-dependent UI (such as row action overlays) under the
+// pointer. On deactivation/hide, send the Leave so Slint resets hover too.
+class TooltipDismissFilter : public QObject {
 public:
-    explicit LeftPressDismissFilter(QObject* parent, void (*callback)())
-        : QObject(parent), callback(callback) {}
+    explicit TooltipDismissFilter(QObject* parent) : QObject(parent) {}
 
 protected:
-    bool eventFilter(QObject*, QEvent* event) override {
-        if (event->type() == QEvent::MouseButtonPress
-            && static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
-            callback();
+    bool eventFilter(QObject* receiver, QEvent* event) override {
+        const QEvent::Type type = event->type();
+        if (type == QEvent::MouseButtonPress) {
+            const auto topLevels = QApplication::topLevelWidgets();
+            for (QWidget* top : topLevels) {
+                if (top->windowType() == Qt::ToolTip && top->isVisible()) {
+                    top->hide();
+                }
+            }
+            return false;
         }
+        if (type != QEvent::WindowDeactivate && type != QEvent::Hide) {
+            return false;
+        }
+        auto* widget = qobject_cast<QWidget*>(receiver);
+        if (widget == nullptr || widget->windowType() == Qt::ToolTip) {
+            return false;
+        }
+        QWidget* window = widget->window();
+        if (window == nullptr) {
+            return false;
+        }
+        QEvent leave(QEvent::Leave);
+        QCoreApplication::sendEvent(window, &leave);
         return false;
     }
-
-private:
-    void (*callback)();
 };
 
 } // namespace
@@ -230,10 +315,10 @@ extern "C" void cliptoo_repair_activation_clicks() {
     }
 }
 
-// Install the hover-preview dismiss filter for the whole application. See
-// drag.rs dismiss_preview_on_left_press.
-extern "C" void cliptoo_dismiss_preview_on_left_press(void (*callback)()) {
-    if (qApp != nullptr && callback != nullptr) {
-        qApp->installEventFilter(new LeftPressDismissFilter(qApp, callback));
+// Install the tooltip-dismiss filter for the whole application. See
+// drag.rs install_tooltip_dismiss_filter and the filter's comment above.
+extern "C" void cliptoo_install_tooltip_dismiss_filter() {
+    if (qApp != nullptr) {
+        qApp->installEventFilter(new TooltipDismissFilter(qApp));
     }
 }

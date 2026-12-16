@@ -62,6 +62,69 @@ async fn reclassify_only_updates_rows_whose_classification_changed() {
     let _ = std::fs::remove_file(dir.with_extension("shm"));
 }
 
+/// Reclassifying a trimmed clip whose type actually changes must preserve the
+/// insert-time flags that cannot be re-derived from trimmed content.
+#[tokio::test]
+async fn reclassify_preserves_flags_when_type_changes() {
+    let dir = std::env::temp_dir().join(format!("cliptoo_reclassify_flags_{}", std::process::id()));
+    clean_up(&dir);
+    let db = Arc::new(DbPool::open(&dir).unwrap());
+
+    common::insert_clip(&db, "  https://example.com  ", "trimmed_url", "text").await;
+    let n = maintenance::reclassify_all(&db).await.unwrap();
+    assert_eq!(n, 1);
+
+    let (clip_type, was_trimmed, leading): (String, i32, i32) = db
+        .with(|conn| {
+            let row = conn.query_row(
+                "SELECT ClipType, WasTrimmed, HasLeadingWhitespace FROM clips WHERE Id = 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )?;
+            Ok(row)
+        })
+        .await
+        .unwrap();
+    assert_eq!(clip_type, "link");
+    assert_eq!((was_trimmed, leading), (1, 1));
+
+    clean_up(&dir);
+}
+
+/// Paging must cover the whole history, including a misclassified clip past
+/// the 200-row page boundary.
+#[tokio::test]
+async fn reclassify_pages_past_two_hundred_rows() {
+    let dir = std::env::temp_dir().join(format!("cliptoo_reclassify_paged_{}", std::process::id()));
+    clean_up(&dir);
+    let db = Arc::new(DbPool::open(&dir).unwrap());
+
+    for i in 0..205 {
+        let (content, clip_type) = if i == 204 {
+            ("https://example.com/last".to_string(), "text")
+        } else {
+            (format!("clip {i}"), "text")
+        };
+        common::insert_clip(&db, &content, &format!("page_hash_{i}"), clip_type).await;
+    }
+
+    let n = maintenance::reclassify_all(&db).await.unwrap();
+    assert_eq!(n, 1, "last page's misclassified link must be updated");
+    let last_type: String = db
+        .with(|conn| {
+            Ok(
+                conn.query_row("SELECT ClipType FROM clips WHERE Id = 205", [], |row| {
+                    row.get(0)
+                })?,
+            )
+        })
+        .await
+        .unwrap();
+    assert_eq!(last_type, "link");
+
+    clean_up(&dir);
+}
+
 /// A text clip can carry a stale `IsFileUri` flag from an older ingest (the
 /// uri-list path used to hard-code it). Reclassify must not trust that flag
 /// for a row that is not a file type, or a text block of existing paths turns
@@ -342,6 +405,29 @@ async fn delete_deadheads_removes_only_missing_paths() {
         .await
         .unwrap();
 
+    // A pinned missing-path clip is the other keep signal and must also stay.
+    let gone_pinned = file_dir.join("gone-pinned.txt");
+    common::insert_clip(
+        &db,
+        gone_pinned.to_str().unwrap(),
+        "dead_gone_pinned",
+        "file_generic",
+    )
+    .await;
+    let pinned_id: i64 = db
+        .with(|conn| {
+            Ok(conn.query_row(
+                "SELECT Id FROM clips WHERE ContentHash = 'dead_gone_pinned'",
+                [],
+                |row| row.get(0),
+            )?)
+        })
+        .await
+        .unwrap();
+    db.with(|conn| cliptoo_core::db::queries::bump_to_bottom(conn, pinned_id))
+        .await
+        .unwrap();
+
     let deleted = cliptoo_core::maintenance::delete_deadheads(&db)
         .await
         .unwrap();
@@ -361,8 +447,8 @@ async fn delete_deadheads_removes_only_missing_paths() {
         .unwrap();
     assert_eq!(
         ids,
-        vec![1, kept_id],
-        "the live clip and the bookmarked dead clip survive"
+        vec![1, kept_id, pinned_id],
+        "the live clip, bookmarked dead clip and pinned dead clip survive"
     );
 
     clean_up(&dir);
@@ -481,6 +567,65 @@ async fn reclassify_keeps_specific_type_for_missing_file_clips() {
         .await
         .unwrap();
     assert_eq!(clip_type, "file_archive");
+
+    clean_up(&dir);
+}
+
+/// A copied multi-selection whose paths are all gone must keep its file type;
+/// the classifier rejects an all-missing uri-list as text, which would let
+/// reclassify downgrade a stored file clip to `text`.
+#[tokio::test]
+async fn reclassify_keeps_missing_multi_selection_file_clip() {
+    let dir = std::env::temp_dir().join(format!(
+        "cliptoo_reclassify_multi_gone_{}",
+        std::process::id()
+    ));
+    clean_up(&dir);
+    let db = Arc::new(DbPool::open(&dir).unwrap());
+
+    let files = std::env::temp_dir().join(format!(
+        "cliptoo_reclassify_multi_gone_files_{}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&files).unwrap();
+    let a = files.join("a.txt");
+    let b = files.join("b.txt");
+    std::fs::write(&a, b"x").unwrap();
+    std::fs::write(&b, b"x").unwrap();
+    let block = format!("{}\n{}", a.display(), b.display());
+    let c = ContentProcessor::process(&block, true).unwrap();
+    db.with(|conn| {
+        cliptoo_core::db::queries::insert_or_bump(
+            conn,
+            &block,
+            &c.preview_content,
+            "multi_gone_hash",
+            c.clip_type.as_str(),
+            None,
+            c.was_trimmed,
+            c.has_leading_whitespace,
+            c.is_multiline,
+            c.size_in_bytes,
+            true,
+        )
+    })
+    .await
+    .unwrap();
+    std::fs::remove_dir_all(&files).unwrap();
+
+    let n = maintenance::reclassify_all(&db).await.unwrap();
+    assert_eq!(n, 0, "missing multi-selection keeps its file type");
+    let clip_type: String = db
+        .with(|conn| {
+            Ok(
+                conn.query_row("SELECT ClipType FROM clips WHERE Id = 1", [], |row| {
+                    row.get(0)
+                })?,
+            )
+        })
+        .await
+        .unwrap();
+    assert_eq!(clip_type, "file_generic");
 
     clean_up(&dir);
 }

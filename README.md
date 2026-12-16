@@ -18,36 +18,37 @@
 - **Capture:** text, rich text, HTML, images, and file paths.
 - **Paste:** Enter pastes via an `evdev` virtual keyboard; optional plain-text mode.
 - **Global Hotkey:** toggle the window via keyboard shortcut (default `Ctrl+Alt+Q`).
-- **Quick Paste:** hold Right Alt and press `1`–`9`.
+- **Action Shortcuts:** assign in-app keys to clip actions and Format transforms in Settings → Shortcuts.
+- **Quick Paste:** hold Right Alt (default, configurable) and press `1`–`9`.
 
 ### Content
 
 - **Filters:** text, links, images, colors, bookmarks, ++.
-- **Images:** hover previews for all common image formats.
+- **Images:** rich previews for all common image formats in the Preview window.
 - **QR codes:** decode QR images via right-click; copy the text or open the URL.
 - **Colors:** displays color swatch for all CSS formats.
 - **URLs and Files:** fetched titles and favicons; file size, mtime, and type.
 - **Tags:** `##`-prefixed search.
-- **Code:** monospace view toggle for code clips.
+- **Code:** code clips preview in a monospace font.
 
 ### Organization & Tools
 
 - **Bookmarks:** exempt from auto-cleanup.
-- **Multi-select:** Ctrl+click, Shift+click, Ctrl+A to select; Delete to remove (double click safeguard).
-- **Merge:** multi-select then Ctrl+M (or right-click → Merge Selected) joins into one clip.
+- **Multi-select:** Ctrl+click, Shift+click, Ctrl+A to select; Enter, click, or the context menu pastes the selection joined into one payload; Delete removes it (double click safeguard).
+- **Merge:** multi-select then Ctrl+M (or right-click → Merge selected) joins into one clip.
 - **Reordering:** move clips up/down or top/bottom.
 - **Transforms:** `upper`, `lower`, `camel`, `kebab`, `snake`, `trim`, `timestamp`, ++.
-- **Send To / Compare:** specify external apps or a diff tool.
+- **Send To:** send clips to configured external apps.
 
 ### Storage & Maintenance
 
 - **Cleanup:** prune by age and/or count, clear caches, remove dead file clips, reclassify.
 - **Backup:** JSON export/import, full history or bookmarks only.
-- **Statistics:** DB size, clip count, copy/paste counts.
+- **Statistics:** DB size, clip count, bookmark count, copy/paste counts.
 
 ### Customisation
 
-- Light/Dark/System theme, accent color, fonts, row padding, hover-preview delay and size.
+- Light/Dark/System theme, accent color, fonts, row padding, hover action buttons and preview size.
 
 ### System Integration
 
@@ -97,13 +98,13 @@ Data lives in `~/.local/share/Cliptoo/` (DB, images), config in `~/.config/Clipt
 
 Wayland with KDE Plasma; `xdg-desktop-portal-kde` provides the global hotkey portal.
 
-Building needs [just](https://github.com/casey/just) and Rust stable (2024 edition, [rustup](https://rustup.rs)) plus the Qt 6, Wayland, xkbcommon, fontconfig, and dav1d development headers, `clang`, and `mold`:
+Building needs [just](https://github.com/casey/just) and Rust stable (2024 edition, [rustup](https://rustup.rs)) plus the Qt 6, Wayland, xkbcommon, and fontconfig development headers, `clang`, and `mold`:
 
-| Distro        | Command                                                                                                                                 |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Debian/Ubuntu | `sudo apt install qt6-base-dev qt6-wayland libwayland-dev libxkbcommon-dev libfontconfig1-dev libdav1d-dev pkg-config clang mold`       |
-| Fedora        | `sudo dnf install qt6-qtbase-devel qt6-qtwayland libwayland-devel libxkbcommon-devel fontconfig-devel dav1d-devel clang mold pkgconfig` |
-| Arch          | `sudo pacman -S qt6-base qt6-wayland wayland wayland-protocols libxkbcommon fontconfig dav1d clang mold pkgconf`                        |
+| Distro        | Command                                                                                                                     |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Debian/Ubuntu | `sudo apt install qt6-base-dev qt6-wayland libwayland-dev libxkbcommon-dev libfontconfig1-dev pkg-config clang mold`        |
+| Fedora        | `sudo dnf install qt6-qtbase-devel qt6-qtwayland libwayland-devel libxkbcommon-devel fontconfig-devel clang mold pkgconfig` |
+| Arch          | `sudo pacman -S qt6-base qt6-wayland wayland wayland-protocols libxkbcommon fontconfig clang mold pkgconf`                  |
 
 Local builds must use those linkers: set `linker = "clang"` and `rustflags = ["-C", "link-arg=-fuse-ld=mold"]` under `[target.x86_64-unknown-linux-gnu]` in `~/.cargo/config.toml`. CI passes the same values through `CARGO_TARGET_*`.
 

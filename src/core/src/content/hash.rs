@@ -24,7 +24,30 @@ pub fn sha256_u64(content: &str) -> u64 {
 }
 
 /// Normalize line endings before hashing to ensure consistent deduplication.
-/// Replaces \r\n → \n.
+/// Replaces CRLF and lone CR with LF.
 pub fn normalize_line_endings(s: &str) -> String {
-    s.replace("\r\n", "\n")
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\r' {
+            if chars.peek() == Some(&'\n') {
+                chars.next();
+            }
+            out.push('\n');
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_line_endings;
+
+    #[test]
+    fn normalizes_crlf_and_lone_cr() {
+        assert_eq!(normalize_line_endings("a\r\nb\rc\nd"), "a\nb\nc\nd");
+        assert_eq!(normalize_line_endings("plain"), "plain");
+    }
 }

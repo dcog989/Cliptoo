@@ -9,6 +9,19 @@ use slint::ComponentHandle;
 /// query instead of one per character.
 const SEARCH_DEBOUNCE: Duration = Duration::from_millis(120);
 
+#[derive(Default)]
+struct DebounceGeneration(AtomicU64);
+
+impl DebounceGeneration {
+    fn arm(&self) -> u64 {
+        self.0.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    fn is_current(&self, generation: u64) -> bool {
+        self.0.load(Ordering::Relaxed) == generation
+    }
+}
+
 /// Remove the last word and any whitespace before it, mirroring what
 /// Ctrl+Backspace does in Slint's own text input. Separated so it can be
 /// tested without the window.
@@ -81,7 +94,7 @@ pub fn setup_search(
     let search_td = dirs.thumbnails_dir.clone();
     let search_fd = dirs.favicons_dir.clone();
     let tag_prefix = tag_prefix.to_string();
-    let search_generation = Arc::new(AtomicU64::new(0));
+    let search_generation = Arc::new(DebounceGeneration::default());
     ui.on_search_changed(move |query| {
         let db = search_db.clone();
         let ui = search_ui.clone();
@@ -104,16 +117,17 @@ pub fn setup_search(
             filter: current_filter,
             loaded_rows: 0,
             reset_selection: true,
+            reveal_selection: false,
         };
         // A newer keystroke invalidates this timer's work.
-        let generation = search_generation.fetch_add(1, Ordering::Relaxed) + 1;
+        let generation = search_generation.arm();
         let generation_cell = search_generation.clone();
         slint::Timer::single_shot(SEARCH_DEBOUNCE, move || {
-            if generation_cell.load(Ordering::Relaxed) != generation {
+            if !generation_cell.is_current(generation) {
                 return;
             }
             tokio::spawn(async move {
-                crate::helpers::refresh_clips(&db, &ui, &td, &fd, &view, Some(&pfx)).await;
+                crate::helpers::refresh_clips(&db, &ui, &td, &fd, &view, &pfx).await;
             });
         });
     });
@@ -155,36 +169,42 @@ pub fn setup_filter(
     ui: &crate::AppWindow,
     db: &Arc<cliptoo_core::db::DbPool>,
     dirs: &crate::app_dirs::AppDirs,
+    tag_prefix: &str,
 ) {
     let filter_db = db.clone();
     let filter_ui = ui.as_weak();
     let filter_td = dirs.thumbnails_dir.clone();
     let filter_fd = dirs.favicons_dir.clone();
+    let tag_prefix = tag_prefix.to_string();
     ui.on_filter_changed(move |filter| {
         let db = filter_db.clone();
         let ui = filter_ui.clone();
         let td = filter_td.clone();
         let fd = filter_fd.clone();
-        // A filter change clears the search text, so FTS highlighting is off.
+        let pfx = tag_prefix.clone();
+        // A filter change clears the search text, so FTS highlighting is off,
+        // and the new result starts at the first row.
         if let Some(u) = filter_ui.upgrade() {
             u.set_is_searching(false);
             u.set_search_text("".into());
+            u.invoke_scroll_to_top();
         }
         let view = crate::helpers::ViewState {
             query: String::new(),
             filter: filter.to_string(),
             loaded_rows: 0,
             reset_selection: true,
+            reveal_selection: false,
         };
         tokio::spawn(async move {
-            crate::helpers::refresh_clips(&db, &ui, &td, &fd, &view, None).await;
+            crate::helpers::refresh_clips(&db, &ui, &td, &fd, &view, &pfx).await;
         });
     });
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_match_spans, without_last_word};
+    use super::{DebounceGeneration, parse_match_spans, without_last_grapheme, without_last_word};
     use cliptoo_core::db::queries::{FTS_HL_CLOSE, FTS_HL_OPEN};
     use slint::Model;
 
@@ -238,5 +258,32 @@ mod tests {
         assert_eq!(without_last_word("word"), "");
         assert_eq!(without_last_word("   "), "");
         assert_eq!(without_last_word("foo bär"), "foo");
+    }
+
+    #[test]
+    fn grapheme_backspace_removes_whole_emoji_cluster() {
+        assert_eq!(without_last_grapheme("a👨‍👩‍👧‍👦"), "a");
+        assert_eq!(without_last_grapheme("flag🇫🇷"), "flag");
+        assert_eq!(without_last_grapheme("e\u{301}"), "");
+        assert_eq!(without_last_grapheme(""), "");
+    }
+
+    #[test]
+    fn only_the_newest_debounce_generation_is_current() {
+        let generation = DebounceGeneration::default();
+        let first = generation.arm();
+        let second = generation.arm();
+        assert!(!generation.is_current(first));
+        assert!(generation.is_current(second));
+    }
+
+    #[test]
+    fn parse_unclosed_highlight_sentinel_stays_plain() {
+        let snippet = format!("foo {FTS_HL_OPEN}bar baz");
+        let spans = spans_to_strings(&parse_match_spans(&snippet));
+        assert_eq!(
+            spans,
+            vec![("foo ".to_string(), false), ("bar baz".to_string(), false),]
+        );
     }
 }

@@ -21,7 +21,7 @@ pub fn register_about(
     let weak_ui = ui.as_weak();
     let slot = slot.clone();
     let suppression = suppression.clone();
-    ui.on_menu_about(move || {
+    ui.on_open_about(move || {
         let Some(ui) = weak_ui.upgrade() else {
             return;
         };
@@ -32,19 +32,12 @@ pub fn register_about(
     });
 }
 
-/// Show the About window from the hamburger menu.
+/// Show the About window from the Settings header info button.
 fn present_about(about_win: &crate::AboutWindow, main_ui: &crate::AppWindow) {
     main_ui.set_about_open(true);
     let _ = about_win.show();
-    // Qt's show() doesn't raise; after the hamburger popup closes the About
-    // window can land under the main window. Defer the raise so the popup has
-    // time to recede.
-    let aw = about_win.as_weak();
-    slint::Timer::single_shot(Duration::from_millis(100), move || {
-        if let Some(win) = aw.upgrade() {
-            crate::drag::activate_window(&win);
-        }
-    });
+    // Qt's show() doesn't raise; the About window can land under Settings.
+    crate::window::raise_after_popup(about_win);
 }
 
 fn create_about_window(
@@ -57,13 +50,7 @@ fn create_about_window(
     let about_win = crate::AboutWindow::new().expect("AboutWindow creation");
 
     // A lazily created window missed the startup theme fill.
-    let (is_dark, system_accent) = crate::theme::cached_resolved_theme();
-    crate::theme::fill_theme(
-        &about_win.global::<crate::Theme>(),
-        &settings.borrow(),
-        is_dark,
-        system_accent,
-    );
+    crate::theme::fill_cached_theme(&about_win.global::<crate::Theme>(), &settings.borrow());
     crate::theme::register_about_theme_filler(theme_fillers, &about_win.as_weak());
 
     about_win.set_version(env!("CARGO_PKG_VERSION").into());
@@ -113,8 +100,8 @@ fn create_about_window(
             let suppression = suppression.clone();
             let weak = aw.clone();
             let copies = copies.clone();
+            let generation = copies.fetch_add(1, Ordering::Relaxed) + 1;
             tokio::spawn(async move {
-                let generation = copies.fetch_add(1, Ordering::Relaxed) + 1;
                 // May run glxinfo, so it must not block the event loop.
                 let Ok(info) = tokio::task::spawn_blocking(crate::system_info::summary).await
                 else {
@@ -127,9 +114,12 @@ fn create_about_window(
                     .inspect_err(|e| tracing::error!("system info copy failed: {e:#}"))
                     .is_ok();
                 let _ = weak.upgrade_in_event_loop(move |win| {
+                    if copies.load(Ordering::Relaxed) != generation {
+                        return;
+                    }
                     let translations = win.global::<crate::Translations>();
                     win.set_copy_status(if copied {
-                        translations.get_system_info_copied()
+                        translations.get_copied_to_clipboard()
                     } else {
                         translations.get_copy_failed()
                     });
@@ -148,7 +138,7 @@ fn create_about_window(
 
     // Open a link from the header (website, releases, new issue).
     about_win.on_open_url(|url: SharedString| {
-        crate::helpers::open_with_default(url.as_str());
+        crate::external::open_with_default(url.as_str());
     });
 
     // Check GitHub for a newer release. Once one is found the same button
@@ -159,7 +149,7 @@ fn create_about_window(
         let release_url: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
         about_win.on_update_action(move || {
             if let Some(url) = release_url.lock().ok().and_then(|url| url.clone()) {
-                crate::helpers::open_with_default(&url);
+                crate::external::open_with_default(&url);
                 return;
             }
             if checking.swap(true, Ordering::Relaxed) {
@@ -200,7 +190,7 @@ fn create_about_window(
 
     // Open a path (install/data/cache/logs dir) in the default file manager.
     about_win.on_open_folder(|path: SharedString| {
-        crate::helpers::open_with_default(path.as_str());
+        crate::external::open_with_default(path.as_str());
     });
 
     // Opening the About window must not trigger blur-to-tray on the main
@@ -237,13 +227,15 @@ fn install_dir() -> String {
 
 /// GitHub's latest-release endpoint. The User-Agent is mandatory there.
 const LATEST_RELEASE_API: &str = "https://api.github.com/repos/dcog989/Cliptoo/releases/latest";
+/// Release page base URL; a tag is appended as `/releases/tag/{tag}`.
+const RELEASE_PAGE_BASE: &str = "https://github.com/dcog989/Cliptoo/releases/tag";
 const UPDATE_CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The latest release's tag, or None when the network or the API failed.
 async fn fetch_latest_tag() -> Option<String> {
     let client = reqwest::Client::builder()
         .timeout(UPDATE_CHECK_TIMEOUT)
-        .user_agent(crate::helpers::USER_AGENT)
+        .user_agent(crate::external::USER_AGENT)
         .build()
         .ok()?;
     let body = client
@@ -259,12 +251,14 @@ async fn fetch_latest_tag() -> Option<String> {
     tag_name(&body)
 }
 
-/// Pull `"tag_name":"v2.24.0"` out of the release JSON. serde_json is not a
-/// dependency of this crate and one field does not justify adding it.
+/// Pull the `tag_name` value out of the release JSON. serde_json is not a
+/// dependency of this crate and one field does not justify adding it. GitHub
+/// pretty-prints its JSON, so whitespace may surround the colon and value.
 fn tag_name(body: &str) -> Option<String> {
-    const KEY: &str = "\"tag_name\":\"";
-    let start = body.find(KEY)? + KEY.len();
-    let rest = &body[start..];
+    const KEY: &str = "\"tag_name\"";
+    let (_, rest) = body.split_once(KEY)?;
+    let rest = rest.trim_start().strip_prefix(':')?;
+    let rest = rest.trim_start().strip_prefix('"')?;
     let end = rest.find('"')?;
     Some(rest[..end].to_string())
 }
@@ -291,7 +285,7 @@ fn is_newer_tag(latest: &str, current: &str) -> bool {
 }
 
 fn release_page_url(tag: &str) -> String {
-    format!("{}/releases/tag/{tag}", env!("CARGO_PKG_REPOSITORY"))
+    format!("{RELEASE_PAGE_BASE}/{tag}")
 }
 
 #[cfg(test)]
@@ -302,6 +296,8 @@ mod tests {
     fn tag_name_and_newer_tag() {
         let body = r#"{"url":"x","tag_name":"v2.24.0","html_url":"y"}"#;
         assert_eq!(tag_name(body).as_deref(), Some("v2.24.0"));
+        let pretty = "{\n  \"url\": \"x\",\n  \"tag_name\": \"v2.24.4\",\n  \"html_url\": \"y\"\n}";
+        assert_eq!(tag_name(pretty).as_deref(), Some("v2.24.4"));
         assert_eq!(tag_name("{}"), None);
 
         assert!(is_newer_tag("v2.24.0", "2.23.0"));
@@ -310,5 +306,13 @@ mod tests {
         assert!(!is_newer_tag("v2.23", "2.23.0"));
         assert!(!is_newer_tag("v2.22.9", "2.23.0"));
         assert!(is_newer_tag("v3.0.0-rc1", "2.23.0"));
+    }
+
+    #[test]
+    fn release_page_url_points_at_the_repository() {
+        assert_eq!(
+            release_page_url("v2.24.4"),
+            "https://github.com/dcog989/Cliptoo/releases/tag/v2.24.4"
+        );
     }
 }

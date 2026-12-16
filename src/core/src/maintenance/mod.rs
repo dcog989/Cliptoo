@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tracing::{info, warn};
 
-use crate::db::{DbPool, schema};
+use crate::db::{DbPool, queries};
 
 mod cache;
 mod deadhead;
@@ -33,12 +33,7 @@ const FIRST_PASS_DELAY_SECS: u64 = 5 * 60;
 /// and hands that space back to the filesystem. The rewrite lands in the WAL,
 /// so it is truncated afterwards or the sidecar keeps the old database size.
 pub fn compact(conn: &Connection) -> Result<()> {
-    conn.execute_batch(&format!(
-        "{}\n{}",
-        schema::VACUUM,
-        schema::WAL_CHECKPOINT_TRUNCATE
-    ))?;
-    Ok(())
+    queries::compact_database(conn)
 }
 
 /// Run the full scheduled maintenance cycle:
@@ -55,25 +50,41 @@ pub async fn run_scheduled(
     images_dir: &Path,
 ) -> Result<()> {
     let deleted_retention = db.with(|conn| retention(conn, &config)).await?;
-    let marked_deadhead = mark_deadheads(db).await?;
-    let pruned_cache = prune_cache(db, thumbnails_dir, favicons_dir, images_dir).await?;
+    let mut error: Option<anyhow::Error> = None;
+    let marked_deadhead = match mark_deadheads(db).await {
+        Ok(n) => n,
+        Err(e) => {
+            if error.is_none() {
+                error = Some(e);
+            }
+            0
+        }
+    };
+    let pruned_cache = match prune_cache(db, thumbnails_dir, favicons_dir, images_dir).await {
+        Ok(n) => n,
+        Err(e) => {
+            if error.is_none() {
+                error = Some(e);
+            }
+            0
+        }
+    };
 
     // Same lock acquisition for index housekeeping. `integrity-check` runs
     // first so it inspects the index the pass left behind, not the freshly
     // merged one. It only logs: a divergence means some write bypassed the FTS
     // triggers, and silently rebuilding would hide that. The final checkpoint
     // truncates the WAL: retention just deleted rows, and `secure_delete`
-    // zeroes their pages but the old WAL frames would keep the payloads.
-    db.with(|conn| {
-        if let Err(e) = conn.execute_batch(schema::FTS_INTEGRITY_CHECK) {
-            warn!("maintenance: clips_fts integrity-check failed: {e}");
-        }
-        conn.execute_batch(schema::PRAGMA_OPTIMIZE)?;
-        conn.execute_batch(schema::FTS_OPTIMIZE)?;
-        conn.execute_batch(schema::WAL_CHECKPOINT_TRUNCATE)?;
-        Ok(())
-    })
-    .await?;
+    // zeroes their pages but the old WAL frames would keep the payloads. It is
+    // attempted even when an earlier step failed or the index commands error.
+    if let Err(e) = db.with(queries::run_maintenance_housekeeping).await
+        && error.is_none()
+    {
+        error = Some(e);
+    }
+    if let Some(e) = error {
+        return Err(e);
+    }
 
     info!(
         "maintenance: retention={deleted_retention} deadhead_marked={marked_deadhead} cache_pruned={pruned_cache}"
@@ -184,5 +195,33 @@ mod tests {
         let (tx, mut rx) = tokio::sync::watch::channel(config(1000));
         drop(tx);
         assert!(!wait_for_next_pass(&mut rx, 3600).await);
+    }
+
+    /// Further changes inside the quiet period restart the debounce, so a held
+    /// stepper coalesces into one wake after the final change.
+    #[tokio::test]
+    async fn retention_changes_debounce_to_one_wake() {
+        let (tx, mut rx) = tokio::sync::watch::channel(config(1000));
+        let sender = tx.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            let _ = sender.send(config(999));
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            let _ = sender.send(config(998));
+        });
+        // Keep the original sender alive: dropping it means shutdown.
+        let _tx = tx;
+
+        let started = Instant::now();
+        assert!(wait_for_next_pass(&mut rx, 3600).await);
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed >= Duration::from_millis(1000),
+            "quiet period must restart after the second change, got {elapsed:?}"
+        );
+        assert!(
+            elapsed < Duration::from_secs(10),
+            "a retention change must not wait for the full interval, got {elapsed:?}"
+        );
     }
 }

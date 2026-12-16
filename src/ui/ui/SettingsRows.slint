@@ -1,0 +1,377 @@
+import { Theme } from "Theme.slint";
+import { InputBox } from "InputBox.slint";
+import { FocusButton } from "FocusButton.slint";
+import {
+    FieldValueText,
+    SettingsRow,
+    StepperRowBody,
+} from "SettingsRowChrome.slint";
+
+export component TextRow {
+    in property <string> label;
+    in-out property <string> value;
+    in property <string> tooltip-text;
+    callback committed(string);
+    min-height: Theme.control-height;
+
+    SettingsRow {
+        label: root.label;
+        tooltip-text: root.tooltip-text;
+        fill: true;
+
+        InputBox {
+            horizontal-stretch: 1;
+            min-width: 200px;
+            hot: ti.has-focus;
+            hover: input-touch.has-hover;
+
+            // The TextInput consumes pointer moves, so a sibling hover area
+            // never sees them. An enclosing TouchArea does: its filter runs
+            // before the child takes the event.
+            input-touch := TouchArea {
+                clicked => {
+                    ti.focus();
+                }
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+
+                    ti := TextInput {
+                        text <=> root.value;
+                        color: Theme.fg-primary;
+                        font-size: Theme.font-size;
+                        vertical-alignment: center;
+                        accessible-label: root.label;
+                        // Commit as the text changes: hiding the window does not drop
+                        // focus back to the page, so a blur-only commit lost edits.
+                        edited => {
+                            root.committed(root.value);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component HotkeyRow {
+    in property <string> label;
+    in-out property <string> value;
+    in property <string> tooltip-text;
+    callback committed(string);
+    min-height: Theme.control-height;
+    private property <bool> captured: false;
+    private property <string> display-text: (ti.has-focus && !root.captured) ? "Press hotkey…" : root.value;
+
+    SettingsRow {
+        label: root.label;
+        tooltip-text: root.tooltip-text;
+
+        InputBox {
+            hot: ti.has-focus;
+            hover: hotkey-touch.has-hover;
+
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+
+                ti := TextInput {
+                    text <=> root.display-text;
+                    color: Theme.fg-primary;
+                    font-size: Theme.font-size;
+                    vertical-alignment: center;
+                    accessible-label: root.label;
+                    key-pressed(event) => {
+                        if (event.text == Key.Escape) {
+                            ti.clear-focus();
+                            accept
+                        } else if (event.text >= "\u{0010}" && event.text <= "\u{0018}") {
+                            // A bare modifier key. Slint encodes Shift/Control/
+                            // Alt/Meta/CapsLock as U+0010..U+0018 (see Slint's
+                            // key_codes table); committing here would capture a
+                            // modifier with no key (and `clean_hotkey_text`'s
+                            // control-char mapping would turn it into a phantom
+                            // letter). Wait for the actual key instead.
+                            reject
+                        } else {
+                            root.value = (event.modifiers.control ? "Ctrl+" : "")
+                                + (event.modifiers.alt ? "Alt+" : "")
+                                + (event.modifiers.shift ? "Shift+" : "")
+                                + (event.modifiers.meta ? "Meta+" : "")
+                                + event.text;
+                            root.captured = true;
+                            root.committed(root.value);
+                            // Release focus so the next key press does not
+                            // silently overwrite the hotkey just assigned.
+                            ti.clear-focus();
+                            accept
+                        }
+                    }
+                }
+            }
+
+            hotkey-touch := TouchArea {
+                clicked => {
+                    root.captured = false;
+                    ti.focus();
+                }
+            }
+        }
+    }
+}
+
+export component IntRow {
+    in property <string> label;
+    in-out property <int> value;
+    in property <int> min-val: 0;
+    in property <int> max-val: 99999;
+    in property <int> step: 1;
+    in property <string> unit: "";
+    in property <string> tooltip-text;
+    callback committed(int);
+    min-height: Theme.control-height;
+
+    SettingsRow {
+        label: root.label;
+        tooltip-text: root.tooltip-text;
+
+        InputBox {
+            hot: int-body.prev-focused || int-body.next-focused;
+            hover: int-body.prev-hover || int-body.next-hover;
+
+            int-body := StepperRowBody {
+                step-back() => {
+                    root.value = Math.max(root.min-val, root.value - root.step);
+                    root.committed(root.value);
+                }
+                step-forward() => {
+                    root.value = Math.min(root.max-val, root.value + root.step);
+                    root.committed(root.value);
+                }
+
+                FieldValueText {
+                    text: "\{root.value}\{root.unit}";
+                }
+            }
+        }
+    }
+}
+
+export component FloatRow {
+    in property <string> label;
+    in-out property <int> value-hundredths;
+    in property <int> min-hundredths: 0;
+    in property <int> max-hundredths: 9999;
+    in property <int> step-hundredths: 50;
+    in property <string> unit: "";
+    in property <string> tooltip-text;
+    callback committed(float);
+    min-height: Theme.control-height;
+
+    SettingsRow {
+        label: root.label;
+        tooltip-text: root.tooltip-text;
+
+        InputBox {
+            hot: float-body.prev-focused || float-body.next-focused;
+            hover: float-body.prev-hover || float-body.next-hover;
+
+            float-body := StepperRowBody {
+                step-back() => {
+                    root.value-hundredths = Math.max(root.min-hundredths, root.value-hundredths - root.step-hundredths);
+                    root.committed(root.value-hundredths / 100.0);
+                }
+                step-forward() => {
+                    root.value-hundredths = Math.min(root.max-hundredths, root.value-hundredths + root.step-hundredths);
+                    root.committed(root.value-hundredths / 100.0);
+                }
+
+                FieldValueText {
+                    text: "\{root.value-hundredths / 100}\{root.unit}";
+                }
+            }
+        }
+    }
+}
+
+
+export component DropRow {
+    in property <string> label;
+    in-out property <int> index;
+    in property <[string]> options;
+    in property <string> tooltip-text;
+    callback committed(string);
+    min-height: Theme.control-height;
+
+    SettingsRow {
+        label: root.label;
+        tooltip-text: root.tooltip-text;
+
+        InputBox {
+            hot: drop-body.prev-focused || drop-body.next-focused;
+            hover: drop-body.prev-hover || drop-body.next-hover;
+
+            drop-body := StepperRowBody {
+                leading-glyph: "‹";
+                trailing-glyph: "›";
+                leading-label: @tr("Previous option");
+                trailing-label: @tr("Next option");
+                glyph-offset: -2px;
+                step-back() => {
+                    root.index = root.index == 0 ? root.options.length - 1 : root.index - 1;
+                    root.committed(root.options[root.index]);
+                }
+                step-forward() => {
+                    root.index = Math.mod(root.index + 1, root.options.length);
+                    root.committed(root.options[root.index]);
+                }
+
+                FieldValueText {
+                    text: root.options[root.index];
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+// Standalone checkbox with an inline label, for grouped choices (e.g. the
+// hover-overlay actions). Mirrors ToggleRow's focus/accessibility contract.
+export component CheckItem inherits FocusButton {
+    in-out property <bool> value: false;
+    callback committed(bool);
+
+    // CheckItem takes focus on pointer click (blurring any active input),
+    // but FocusButton only shows the ring for keyboard focus. Tab and Enter
+    // still focus and show it.
+    checkable: true;
+    checked: root.value;
+    accessible-role: checkbox;
+    min-height: 24px;
+
+    background: root.hovered ? Theme.bg-row-hover : transparent;
+    border-radius: Theme.radius-sm;
+    border-width: root.focused ? 1px : 0px;
+    border-color: Theme.accent-primary;
+    animate background { duration: Theme.anim-fast; }
+
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        padding-top: 4px;
+        padding-bottom: 4px;
+        spacing: 8px;
+        cross-axis-alignment: center;
+
+        Rectangle {
+            width: 16px;
+            height: 16px;
+            border-radius: 3px;
+            border-width: 1px;
+            border-color: root.value
+                ? Theme.accent-primary
+                : root.hovered
+                ? Theme.fg-muted
+                : Theme.border-subtle;
+            background: root.value ? Theme.accent-fill : Theme.bg-input;
+            animate background { duration: Theme.anim-fast; }
+            animate border-color { duration: Theme.anim-fast; }
+
+            Text {
+                visible: root.value;
+                text: "✓";
+                color: Theme.accent-fg;
+                font-size: 12px;
+                font-weight: 700;
+                width: 100%;
+                height: 100%;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: Theme.fg-primary;
+            font-size: Theme.font-size;
+            vertical-alignment: center;
+        }
+    }
+
+    clicked => {
+        root.value = !root.value;
+        root.committed(root.value);
+    }
+}
+
+export component ToggleRow {
+    in property <string> label;
+    in-out property <bool> value;
+    in property <string> tooltip-text;
+    callback committed(bool);
+    min-height: Theme.control-height;
+
+    function toggle() {
+        root.value = !root.value;
+        root.committed(root.value);
+    }
+
+    SettingsRow {
+        label: root.label;
+        tooltip-text: root.tooltip-text;
+        fill: true;
+
+        InputBox {
+            horizontal-stretch: 1;
+            bordered: false;
+            // The toggle sits on the page surface; InputBox's default field
+            // fill would leave a grey strip beside it.
+            background: transparent;
+
+            HorizontalLayout {
+                cross-axis-alignment: center;
+                padding-left: 4px;
+
+                toggle-button := FocusButton {
+                    width: 44px;
+                    height: 22px;
+                    border-radius: 11px;
+                    border-width: self.focused ? 1px : 0px;
+                    border-color: Theme.accent-primary;
+                    background: root.value ? Theme.accent-fill : Theme.bg-track;
+                    animate background { duration: Theme.anim-fast; }
+                    checkable: true;
+                    checked: root.value;
+                    label: root.label;
+                    accessible-role: switch;
+                    clicked => {
+                        root.toggle();
+                    }
+
+                    Rectangle {
+                        width: 18px;
+                        height: 18px;
+                        border-radius: 9px;
+                        background: root.value ? Theme.accent-fg : white;
+                        x: root.value ? 24px : 2px;
+                        animate x { duration: Theme.anim-fast; }
+
+                        // Check mark on the knob when the switch is on, so
+                        // the on/off state is not colour-only.
+                        Text {
+                            text: root.value ? "✓" : "";
+                            color: Theme.accent-fill;
+                            font-size: 12px;
+                            font-weight: 700;
+                            width: 100%;
+                            height: 100%;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

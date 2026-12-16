@@ -1,50 +1,302 @@
-// ShortcutsPage.slint — Settings > Shortcuts page: the editable global
-// hotkeys (moved here from General) above a read-only cheat sheet of the
-// main-window key bindings. Keep the cheat sheet in sync with the key handlers
-// (key-pressed / capture-key-pressed) in MainClipArea.slint.
+// ShortcutsPage.slint — Settings > Shortcuts page: the global launch hotkey
+// and quick-paste modifier, then every clip/format/window shortcut grouped
+// together. Assignable actions have a capture field; fixed keys show only the
+// shortcut text.
 
 import { Theme } from "Theme.slint";
 import { SettingsValues } from "SettingsValues.slint";
 import { DropRow, HotkeyRow, SectionHeader } from "SettingsComponents.slint";
-import { ScrollView } from "std-widgets.slint";
+import { NeutralButton } from "NeutralButton.slint";
+import { InputBox } from "InputBox.slint";
+import { IconButton } from "IconButton.slint";
+import { ScrollArea } from "ScrollArea.slint";
 
-// One cheat-sheet line: key cap look on the left, action on the right.
-component ShortcutRow {
+export struct ShortcutEntry {
+    keys: string,
+    action: string,
+}
+
+// One fixed shortcut: no input field, just the label and the shortcut text.
+component ShortcutFixedRow {
+    in property <string> label;
     in property <string> keys;
-    in property <string> action;
 
+    width: 100%;
     min-height: 26px;
+
     HorizontalLayout {
         spacing: 12px;
-        Text {
-            width: 170px;
-            text: root.keys;
-            color: Theme.accent-primary;
-            font-size: Theme.font-size;
-            font-weight: 700;
-            vertical-alignment: center;
-            overflow: elide;
-        }
+        alignment: start;
+        cross-axis-alignment: center;
 
         Text {
-            text: root.action;
+            width: 280px;
+            text: root.label;
             color: Theme.fg-primary;
             font-size: Theme.font-size;
             vertical-alignment: center;
             wrap: word-wrap;
         }
+
+        HorizontalLayout {
+            width: 150px;
+            padding-left: 8px;
+            padding-right: 8px;
+
+            Text {
+                text: root.keys;
+                color: Theme.fg-primary;
+                font-size: Theme.font-size;
+                font-weight: 700;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+        }
     }
 }
 
-export component ShortcutsPage inherits ScrollView {
+// One editable action binding: click the field and press a key combination.
+component ShortcutActionRow {
+    in property <string> label;
+    in property <string> trigger;
+    callback changed(string);
+
+    private property <string> display-text: ti.has-focus
+        ? @tr("Press shortcut…")
+        : root.trigger == ""
+        ? @tr("Unassigned")
+        : root.trigger;
+
+    width: 100%;
+    min-height: 26px;
+
+    HorizontalLayout {
+        spacing: 12px;
+        alignment: start;
+        cross-axis-alignment: center;
+
+        Text {
+            width: 280px;
+            text: root.label;
+            color: Theme.fg-primary;
+            font-size: Theme.font-size;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            cross-axis-alignment: center;
+
+            InputBox {
+                width: 150px;
+                height: Theme.control-height-compact;
+                hot: ti.has-focus;
+                hover: capture-touch.has-hover;
+
+                capture-touch := TouchArea {
+                    clicked => {
+                        ti.focus();
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+
+                        ti := TextInput {
+                            text: root.display-text;
+                            color: root.trigger == "" && !ti.has-focus
+                                ? Theme.fg-muted
+                                : Theme.fg-primary;
+                            font-size: Theme.font-size;
+                            vertical-alignment: center;
+                            accessible-label: root.label;
+                            key-pressed(event) => {
+                                if (event.text == Key.Escape) {
+                                    ti.clear-focus();
+                                    accept
+                                } else if (event.text >= "\u{0010}" && event.text <= "\u{0018}") {
+                                    // Bare modifier key: wait for the actual key.
+                                    reject
+                                } else {
+                                    let raw = (event.modifiers.control ? "Ctrl+" : "")
+                                        + (event.modifiers.alt ? "Alt+" : "")
+                                        + (event.modifiers.shift ? "Shift+" : "")
+                                        + (event.modifiers.meta ? "Meta+" : "")
+                                        + event.text;
+                                    root.changed(raw);
+                                    ti.clear-focus();
+                                    accept
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 56px;
+                height: Theme.control-height-compact;
+
+                NeutralButton {
+                    visible: root.trigger != "";
+                    width: 100%;
+                    height: 100%;
+                    font-size: Theme.font-size - 2px;
+                    label: @tr("Clear");
+                    clicked => {
+                        root.changed("");
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component ShortcutsPage inherits ScrollArea {
     callback setting-changed(string, string);
+    callback copy-shortcuts(string);
+    callback shortcut-changed(string, string);
 
     // Right Alt is AltGr, which reaches the app as the Alt modifier.
     private property <string> quick-paste-keys: ((SettingsValues.s-quick-paste-mod-idx == 2) ? "Ctrl" : "Alt") + "+1…9";
 
-    vertical-scrollbar-policy: ScrollBarPolicy.as-needed;
+    private property <string> tip-copy: @tr("Copy the keyboard shortcuts");
 
-    VerticalLayout {
+    // Action labels in the same order as the Rust catalog in shortcuts.rs.
+    pure function action-label(action: string) -> string {
+        if (action == "clip.paste") { return @tr("Paste clip"); }
+        if (action == "clip.preview") { return @tr("Preview clip"); }
+        if (action == "clip.edit") { return @tr("Edit clip"); }
+        if (action == "clip.copy") { return @tr("Copy clip"); }
+        if (action == "clip.paste-plain") { return @tr("Paste as plain text"); }
+        if (action == "clip.paste-rich") { return @tr("Paste as rich text"); }
+        if (action == "clip.toggle-bookmark") { return @tr("Bookmark"); }
+        if (action == "clip.delete") { return @tr("Delete clip"); }
+        if (action == "clip.open-default") { return @tr("Open in default app"); }
+        if (action == "clip.move-top") { return @tr("Move to top"); }
+        if (action == "clip.move-bottom") { return @tr("Move to bottom"); }
+        if (action == "clip.move-up") { return @tr("Move up one"); }
+        if (action == "clip.move-down") { return @tr("Move down one"); }
+        if (action == "clip.merge") { return @tr("Merge selected clips"); }
+        if (action == "clip.select-all") { return @tr("Select all clips"); }
+        if (action == "clip.decode-qr") { return @tr("Decode QR"); }
+        if (action == "transform.upper") { return @tr("UPPER CASE"); }
+        if (action == "transform.lower") { return @tr("lower case"); }
+        if (action == "transform.capitalize") { return @tr("Capitalize words"); }
+        if (action == "transform.sentence") { return @tr("Sentence case"); }
+        if (action == "transform.invert") { return @tr("iNVERT cASE"); }
+        if (action == "transform.kebab") { return @tr("kebab-case"); }
+        if (action == "transform.snake") { return @tr("snake_case"); }
+        if (action == "transform.camel") { return @tr("camelCase"); }
+        if (action == "transform.deslug") { return @tr("De-slug"); }
+        if (action == "transform.trim") { return @tr("Trim whitespace"); }
+        if (action == "transform.remove_lf") { return @tr("Remove line breaks"); }
+        if (action == "transform.lf1") { return @tr("Normalize line endings"); }
+        if (action == "transform.timestamp") { return @tr("Add timestamp"); }
+        if (action == "window.filter-grid") { return @tr("Open filter grid"); }
+        if (action == "window.settings") { return @tr("Open Settings"); }
+        if (action == "window.context-menu") { return @tr("Open clip menu"); }
+        return action;
+    }
+
+    // Fixed shortcuts stay hardcoded in the key handlers.
+    private property <[ShortcutEntry]> clip-fixed-entries: [
+        { keys: "Ctrl+Home/End", action: @tr("Jump to first / last clip") },
+        { keys: "PgUp / PgDn", action: @tr("Move one page") },
+        { keys: "↑ / ↓", action: @tr("Move the selection") },
+        { keys: root.quick-paste-keys, action: @tr("Quick-paste that clip") },
+        { keys: "Shift+Click", action: @tr("Select range") },
+        { keys: "Ctrl+Click", action: @tr("Toggle selection") },
+    ];
+
+    private property <[ShortcutEntry]> window-fixed-entries: [
+        { keys: "Arrows / Enter", action: @tr("Move through filter grid") },
+    ];
+
+    private property <[ShortcutEntry]> search-entries: [
+        { keys: "Esc", action: @tr("Clear search, then close") },
+        { keys: "Backspace", action: @tr("Delete the last search character") },
+        { keys: "Ctrl+Backspace", action: @tr("Delete the last search word") },
+        { keys: "Home / End", action: @tr("Move search caret") },
+        { keys: @tr("Typing"), action: @tr("Type to search") },
+    ];
+
+    private property <[ShortcutEntry]> editor-entries: [
+        { keys: "Esc", action: @tr("Cancel (press twice)") },
+        { keys: "Enter", action: @tr("Save from the tags field") },
+        { keys: "Ctrl+S", action: @tr("Save the clip") },
+    ];
+
+    pure function copy-line(label: string, keys: string) -> string {
+        return keys == "" ? "" : keys + " — " + label + "\n";
+    }
+
+    // Plain-text version of the shortcut sheet for the clipboard.
+    pure function ledger-copy-text() -> string {
+        return @tr("Keyboard shortcuts") + "\n\n" +
+            @tr("Global") + "\n" +
+            @tr("Open main window") + " — " + SettingsValues.s-hotkey + "\n" +
+            "\n" + @tr("Clip actions") + "\n" +
+            root.copy-line(root.action-label("clip.toggle-bookmark"), SettingsValues.action-shortcuts[0].trigger) +
+            root.copy-line(root.action-label("clip.copy"), SettingsValues.action-shortcuts[1].trigger) +
+            root.copy-line(root.action-label("clip.decode-qr"), SettingsValues.action-shortcuts[2].trigger) +
+            root.copy-line(root.action-label("clip.delete"), SettingsValues.action-shortcuts[3].trigger) +
+            root.copy-line(root.action-label("clip.edit"), SettingsValues.action-shortcuts[4].trigger) +
+            root.copy-line(root.clip-fixed-entries[0].action, root.clip-fixed-entries[0].keys) +
+            root.copy-line(root.action-label("clip.merge"), SettingsValues.action-shortcuts[5].trigger) +
+            root.copy-line(root.action-label("clip.move-down"), SettingsValues.action-shortcuts[6].trigger) +
+            root.copy-line(root.clip-fixed-entries[1].action, root.clip-fixed-entries[1].keys) +
+            root.copy-line(root.clip-fixed-entries[2].action, root.clip-fixed-entries[2].keys) +
+            root.copy-line(root.action-label("clip.move-bottom"), SettingsValues.action-shortcuts[7].trigger) +
+            root.copy-line(root.action-label("clip.move-top"), SettingsValues.action-shortcuts[8].trigger) +
+            root.copy-line(root.action-label("clip.move-up"), SettingsValues.action-shortcuts[9].trigger) +
+            root.copy-line(root.action-label("clip.open-default"), SettingsValues.action-shortcuts[10].trigger) +
+            root.copy-line(root.action-label("clip.paste-plain"), SettingsValues.action-shortcuts[11].trigger) +
+            root.copy-line(root.action-label("clip.paste-rich"), SettingsValues.action-shortcuts[12].trigger) +
+            root.copy-line(root.action-label("clip.paste"), SettingsValues.action-shortcuts[13].trigger) +
+            root.copy-line(root.action-label("clip.preview"), SettingsValues.action-shortcuts[14].trigger) +
+            root.copy-line(root.clip-fixed-entries[3].action, root.clip-fixed-entries[3].keys) +
+            root.copy-line(root.action-label("clip.select-all"), SettingsValues.action-shortcuts[15].trigger) +
+            root.copy-line(root.clip-fixed-entries[4].action, root.clip-fixed-entries[4].keys) +
+            root.copy-line(root.clip-fixed-entries[5].action, root.clip-fixed-entries[5].keys) +
+            "\n" + @tr("Format") + "\n" +
+            root.copy-line(root.action-label("transform.timestamp"), SettingsValues.action-shortcuts[16].trigger) +
+            root.copy-line(root.action-label("transform.camel"), SettingsValues.action-shortcuts[17].trigger) +
+            root.copy-line(root.action-label("transform.capitalize"), SettingsValues.action-shortcuts[18].trigger) +
+            root.copy-line(root.action-label("transform.deslug"), SettingsValues.action-shortcuts[19].trigger) +
+            root.copy-line(root.action-label("transform.invert"), SettingsValues.action-shortcuts[20].trigger) +
+            root.copy-line(root.action-label("transform.kebab"), SettingsValues.action-shortcuts[21].trigger) +
+            root.copy-line(root.action-label("transform.lower"), SettingsValues.action-shortcuts[22].trigger) +
+            root.copy-line(root.action-label("transform.lf1"), SettingsValues.action-shortcuts[23].trigger) +
+            root.copy-line(root.action-label("transform.remove_lf"), SettingsValues.action-shortcuts[24].trigger) +
+            root.copy-line(root.action-label("transform.sentence"), SettingsValues.action-shortcuts[25].trigger) +
+            root.copy-line(root.action-label("transform.snake"), SettingsValues.action-shortcuts[26].trigger) +
+            root.copy-line(root.action-label("transform.trim"), SettingsValues.action-shortcuts[27].trigger) +
+            root.copy-line(root.action-label("transform.upper"), SettingsValues.action-shortcuts[28].trigger) +
+            "\n" + @tr("Window") + "\n" +
+            root.copy-line(root.window-fixed-entries[0].action, root.window-fixed-entries[0].keys) +
+            root.copy-line(root.action-label("window.context-menu"), SettingsValues.action-shortcuts[29].trigger) +
+            root.copy-line(root.action-label("window.filter-grid"), SettingsValues.action-shortcuts[30].trigger) +
+            root.copy-line(root.action-label("window.settings"), SettingsValues.action-shortcuts[31].trigger) +
+            "\n" + @tr("Search") + "\n" +
+            root.copy-line(root.search-entries[0].action, root.search-entries[0].keys) +
+            root.copy-line(root.search-entries[1].action, root.search-entries[1].keys) +
+            root.copy-line(root.search-entries[2].action, root.search-entries[2].keys) +
+            root.copy-line(root.search-entries[3].action, root.search-entries[3].keys) +
+            root.copy-line(root.search-entries[4].action, root.search-entries[4].keys) +
+            "\n" + @tr("Editor") + "\n" +
+            root.copy-line(root.editor-entries[0].action, root.editor-entries[0].keys) +
+            root.copy-line(root.editor-entries[1].action, root.editor-entries[1].keys) +
+            root.copy-line(root.editor-entries[2].action, root.editor-entries[2].keys);
+    }
+
+    content-width: root.visible-width;
+    content-height: max(root.visible-height, page-layout.preferred-height);
+
+    page-layout := VerticalLayout {
+        width: root.visible-width;
         padding-left: 16px;
         padding-right: 16px;
         padding-top: 8px;
@@ -55,13 +307,42 @@ export component ShortcutsPage inherits ScrollView {
         // every row.
         alignment: start;
 
+        HorizontalLayout {
+            width: 100%;
+            padding-bottom: 4px;
+            cross-axis-alignment: center;
+
+            Text {
+                text: @tr("Shortcuts");
+                color: Theme.accent-primary;
+                font-size: Theme.font-size + 2px;
+                font-weight: 700;
+                letter-spacing: 1px;
+                horizontal-stretch: 1;
+            }
+
+            copy-button := IconButton {
+                icon: @image-url("icons/copy.svg");
+                icon-size: 18px;
+                label: root.tip-copy;
+                clicked => {
+                    root.copy-shortcuts(root.ledger-copy-text());
+                }
+
+                Tooltip {
+                    text: @markdown("\{root.tip-copy}");
+                }
+            }
+        }
+
+        // ── Global ──────────────────────────────────────────────────────
         SectionHeader {
             text: @tr("Global");
             top-margin: 0px;
         }
 
         HotkeyRow {
-            label: @tr("Launch hotkey");
+            label: @tr("Open main window");
             tooltip-text: @tr("Global hotkey to toggle the Cliptoo window");
             value <=> SettingsValues.s-hotkey;
             committed(v) => {
@@ -69,149 +350,119 @@ export component ShortcutsPage inherits ScrollView {
             }
         }
 
-        DropRow {
-            label: @tr("Quick-paste modifier");
-            tooltip-text: @tr("Modifier key to hold for the quick-paste number overlay");
-            index <=> SettingsValues.s-quick-paste-mod-idx;
-            options: ["Right Alt", "Left Alt", "Control"];
-            committed(v) => {
-                root.setting-changed("quick_paste_modifier", v);
+        // ── Clip actions / Format / Window ──────────────────────────────
+        VerticalLayout {
+            spacing: 4px;
+            alignment: start;
+            width: 100%;
+
+            for binding in SettingsValues.action-shortcuts: VerticalLayout {
+                spacing: 4px;
+                width: 100%;
+
+                if binding.action == "clip.toggle-bookmark": SectionHeader {
+                    text: @tr("Clip actions");
+                    top-margin: 8px;
+                }
+                if binding.action == "transform.timestamp": SectionHeader {
+                    text: @tr("Format");
+                }
+                if binding.action == "window.context-menu": VerticalLayout {
+                    spacing: 4px;
+                    width: 100%;
+
+                    SectionHeader {
+                        text: @tr("Window");
+                    }
+
+                    ShortcutFixedRow {
+                        label: root.window-fixed-entries[0].action;
+                        keys: root.window-fixed-entries[0].keys;
+                    }
+                }
+
+                ShortcutActionRow {
+                    label: root.action-label(binding.action);
+                    trigger: binding.trigger;
+                    changed(trigger) => {
+                        root.shortcut-changed(binding.action, trigger);
+                    }
+                }
+
+                if binding.action == "clip.edit": ShortcutFixedRow {
+                    label: root.clip-fixed-entries[0].action;
+                    keys: root.clip-fixed-entries[0].keys;
+                }
+
+                if binding.action == "clip.move-down": VerticalLayout {
+                    spacing: 4px;
+                    width: 100%;
+
+                    ShortcutFixedRow {
+                        label: root.clip-fixed-entries[1].action;
+                        keys: root.clip-fixed-entries[1].keys;
+                    }
+
+                    ShortcutFixedRow {
+                        label: root.clip-fixed-entries[2].action;
+                        keys: root.clip-fixed-entries[2].keys;
+                    }
+                }
+
+                if binding.action == "clip.preview": VerticalLayout {
+                    spacing: 4px;
+                    width: 100%;
+
+                    DropRow {
+                        label: @tr("Quick-paste modifier");
+                        tooltip-text: @tr("Modifier key to hold for the quick-paste number overlay");
+                        index <=> SettingsValues.s-quick-paste-mod-idx;
+                        options: ["Right Alt", "Left Alt", "Control"];
+                        committed(v) => {
+                            root.setting-changed("quick_paste_modifier", v);
+                        }
+                    }
+
+                    ShortcutFixedRow {
+                        label: root.clip-fixed-entries[3].action;
+                        keys: root.clip-fixed-entries[3].keys;
+                    }
+                }
+
+                if binding.action == "clip.select-all": VerticalLayout {
+                    spacing: 4px;
+                    width: 100%;
+
+                    ShortcutFixedRow {
+                        label: root.clip-fixed-entries[4].action;
+                        keys: root.clip-fixed-entries[4].keys;
+                    }
+
+                    ShortcutFixedRow {
+                        label: root.clip-fixed-entries[5].action;
+                        keys: root.clip-fixed-entries[5].keys;
+                    }
+                }
             }
         }
 
-        // ── Clip list ────────────────────────────────────────────────────
-        SectionHeader {
-            text: @tr("Clip list");
-        }
-
-        ShortcutRow {
-            keys: "↑ / ↓";
-            action: @tr("Move the selection");
-        }
-
-        ShortcutRow {
-            keys: "Home / End";
-            action: @tr("Jump to the first / last clip");
-        }
-
-        ShortcutRow {
-            keys: "PgUp / PgDn";
-            action: @tr("Move one page");
-        }
-
-        ShortcutRow {
-            keys: "Enter";
-            action: @tr("Paste the selected clip");
-        }
-
-        ShortcutRow {
-            keys: "Delete ×2";
-            action: @tr("Delete the selected clip (press twice)");
-        }
-
-        ShortcutRow {
-            keys: "Ctrl+Shift+F";
-            action: @tr("Open the filter grid");
-        }
-
-        ShortcutRow {
-            keys: "Arrows / Enter";
-            action: @tr("Move through the filter grid and apply a filter");
-        }
-
-        ShortcutRow {
-            keys: "Ctrl+Shift+M";
-            action: @tr("Open the main menu");
-        }
-
-        ShortcutRow {
-            keys: "Ctrl+,";
-            action: @tr("Open Settings");
-        }
-
-        ShortcutRow {
-            keys: "Shift+F10";
-            action: @tr("Open the clip menu (Format, Send To, Bookmark, Move)");
-        }
-
-        ShortcutRow {
-            keys: "Ctrl+Click";
-            action: @tr("Add or remove a clip from the selection");
-        }
-
-        ShortcutRow {
-            keys: "Shift+Click";
-            action: @tr("Select a range from the last clicked clip");
-        }
-
-        ShortcutRow {
-            keys: "Ctrl+A";
-            action: @tr("Select all visible clips");
-        }
-
-        ShortcutRow {
-            keys: "Ctrl+M";
-            action: @tr("Merge the selected clips into one");
-        }
-
-        ShortcutRow {
-            keys: "Ctrl+C";
-            action: @tr("Copy the selected clip without pasting");
-        }
-
-        ShortcutRow {
-            keys: "Ctrl+E";
-            action: @tr("Edit the selected clip");
-        }
-
-        ShortcutRow {
-            keys: root.quick-paste-keys;
-            action: @tr("Quick-paste that clip");
-        }
-
-        // ── Search ───────────────────────────────────────────────────────
+        // ── Search & Editor ─────────────────────────────────────────────
         SectionHeader {
             text: @tr("Search");
         }
 
-        ShortcutRow {
-            keys: @tr("Typing");
-            action: @tr("Search — no need to click the field first");
+        for entry in root.search-entries: ShortcutFixedRow {
+            label: entry.action;
+            keys: entry.keys;
         }
 
-        ShortcutRow {
-            keys: "Backspace";
-            action: @tr("Delete the last search character");
-        }
-
-        ShortcutRow {
-            keys: "Ctrl+Backspace";
-            action: @tr("Delete the last search word");
-        }
-
-        ShortcutRow {
-            keys: "Esc";
-            action: @tr("Clear the search, then close the window");
-        }
-
-        // ── Editor ───────────────────────────────────────────────────────
         SectionHeader {
             text: @tr("Editor");
         }
 
-        ShortcutRow {
-            keys: "Ctrl+S";
-            action: @tr("Save the clip");
-        }
-
-        ShortcutRow {
-            keys: "Enter";
-            action: @tr("Save from the tags field");
-        }
-
-        ShortcutRow {
-            keys: "Esc";
-            action: @tr("Cancel (press twice to discard unsaved changes)");
+        for entry in root.editor-entries: ShortcutFixedRow {
+            label: entry.action;
+            keys: entry.keys;
         }
     }
 }

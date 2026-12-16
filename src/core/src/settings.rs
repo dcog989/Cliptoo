@@ -1,5 +1,6 @@
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// Prefix that marks a tag search (`##work`). Not user-configurable; background
@@ -17,6 +18,8 @@ pub struct SendToApp {
 pub struct Settings {
     // Hotkeys
     pub hotkey: String,
+    // User-assignable in-app action shortcuts: action id -> key trigger.
+    pub shortcuts: BTreeMap<String, String>,
 
     // Window
     pub window_width: f64,
@@ -38,7 +41,6 @@ pub struct Settings {
     // Typography / layout
     pub font_family: String,
     pub font_size: f64,
-    pub preview_font_size: f64,
     pub clip_item_padding: String,
     // When true, clip-list body text is tinted by clip type. Text clips keep
     // the base list colour. See `ClipTypeMap.color-for` for the mapping.
@@ -47,11 +49,24 @@ pub struct Settings {
     // Behaviour
     pub hover_preview_delay: u32,
     pub hover_image_preview_size: u32,
+    // Per-action buttons shown in the row overlay while hovering a clip.
+    // The first three preserve the old overlay; delete and open-default are
+    // opt-in because an accidental click is more consequential.
+    pub hover_action_preview: bool,
+    pub hover_action_paste_plain: bool,
+    pub hover_action_bookmark: bool,
+    pub hover_action_delete: bool,
+    pub hover_action_open_default: bool,
     // When true, rich clips paste as stripped text and file clips paste as
     // their path text instead of offering `text/rtf`/`text/html`/`text/uri-list`.
     pub paste_as_plain_text: bool,
+    // When true, remove leading and trailing whitespace from every paste.
+    pub trim_whitespace_on_paste: bool,
     // When true, pasting a clip bumps it to the top of the list.
     pub paste_moves_clip_to_top: bool,
+    // When true, link clips fetch and show site favicons; otherwise they show
+    // the generic link icon and make no favicon requests.
+    pub fetch_favicons: bool,
     // Modifier key that activates the quick-paste overlay:
     // "Right Alt" | "Left Alt" | "Control".
     pub quick_paste_modifier: String,
@@ -62,7 +77,6 @@ pub struct Settings {
     pub tag_prefix: String,
 
     // External tools
-    pub compare_tool_path: String,
     pub send_to_apps: Vec<SendToApp>,
     pub blacklisted_apps: Vec<String>,
 
@@ -80,6 +94,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             hotkey: "Ctrl+Alt+Q".to_string(),
+            shortcuts: BTreeMap::new(),
             window_width: 460.0,
             window_height: 600.0,
             editor_window_width: 520.0,
@@ -92,18 +107,23 @@ impl Default for Settings {
             // Empty means "use the system font".
             font_family: String::new(),
             font_size: 13.0,
-            preview_font_size: 12.0,
             clip_item_padding: "Standard".to_string(),
             color_code_clip_types: false,
             hover_preview_delay: 400,
             hover_image_preview_size: 300,
+            hover_action_preview: true,
+            hover_action_paste_plain: true,
+            hover_action_bookmark: true,
+            hover_action_delete: false,
+            hover_action_open_default: false,
             paste_as_plain_text: false,
+            trim_whitespace_on_paste: false,
             paste_moves_clip_to_top: true,
+            fetch_favicons: true,
             quick_paste_modifier: "Right Alt".to_string(),
             max_clips: 1000,
             max_age_days: 30,
             tag_prefix: DEFAULT_TAG_PREFIX.to_string(),
-            compare_tool_path: String::new(),
             send_to_apps: vec![],
             blacklisted_apps: vec![],
             start_with_system: true,
@@ -130,10 +150,18 @@ impl Settings {
     /// Corrupted or unreadable files are renamed to a `.bak` before returning
     /// defaults, and the defaults are persisted in the file's place.
     pub fn load(path: &Path) -> Self {
+        Self::load_with_warnings(path).0
+    }
+
+    /// Like [`Self::load`], but returns the warnings instead of logging them.
+    /// Callers that load settings before the logger is initialised can log
+    /// them once the logger exists.
+    pub fn load_with_warnings(path: &Path) -> (Self, Vec<String>) {
+        let mut warnings = Vec::new();
         if !path.exists() {
             let defaults = Self::default();
             let _ = defaults.save(path);
-            return defaults;
+            return (defaults, warnings);
         }
 
         let raw = match std::fs::read_to_string(path) {
@@ -142,29 +170,36 @@ impl Settings {
                 // Race between the exists() check and the read; treat as first launch.
                 let defaults = Self::default();
                 let _ = defaults.save(path);
-                return defaults;
+                return (defaults, warnings);
             }
             Err(e) => {
                 // Transient I/O error (permissions, filesystem full, etc.).
-                // Move the file aside: the defaults returned here are saved on
-                // the next settings change, and that save would otherwise
-                // overwrite a file that may still be intact.
-                tracing::error!("settings: failed to read {:?}: {e}", path);
+                // Move the original aside first so persisting defaults below
+                // cannot overwrite a file that may still be intact.
+                warnings.push(format!("settings: failed to read {path:?}: {e}"));
                 let _ = std::fs::rename(path, backup_path(path));
-                return Self::default();
+                // Persist defaults in the file's place, like the parse-error
+                // branch, so the next launch is not mistaken for a first run.
+                let defaults = Self::default();
+                let _ = defaults.save(path);
+                return (defaults, warnings);
             }
         };
 
-        match serde_json::from_str::<Self>(&raw) {
-            Ok(s) => s,
+        let parsed = serde_json::from_str::<serde_json::Value>(&raw)
+            .and_then(|v| serde_json::from_value::<Self>(migrate_legacy_hover_actions(v)));
+        match parsed {
+            Ok(s) => (s, warnings),
             Err(e) => {
-                tracing::warn!("settings: parse error in {:?}: {e}; renaming to .bak", path);
+                warnings.push(format!(
+                    "settings: parse error in {path:?}: {e}; renaming to .bak"
+                ));
                 let _ = std::fs::rename(path, backup_path(path));
                 // Persist defaults in the file's place so a crash now still
                 // leaves a valid settings file instead of none.
                 let defaults = Self::default();
                 let _ = defaults.save(path);
-                defaults
+                (defaults, warnings)
             }
         }
     }
@@ -184,6 +219,33 @@ impl Settings {
         }
         Ok(())
     }
+}
+
+/// Split the pre-checkbox `hover_action_buttons` master toggle into the five
+/// per-action flags when loading an older settings file. A disabled master
+/// leaves every action off; an enabled one keeps the three actions it used to
+/// show. Existing per-action keys are left untouched.
+fn migrate_legacy_hover_actions(mut value: serde_json::Value) -> serde_json::Value {
+    const LEGACY_KEY: &str = "hover_action_buttons";
+    let Some(obj) = value.as_object_mut() else {
+        return value;
+    };
+    let Some(legacy) = obj.remove(LEGACY_KEY) else {
+        return value;
+    };
+    let legacy = legacy.as_bool().unwrap_or(true);
+    for (key, default) in [
+        ("hover_action_preview", legacy),
+        ("hover_action_paste_plain", legacy),
+        ("hover_action_bookmark", legacy),
+        ("hover_action_delete", false),
+        ("hover_action_open_default", false),
+    ] {
+        if !obj.contains_key(key) {
+            obj.insert(key.to_string(), serde_json::Value::Bool(default));
+        }
+    }
+    value
 }
 
 /// Fixed-name backup for a settings file that cannot be read or parsed. One
@@ -224,8 +286,10 @@ mod tests {
         let path = dir.join("cliptoo.json");
         std::fs::write(&path, "{ not valid json ").unwrap();
 
-        let s = Settings::load(&path);
+        let (s, warnings) = Settings::load_with_warnings(&path);
         assert_eq!(s.hotkey, "Ctrl+Alt+Q");
+        assert_eq!(warnings.len(), 1);
+        assert!(warnings[0].contains("parse error"));
 
         // The corrupt file was moved aside, and defaults written back.
         assert!(dir.join("cliptoo.json.bak").is_file());
@@ -245,6 +309,28 @@ mod tests {
 
         let persisted = Settings::load(&path);
         assert_eq!(persisted.hotkey, "Ctrl+Alt+Q");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An unreadable path (not a parse error) is also moved aside, and defaults
+    /// are persisted in its place so the next launch is not a first run.
+    #[test]
+    fn unreadable_settings_are_backed_up_and_defaults_persisted() {
+        let dir = std::env::temp_dir().join(format!(
+            "cliptoo_settings_unreadable_{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("cliptoo.json");
+        // A directory at the file path makes read_to_string fail with EISDIR.
+        std::fs::create_dir(&path).unwrap();
+
+        let s = Settings::load(&path);
+        assert_eq!(s.hotkey, "Ctrl+Alt+Q");
+        assert!(dir.join("cliptoo.json.bak").is_dir());
+        assert!(path.is_file(), "defaults must be persisted in place");
+        assert_eq!(Settings::load(&path).hotkey, "Ctrl+Alt+Q");
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -307,8 +393,19 @@ mod tests {
             .as_object_mut()
             .unwrap()
             .remove("color_code_clip_types");
+        for key in [
+            "hover_action_preview",
+            "hover_action_paste_plain",
+            "hover_action_bookmark",
+            "hover_action_delete",
+            "hover_action_open_default",
+        ] {
+            value.as_object_mut().unwrap().remove(key);
+        }
+        value.as_object_mut().unwrap().remove("fetch_favicons");
         let s: Settings = serde_json::from_value(value).unwrap();
         assert!(s.paste_moves_clip_to_top);
+        assert!(s.fetch_favicons);
         assert_eq!(s.quick_paste_modifier, "Right Alt");
         assert!(s.show_tray_icon);
         assert!(s.always_close_to_tray);
@@ -316,5 +413,33 @@ mod tests {
         assert_eq!(s.settings_window_height, None);
         assert!(!s.settings_window_height_custom);
         assert!(!s.color_code_clip_types);
+        assert!(s.hover_action_preview);
+        assert!(s.hover_action_paste_plain);
+        assert!(s.hover_action_bookmark);
+        assert!(!s.hover_action_delete);
+        assert!(!s.hover_action_open_default);
+    }
+
+    #[test]
+    fn legacy_hover_action_buttons_migrates_to_per_action_flags() {
+        let off: Settings = serde_json::from_value(migrate_legacy_hover_actions(
+            serde_json::json!({ "hover_action_buttons": false }),
+        ))
+        .unwrap();
+        assert!(!off.hover_action_preview);
+        assert!(!off.hover_action_paste_plain);
+        assert!(!off.hover_action_bookmark);
+        assert!(!off.hover_action_delete);
+        assert!(!off.hover_action_open_default);
+
+        let on: Settings = serde_json::from_value(migrate_legacy_hover_actions(
+            serde_json::json!({ "hover_action_buttons": true }),
+        ))
+        .unwrap();
+        assert!(on.hover_action_preview);
+        assert!(on.hover_action_paste_plain);
+        assert!(on.hover_action_bookmark);
+        assert!(!on.hover_action_delete);
+        assert!(!on.hover_action_open_default);
     }
 }

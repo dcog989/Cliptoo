@@ -6,7 +6,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use slint::ComponentHandle;
 
-use super::theme_apply::{apply_theme_to_windows, fill_every_window};
+use super::theme_apply::{
+    apply_theme_to_windows, fill_every_window, next_theme_request, theme_request_is_current,
+};
 
 /// Bumped when an accent dialog opens. A dialog result is applied only when it
 /// is still the newest request, so closing two overlapping dialogs cannot let
@@ -29,6 +31,7 @@ pub(super) fn setup_clear_accent(
         // Clear synchronously: the swatch and any save made before the theme
         // lookup finishes must see the cleared value.
         s.borrow_mut().accent_color = String::new();
+        let request = next_theme_request();
         let sw = sw.clone();
         let settings_ui = settings_ui.clone();
         let p = p.clone();
@@ -39,21 +42,23 @@ pub(super) fn setup_clear_accent(
         if let Err(e) = slint::spawn_local(async move {
             let snapshot = s.borrow().clone();
             let (is_dark, system_accent) = crate::theme::resolve_theme(&snapshot).await;
-            crate::theme::cache_resolved_theme(is_dark, system_accent);
-            let swatch = crate::theme::default_accent_color();
-            fill_every_window(
-                &settings_ui,
-                &sw,
-                &snapshot,
-                is_dark,
-                system_accent,
-                &fillers,
-                |t| crate::theme::fill_theme(t, &snapshot, is_dark, system_accent),
-            );
-            if let Some(win) = sw.upgrade() {
-                let g = win.global::<crate::SettingsValues>();
-                g.set_s_accent_color(swatch);
-                g.set_s_accent_custom(false);
+            if theme_request_is_current(request) {
+                crate::theme::cache_resolved_theme(is_dark, system_accent);
+                let swatch = crate::theme::default_accent_color();
+                fill_every_window(
+                    &settings_ui,
+                    &sw,
+                    &snapshot,
+                    is_dark,
+                    system_accent,
+                    &fillers,
+                    |t| crate::theme::fill_theme(t, &snapshot, is_dark, system_accent),
+                );
+                if let Some(win) = sw.upgrade() {
+                    let g = win.global::<crate::SettingsValues>();
+                    g.set_s_accent_color(swatch);
+                    g.set_s_accent_custom(false);
+                }
             }
             // Save the live settings, not the snapshot: a change made while the
             // theme resolved must not be overwritten.
@@ -204,11 +209,19 @@ pub(super) fn setup_accent_picker(
             let c = win.global::<crate::SettingsValues>().get_s_accent_color();
             format!("#{:02X}{:02X}{:02X}", c.red(), c.green(), c.blue())
         });
+        let title = sw
+            .upgrade()
+            .map(|win| {
+                win.global::<crate::Translations>()
+                    .get_accent_picker_title()
+                    .to_string()
+            })
+            .unwrap_or_else(|| "Cliptoo accent".to_string());
         let request = ACCENT_PICKER_REQUEST.fetch_add(1, Ordering::Relaxed) + 1;
         if let Err(e) = slint::spawn_local(async move {
             let result = tokio::task::spawn_blocking(move || {
                 let mut cmd = std::process::Command::new("kdialog");
-                cmd.arg("--title").arg("Cliptoo accent color");
+                cmd.arg("--title").arg(title);
                 if let Some(current) = current.as_deref() {
                     cmd.arg("--default").arg(current);
                 }
@@ -242,6 +255,11 @@ pub(super) fn setup_accent_picker(
                 tracing::warn!("accent-picker: {err}");
             }
 
+            // A newer dialog replaced this one while it was open; its result is
+            // the one the user is waiting for.
+            if ACCENT_PICKER_REQUEST.load(Ordering::Relaxed) != request {
+                return;
+            }
             let Some(hex) = hex else {
                 if error.is_some()
                     && let Some(win) = sw.upgrade()
@@ -251,11 +269,9 @@ pub(super) fn setup_accent_picker(
                 }
                 return;
             };
-            // A newer dialog replaced this one while it was open; its result is
-            // the one the user is waiting for.
-            if ACCENT_PICKER_REQUEST.load(Ordering::Relaxed) != request {
-                return;
-            }
+            // Invalidate any in-flight theme re-resolve that snapshotted the
+            // previous accent; this apply is newer.
+            next_theme_request();
 
             {
                 let mut settings = s.borrow_mut();

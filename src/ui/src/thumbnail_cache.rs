@@ -62,6 +62,15 @@ impl Default for ImageLru {
     }
 }
 
+/// Load an SVG cache file with `currentColor` substituted so legacy caches
+/// written verbatim are also legible on dark backgrounds. Must be called on
+/// the UI thread.
+pub(crate) fn load_svg_image(path: &Path) -> Option<Image> {
+    let data = std::fs::read(path).ok()?;
+    let sanitized = cliptoo_core::image::svg_bytes_with_color_fallback(&data);
+    Image::load_from_svg_data(&sanitized).ok()
+}
+
 fn load_thumbnail(thumbnails_dir: &Path, hash: &str) -> Option<Image> {
     let key = hash_key(hash)?;
     let webp = thumbnails_dir.join(format!("{key}.webp"));
@@ -72,7 +81,7 @@ fn load_thumbnail(thumbnails_dir: &Path, hash: &str) -> Option<Image> {
     // A 0-byte SVG (a copied empty source file from before validation was
     // added) would make Slint log a parse error; treat it as absent.
     if svg.metadata().is_ok_and(|m| m.len() > 0) {
-        return Image::load_from_path(&svg).ok();
+        return load_svg_image(&svg);
     }
     None
 }
@@ -94,6 +103,9 @@ fn thumbnail(thumbnails_dir: &Path, hash: &str) -> Image {
 /// variant because the light and dark icons for a page are distinct files
 /// and both may be cached side-by-side on disk.
 fn favicon(favicons_dir: &Path, content: &str) -> Image {
+    if !crate::favicon::fetch_enabled() {
+        return Image::default();
+    }
     let Some(key) = url_cache_key(content) else {
         return Image::default();
     };
@@ -150,11 +162,13 @@ fn reload_favicons_where(ui: &crate::AppWindow, favicons_dir: &Path, keep: &dyn 
 /// file_image clips and SVG source clips (via LRU cache) and the favicon for
 /// link clips. Must be called on the UI thread because `slint::Image` is not Send.
 pub fn convert(db_clip: DbClipData, thumbnails_dir: &Path, favicons_dir: &Path) -> crate::ClipData {
-    // SVG source clips stay Text/CodeSnippet for preview and paste, but get a
-    // rasterised list-cell thumbnail written at ingest time.
-    let is_svg_source = matches!(db_clip.clip_type, ClipType::Text | ClipType::CodeSnippet)
-        && cliptoo_core::content::is_svg_markup(&db_clip.preview_content);
-    let thumbnail = if db_clip.clip_type == ClipType::FileImage || is_svg_source {
+    // Clipboard images and SVG source clips get a list-cell thumbnail. A text
+    // or snippet clip's preview is capped, so a long prolog can hide the `<svg`
+    // root (see `is_svg_markup`); a hash-named cache file can only have been
+    // written for this clip, so its existence is the test.
+    let thumbnail = if db_clip.clip_type == ClipType::FileImage
+        || matches!(db_clip.clip_type, ClipType::Text | ClipType::CodeSnippet)
+    {
         thumbnail(thumbnails_dir, &db_clip.content_hash)
     } else {
         Image::default()
@@ -264,6 +278,7 @@ pub fn check_pending_thumbnails(
     db: &std::sync::Arc<cliptoo_core::db::DbPool>,
     thumbnails_dir: &Path,
     favicons_dir: &Path,
+    tag_prefix: &str,
 ) {
     let model = ui.get_clips();
     let mut pending = Vec::new();
@@ -278,9 +293,14 @@ pub fn check_pending_thumbnails(
             continue;
         }
         let ct = data.clip_type.as_str();
+        // A text/snippet row only has a thumbnail when its full content is SVG
+        // markup. The preview it is matched on is capped, so a truncated one is
+        // a candidate too; the background pass re-checks the full content
+        // before decoding anything.
         let can_have_thumbnail = ct == "file_image"
             || ((ct == "text" || ct == "code_snippet")
-                && cliptoo_core::content::is_svg_markup(&data.preview_content));
+                && (cliptoo_core::content::is_svg_markup(&data.preview_content)
+                    || data.preview_truncated));
         if can_have_thumbnail && attempted.insert(data.id as i64) {
             pending.push(data.id as i64);
         }
@@ -294,12 +314,13 @@ pub fn check_pending_thumbnails(
     let db = db.clone();
     let td = thumbnails_dir.to_path_buf();
     let fd = favicons_dir.to_path_buf();
+    let tag_prefix = tag_prefix.to_string();
     let weak = ui.as_weak();
     tokio::spawn(async move {
         let mut written = false;
         for id in pending {
             let Ok((content, clip_type, hash)) = db
-                .with(|conn| cliptoo_core::db::queries::get_clip_type_and_content(conn, id))
+                .with(|conn| cliptoo_core::db::queries::get_clip_content_type_and_hash(conn, id))
                 .await
             else {
                 continue;
@@ -339,7 +360,7 @@ pub fn check_pending_thumbnails(
         }
         if written {
             let _ = weak.upgrade_in_event_loop(move |ui| {
-                crate::helpers::refresh_clips_live(&db, &ui.as_weak(), &td, &fd, None);
+                crate::helpers::refresh_clips_live(&db, &ui.as_weak(), &td, &fd, &tag_prefix);
             });
         }
     });

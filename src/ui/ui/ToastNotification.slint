@@ -9,6 +9,7 @@
 // Severity values: "info" | "warn" | "error"   (anything else → info styling)
 
 import { Theme } from "Theme.slint";
+import { NeutralButton } from "NeutralButton.slint";
 
 export component ToastNotification {
     in property <string> message:          "";
@@ -21,7 +22,6 @@ export component ToastNotification {
     // The parent sets this to show the toast.
     in-out property <bool> active: false;
 
-    callback dismissed;
     callback action-clicked;
 
     // The mix factor weights the colour it is called on, so 0.85 keeps the
@@ -38,13 +38,19 @@ export component ToastNotification {
 
     function dismiss() {
         root.active = false;
-        root.dismissed();
+    }
+
+    // Restart the auto-dismiss clock for a newly shown toast. Rust clears and
+    // re-sets `active` in one callback, which Slint coalesces before the timer
+    // binding re-evaluates; calling this explicitly guarantees a fresh window.
+    public function restart-timer() {
+        auto-dismiss.restart();
     }
 
     // Auto-dismiss timer: fires once after display-duration, then resets.
     // Errors stay until dismissed: they need attention and must not vanish
     // while the user is reading them.
-    Timer {
+    auto-dismiss := Timer {
         interval: root.display-duration;
         running: root.active && root.severity != "error";
         triggered => {
@@ -67,9 +73,18 @@ export component ToastNotification {
         border-width: 1px;
         border-color: border-color;
         drop-shadow-blur: 8px;
-        drop-shadow-color: #00000040;
+        drop-shadow-color: Theme.shadow;
 
         animate opacity { duration: Theme.anim-fast; }
+
+        // Swallow clicks on the toast body so they cannot fall through to the
+        // clip rows underneath (and paste/commit a pending delete).
+        TouchArea {
+            x: 0;
+            y: 0;
+            width: 100%;
+            height: 100%;
+        }
 
         content-layout := HorizontalLayout {
             width: 100%;
@@ -105,55 +120,32 @@ export component ToastNotification {
 
             // Single action (Undo). A toast with an action stays for its full
             // display-duration so the action is usable.
-            if root.action-label != "": Rectangle {
-                width: action-text.preferred-width + 12px;
+            if root.action-label != "": NeutralButton {
+                width: self.label-width + 12px;
                 height: 24px;
-                border-radius: 4px;
-                background: transparent;
-                border-width: 1px;
-                border-color: text-color;
-
-                action-text := Text {
-                    text: root.action-label;
-                    color: text-color;
-                    font-size: Theme.font-size;
-                    font-weight: 700;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    width: 100%;
-                    height: 100%;
-                }
-
-                TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => {
-                        root.action-clicked();
-                        root.dismiss();
-                    }
+                border-radius: Theme.radius-sm;
+                ghost: true;
+                ghost-color: root.text-color;
+                font-weight: 700;
+                label: root.action-label;
+                clicked => {
+                    root.action-clicked();
+                    root.dismiss();
                 }
             }
 
             // Errors never auto-dismiss, so give them an explicit close path.
-            if root.severity == "error" && root.action-label == "": Rectangle {
+            if root.severity == "error" && root.action-label == "": NeutralButton {
                 width: 24px;
                 height: 24px;
-                border-radius: 4px;
-
-                Text {
-                    text: "×";
-                    color: text-color;
-                    font-size: Theme.font-size + 2px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-
-                TouchArea {
-                    mouse-cursor: pointer;
-                    accessible-role: button;
-                    accessible-label: @tr("Dismiss");
-                    clicked => {
-                        root.dismiss();
-                    }
+                border-radius: Theme.radius-sm;
+                ghost: true;
+                ghost-color: root.text-color;
+                font-size: Theme.font-size + 2px;
+                display-text: "×";
+                label: @tr("Dismiss");
+                clicked => {
+                    root.dismiss();
                 }
             }
         }
@@ -171,6 +163,10 @@ export component ToastHost {
     in-out property <bool> active: false;
 
     callback action-clicked;
+
+    public function restart-timer() {
+        toast.restart-timer();
+    }
 
     width: 100%;
     height: 100%;

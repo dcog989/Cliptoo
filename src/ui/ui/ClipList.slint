@@ -15,7 +15,9 @@
 import { ClipItem } from "ClipItem.slint";
 import { Theme } from "Theme.slint";
 import { ClipData } from "ClipData.slint";
+import { HoverActions } from "HoverActions.slint";
 import { ScrollBar } from "ScrollBar.slint";
+import { NeutralButton } from "NeutralButton.slint";
 import { ListView } from "std-widgets.slint";
 
 export component ClipList {
@@ -38,24 +40,34 @@ export component ClipList {
     private property <int> sel-hi: -1;
     private property <string> sel-added: "";
     private property <string> sel-removed: "";
-    // Mirrors the window's popup state so rows end their hover session while a
-    // menu owns the pointer (see ClipItem.popup-open).
-    in property <bool> popup-open: false;
+    // Number of rows currently selected. The list always keeps at least one
+    // row selected, so shortcuts never act on an unhighlighted cursor row.
+    private property <int> sel-count: 0;
+    // Action buttons revealed while hovering a row.
+    in property <HoverActions> hover-actions;
     // True while the current view has older rows the model has not appended
     // yet. Cleared by Rust when a page comes back short (end of the view).
     in property <bool> has-more: false;
 
     callback item-activated(int);
+    callback paste-selection(int, int, string, string, string);  // lo, hi, added, removed, mode ("" default | "rich" | "plain")
     callback item-right-clicked(int, float, float, bool, string);
-    callback request-preview(int, float, float);  // id, x, y in logical px
-    callback dismiss-preview;
+    callback hover-preview(int, float, float);  // id, x, y in logical px
+    callback hover-preview-exited;
+    callback preview-clip(int);      // open the Preview window pinned
+    callback paste-as(int, string);  // overlay: "rich" | "plain"
+    callback toggle-bookmark(int, bool);
+    callback delete-clip(int);
+    callback open-in-default-app(int);
     callback load-more;              // viewport neared the end of the loaded rows
     callback clear-search;           // empty-state "Clear search" action
+    callback focus-requested;        // pointer press on list/scrollbar: focus the list scope
 
     // A new model (search, filter, ingest) drops the multi-selection; Rust
     // re-points selected-index right after.
     changed clips => {
         root.reset-selection();
+        root.hover-preview-exited();
     }
 
     pure function id-token(id: int) -> string {
@@ -74,12 +86,16 @@ export component ClipList {
         return root.has-id(root.sel-added, id) || (root.in-range(idx) && !root.has-id(root.sel-removed, id));
     }
 
-    function reset-selection() {
+    // Collapses the multi-selection to the plain cursor row. Also called from
+    // Rust after an in-place model mutation (delete, reorder): the selection is
+    // a row-index range, so the rows that shift under it would stay highlighted.
+    public function reset-selection() {
         root.sel-anchor = -1;
         root.sel-lo = -1;
         root.sel-hi = -1;
         root.sel-added = "";
         root.sel-removed = "";
+        root.sel-count = root.clips.length > 0 ? 1 : 0;
     }
 
     // Collapses the selection to one cursor row (nav, hover, click).
@@ -90,20 +106,27 @@ export component ClipList {
         root.sel-hi = -1;
         root.sel-added = "";
         root.sel-removed = "";
+        root.sel-count = 1;
     }
 
     function toggle-row(idx: int) {
         let id = root.clips[idx].id;
         if (root.row-selected(id, idx)) {
+            if (root.sel-count <= 1) {
+                return;
+            }
             if (root.in-range(idx)) {
                 root.sel-removed += root.id-token(id);
             } else {
                 root.sel-added = root.sel-added.replace-all(root.id-token(id), "");
             }
+            root.sel-count -= 1;
         } else if (root.in-range(idx)) {
             root.sel-removed = root.sel-removed.replace-all(root.id-token(id), "");
+            root.sel-count += 1;
         } else {
             root.sel-added += root.id-token(id);
+            root.sel-count += 1;
         }
     }
 
@@ -114,12 +137,13 @@ export component ClipList {
             root.sel-hi = root.clips.length - 1;
             root.sel-added = "";
             root.sel-removed = "";
+            root.sel-count = root.clips.length;
         }
     }
 
     // True while a multi-row selection exists; a single row is plain selection.
     public pure function has-multi-selection() -> bool {
-        return root.sel-hi >= 0;
+        return root.sel-hi >= 0 && root.sel-count > 1;
     }
 
     // Selection spec consumed by the key handler's bulk actions: the row range
@@ -138,22 +162,32 @@ export component ClipList {
             root.sel-hi = max(anchor, idx);
             root.sel-added = "";
             root.sel-removed = "";
+            root.sel-count = root.sel-hi - root.sel-lo + 1;
             root.selected-index = idx;
         } else if (ctrl) {
             if (root.sel-hi < 0) {
+                if (idx == root.selected-index) {
+                    return;
+                }
                 root.sel-lo = root.selected-index;
                 root.sel-hi = root.selected-index;
+                root.sel-count = 1;
             }
             root.sel-anchor = idx;
             root.toggle-row(idx);
             root.selected-index = idx;
+        } else if (root.has-multi-selection() && root.row-selected(root.clips[idx].id, idx)) {
+            // Keep the selection and paste all of it; a click on a row is the
+            // list's paste gesture, so it must honour the highlighted set.
+            root.selected-index = idx;
+            root.activate();
         } else {
             root.set-cursor(idx);
             root.item-activated(root.clips[idx].id);
         }
     }
 
-    function scroll-selected-into-view() {
+    public function scroll-selected-into-view() {
         list-view.ensure-row-visible(root.selected-index, ScrollBehavior.instant);
     }
 
@@ -208,7 +242,16 @@ export component ClipList {
 
     public function activate() {
         if (root.clips.length > 0) {
-            root.item-activated(root.clips[root.selected-index].id);
+            if (root.has-multi-selection()) {
+                root.paste-selection(
+                    root.sel-lo,
+                    root.sel-hi,
+                    root.sel-added,
+                    root.sel-removed,
+                    "");
+            } else {
+                root.item-activated(root.clips[root.selected-index].id);
+            }
         }
     }
 
@@ -264,7 +307,7 @@ export component ClipList {
             quick-paste-active: root.quick-paste-active;
             quick-paste-slots: root.quick-paste-slots;
             is-searching: root.is-searching;
-            popup-open: root.popup-open;
+            hover-actions: root.hover-actions;
 
             activated(ctrl, shift) => {
                 root.click-row(idx, ctrl, shift);
@@ -279,10 +322,39 @@ export component ClipList {
                 root.item-right-clicked(clip.id, x, root.row-y(idx) + y, clip.is-bookmarked, clip.clip-type);
             }
             hovered(mx, my) => {
-                root.request-preview(clip.id, mx, root.row-y(idx) + my);
+                root.hover-preview(clip.id, mx, root.row-y(idx) + my);
             }
             hover-exited => {
-                root.dismiss-preview();
+                root.hover-preview-exited();
+            }
+            preview-clip(id) => {
+                root.preview-clip(id);
+            }
+            paste-as(id, mode) => {
+                // A row action on a highlighted row applies to the whole
+                // selection; on an unselected row it stays row-local.
+                if (root.has-multi-selection() && root.row-selected(id, idx)) {
+                    root.paste-selection(
+                        root.sel-lo,
+                        root.sel-hi,
+                        root.sel-added,
+                        root.sel-removed,
+                        mode);
+                } else {
+                    root.paste-as(id, mode);
+                }
+            }
+            toggle-bookmark(id, current) => {
+                root.toggle-bookmark(id, current);
+            }
+            delete-clip(id) => {
+                root.delete-clip(id);
+            }
+            open-in-default-app(id) => {
+                root.open-in-default-app(id);
+            }
+            focus-requested => {
+                root.focus-requested();
             }
         }
     }
@@ -324,36 +396,19 @@ export component ClipList {
             max-width: 260px;
         }
 
-        if root.is-searching: Rectangle {
+        if root.is-searching: NeutralButton {
             width: 112px;
-            height: 28px;
-            border-radius: 4px;
-            border-width: 1px;
-            border-color: Theme.accent-primary;
-
-            Text {
-                text: @tr("Clear search");
-                color: Theme.accent-primary;
-                font-size: Theme.font-size;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                width: 100%;
-                height: 100%;
-            }
-
-            TouchArea {
-                mouse-cursor: pointer;
-                accessible-role: button;
-                accessible-label: @tr("Clear search");
-                clicked => {
-                    root.clear-search();
-                }
+            ghost: true;
+            label: @tr("Clear search");
+            clicked => {
+                root.focus-requested();
+                root.clear-search();
             }
         }
     }
 
     scrollbar := ScrollBar {
-        x: root.width - root.scrollbar-width;
+        x: root.width - root.scrollbar-width - Theme.resize-handle-width;
         y: root.list-padding;
         width: root.scrollbar-width;
         height: root.height - root.list-padding;
@@ -362,6 +417,9 @@ export component ClipList {
         position: -list-view.content-y;
         position-changed(p) => {
             list-view.content-y = -p;
+        }
+        focus-requested => {
+            root.focus-requested();
         }
     }
 }

@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use cliptoo_core::db::DbPool;
-use tokio::sync::mpsc;
+use tokio::sync::watch;
 
 use crate::paste::PasteSuppressionSet;
 use crate::source_app::ActiveWindowCache;
@@ -14,11 +14,6 @@ mod watcher;
 pub use listener::run_listener;
 pub use watcher::spawn_clipboard_watcher;
 
-/// Buffer of pending selection-change notifications from the watcher thread to
-/// the listener. Sized to absorb copy bursts (e.g. rapid re-copies) without a
-/// source-app snapshot being dropped.
-pub const SELECTION_CHANNEL_CAPACITY: usize = 16;
-
 /// Spawn the clipboard listener as a background task. Wraps `run_listener`
 /// with error logging so the entrypoint doesn't inline the tokio spawn.
 #[allow(clippy::too_many_arguments)]
@@ -28,10 +23,11 @@ pub fn spawn_listener(
     thumbnails_dir: PathBuf,
     favicons_dir: PathBuf,
     images_dir: PathBuf,
+    tag_prefix: String,
     suppression: Arc<PasteSuppressionSet>,
     blacklist_state: Arc<std::sync::Mutex<Vec<String>>>,
     preview_max_dim: Arc<std::sync::atomic::AtomicU32>,
-    selection_rx: mpsc::Receiver<Option<String>>,
+    selection_rx: watch::Receiver<Option<String>>,
     active_window: ActiveWindowCache,
     watcher_connected: Arc<std::sync::atomic::AtomicBool>,
 ) -> tokio::task::JoinHandle<()> {
@@ -42,6 +38,7 @@ pub fn spawn_listener(
             thumbnails_dir,
             favicons_dir,
             images_dir,
+            tag_prefix,
             suppression,
             blacklist_state,
             preview_max_dim,

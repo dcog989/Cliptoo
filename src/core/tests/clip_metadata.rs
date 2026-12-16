@@ -102,9 +102,10 @@ async fn update_clip_content_clears_deadhead_flag() {
     clean_up(&dir);
 }
 
-/// Re-copying an existing clip refreshes the metadata derived from current disk
-/// state instead of keeping the first copy's values, and clears a stale
-/// deadhead flag — the caller just classified the content again, so the path
+/// Re-copying an existing clip refreshes the metadata derived from the new copy
+/// instead of keeping the first copy's values — including the trim flags, so
+/// the list's whitespace marker follows the latest copy — and clears a stale
+/// deadhead flag: the caller just classified the content again, so the path
 /// exists. Paired with the timestamp bump that brings the row to the top.
 #[tokio::test]
 async fn insert_or_bump_refreshes_stale_metadata() {
@@ -118,8 +119,8 @@ async fn insert_or_bump_refreshes_stale_metadata() {
             "hash-bump",
             "file_generic",
             Some("first-app"),
-            false,
-            false,
+            true,
+            true,
             false,
             42,
             false,
@@ -143,6 +144,20 @@ async fn insert_or_bump_refreshes_stale_metadata() {
     db.with(|conn| Ok(conn.execute("UPDATE clips SET IsDeadhead = 1 WHERE Id = ?1", [id])?))
         .await
         .unwrap();
+
+    // The first copy arrived indented; the row records that for the list's
+    // whitespace marker.
+    let flags: (i32, i32) = db
+        .with(|conn| {
+            Ok(conn.query_row(
+                "SELECT WasTrimmed, HasLeadingWhitespace FROM clips WHERE Id = ?1",
+                [id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?)
+        })
+        .await
+        .unwrap();
+    assert_eq!(flags, (1, 1), "the first copy's trim flags are stored");
 
     let inserted = db
         .with(|conn| {
@@ -187,6 +202,11 @@ async fn insert_or_bump_refreshes_stale_metadata() {
     assert_eq!(clip.preview_content, "new preview");
     assert_eq!(clip.size_in_bytes, 4096);
     assert!(clip.is_multiline);
+    assert!(
+        !clip.was_trimmed,
+        "the re-copy's trim flags replace the first copy's"
+    );
+    assert!(!clip.has_leading_whitespace);
     assert!(!clip.is_deadhead);
     assert_eq!(clip.source_app.as_deref(), Some("second-app"));
     assert_eq!(is_file_uri, 1);

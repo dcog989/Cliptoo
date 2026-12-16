@@ -77,9 +77,10 @@ pub fn refresh(
             .with(|conn| {
                 Ok(Stats {
                     total: queries::count_clips(conn)?,
-                    created: stats::get_stat(conn, stats::KEY_CREATION)?,
-                    copies: stats::get_stat(conn, stats::KEY_UNIQUE_CLIPS_EVER)?,
-                    pastes: stats::get_stat(conn, stats::KEY_PASTE_COUNT)?,
+                    bookmarks: queries::count_bookmarked_clips(conn)?,
+                    created: queries::get_stat(conn, stats::KEY_CREATION)?,
+                    copies: queries::get_stat(conn, stats::KEY_UNIQUE_CLIPS_EVER)?,
+                    pastes: queries::get_stat(conn, stats::KEY_PASTE_COUNT)?,
                 })
             })
             .await;
@@ -89,6 +90,7 @@ pub fn refresh(
             Ok(s) => {
                 let v = win.global::<crate::SettingsValues>();
                 v.set_s_total_clips(s.total.to_string().into());
+                v.set_s_bookmarks(s.bookmarks.to_string().into());
                 v.set_s_db_created(
                     s.created
                         .as_deref()
@@ -121,6 +123,7 @@ pub fn refresh(
 
 struct Stats {
     total: i64,
+    bookmarks: i64,
     created: Option<String>,
     copies: Option<String>,
     pastes: Option<String>,

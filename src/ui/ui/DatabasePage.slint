@@ -1,16 +1,14 @@
-// DatabasePage.slint — Settings > Database page: retention limits,
-// maintenance buttons, and read-only statistics.
+// DatabasePage.slint — Settings > Data page: maintenance actions and
+// read-only statistics.
 
-import { Theme } from "Theme.slint";
 import { SettingsValues } from "SettingsValues.slint";
-import { IntRow, SectionHeader } from "SettingsComponents.slint";
-import { ScrollView } from "std-widgets.slint";
+import { SectionHeader, StatRow } from "SettingsComponents.slint";
+import { NeutralButton } from "NeutralButton.slint";
+import { ScrollArea } from "ScrollArea.slint";
 
-export component DatabasePage inherits ScrollView {
+export component DatabasePage inherits ScrollArea {
     callback setting-changed(string, string);
     callback maintenance-action(string);
-
-    vertical-scrollbar-policy: ScrollBarPolicy.as-needed;
 
     // Destructive rows arm on the first click and run on a second click on the
     // same row, mirroring the context menu's Delete. The button itself shows
@@ -26,7 +24,7 @@ export component DatabasePage inherits ScrollView {
     }
 
     function activate(key: string) {
-        let destructive = key == "clear-history" || key == "deadhead";
+        let destructive = key == "clear-history" || key == "clear-caches" || key == "deadhead";
         if (destructive && root.armed != key) {
             root.armed = key;
         } else {
@@ -35,7 +33,11 @@ export component DatabasePage inherits ScrollView {
         }
     }
 
-    VerticalLayout {
+    content-width: root.visible-width;
+    content-height: max(root.visible-height, page-layout.preferred-height);
+
+    page-layout := VerticalLayout {
+        width: root.visible-width;
         padding-left: 16px;
         padding-right: 16px;
         padding-top: 8px;
@@ -44,36 +46,8 @@ export component DatabasePage inherits ScrollView {
         alignment: start;
 
         SectionHeader {
-            text: @tr("Retention");
+            text: @tr("Data");
             top-margin: 0px;
-        }
-
-        IntRow {
-            label: @tr("Max clips");
-            tooltip-text: @tr("Maximum number of non-bookmarked clips kept in history, 0 = keep all (the list shows up to 1000)");
-            value <=> SettingsValues.s-max-clips;
-            min-val: 0;
-            max-val: 1000;
-            step: 100;
-            committed(v) => {
-                root.setting-changed("max_clips", "\{v}");
-            }
-        }
-
-        IntRow {
-            label: @tr("Max age (days)");
-            tooltip-text: @tr("Automatically remove clips older than this many days. 0 = keep forever");
-            value <=> SettingsValues.s-max-age-days;
-            min-val: 0;
-            max-val: 3650;
-            step: 5;
-            committed(v) => {
-                root.setting-changed("max_age_days", "\{v}");
-            }
-        }
-
-        SectionHeader {
-            text: @tr("Maintenance");
         }
 
         GridLayout {
@@ -82,20 +56,20 @@ export component DatabasePage inherits ScrollView {
                 {
                     key: "clear-history",
                     label: @tr("Clear history"),
-                    confirm-label: @tr("Clear all history?"),
-                    tip: @tr("Delete all clips from the clipboard history")
+                    confirm-label: @tr("Clear unpinned, unbookmarked clips?"),
+                    tip: @tr("Delete all clips except pinned and bookmarked")
                 },
                 {
                     key: "clear-caches",
                     label: @tr("Clear caches"),
-                    confirm-label: "",
+                    confirm-label: @tr("Clear all caches?"),
                     tip: @tr("Clear cached previews, thumbnails, and favicons")
                 },
                 {
                     key: "deadhead",
                     label: @tr("Deadhead"),
-                    confirm-label: @tr("Confirm Deadhead?"),
-                    tip: @tr("Remove clips referencing files that no longer exist on disk")
+                    confirm-label: @tr("Delete clips with missing files?"),
+                    tip: @tr("Remove clips referencing files that no longer exist on disk, except pinned and bookmarked")
                 },
                 {
                     key: "reclassify",
@@ -127,7 +101,7 @@ export component DatabasePage inherits ScrollView {
                     confirm-label: "",
                     tip: @tr("Load clips from a JSON backup file")
                 },
-            ]: Rectangle {
+            ]: NeutralButton {
                 row: Math.floor(idx / 2);
                 col: Math.mod(idx, 2);
                 // Both columns take half the grid. Sizing by content made the
@@ -137,70 +111,19 @@ export component DatabasePage inherits ScrollView {
                 // the children, so the latter is a binding loop.
                 width: (root.width - 40px) / 2;
                 height: 30px;
-                border-radius: 6px;
                 // Hover lift matches MenuRow: a neutral surface with a subtle
                 // outline; the destructive action keeps its danger fill and
                 // takes the pale danger outline instead.
-                property <bool> hot: action-touch.has-hover;
-                property <bool> danger: action.key == "clear-history";
-                property <bool> confirming: root.armed == action.key;
-                // Keyboard focus ring plus the click/hover states. The
-                // FocusScope inside is the accessible button.
-                property <bool> focused: action-focus.has-focus;
-                border-width: 1px;
-                border-color: focused
-                    ? Theme.accent-primary
-                    : confirming
-                    ? Theme.warn-base
-                    : hot
-                    ? (danger ? Theme.danger-on-bg : Theme.border-subtle)
-                    : transparent;
-                background: confirming
-                    ? Theme.warn-base.mix(Theme.bg-primary, 0.85)
-                    : danger
-                    ? Theme.danger-bg
-                    : hot || focused
-                    ? Theme.bg-row-hover
-                    : Theme.bg-input;
-                animate background { duration: Theme.anim-fast; }
-                animate border-color { duration: Theme.anim-fast; }
+                danger: action.key == "clear-history";
+                confirming: root.armed == action.key;
+                label: self.confirming ? action.confirm-label : action.label;
+                description: action.tip;
+                clicked => {
+                    root.activate(action.key);
+                }
 
-                action-focus := FocusScope {
-                    accessible-role: button;
-                    accessible-label: confirming ? action.confirm-label : action.label;
-                    accessible-description: action.tip;
-                    accessible-action-default => {
-                        root.activate(action.key);
-                    }
-                    key-pressed(e) => {
-                        if (e.text == Key.Return || e.text == " ") {
-                            root.activate(action.key);
-                            return accept;
-                        }
-                        reject
-                    }
-
-                    Text {
-                        text: confirming ? action.confirm-label : action.label;
-                        color: confirming ? Theme.warn-fg : danger ? Theme.danger-on-bg : Theme.fg-primary;
-                        width: 100%;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                        font-size: Theme.font-size;
-                        overflow: elide;
-                    }
-
-                    action-touch := TouchArea {
-                        Tooltip {
-                            text: @markdown("\{action.tip}");
-                        }
-
-                        clicked => {
-                            action-focus.focus();
-                            root.activate(action.key);
-                        }
-                        mouse-cursor: pointer;
-                    }
+                Tooltip {
+                    text: @markdown("\{action.tip}");
                 }
             }
         }
@@ -213,84 +136,29 @@ export component DatabasePage inherits ScrollView {
         VerticalLayout {
             spacing: 0;
 
-            HorizontalLayout {
-                height: 32px;
-                spacing: 12px;
-                alignment: start;
-                Text {
-                    width: 280px;
-                    text: @tr("Database created");
-                    color: Theme.fg-primary;
-                    font-size: Theme.font-size;
-                    vertical-alignment: center;
-                }
-
-                Text {
-                    text: SettingsValues.s-db-created;
-                    color: Theme.fg-secondary;
-                    font-size: Theme.font-size;
-                    vertical-alignment: center;
-                }
+            StatRow {
+                label: @tr("Database created");
+                value: SettingsValues.s-db-created;
             }
 
-            HorizontalLayout {
-                height: 32px;
-                spacing: 12px;
-                alignment: start;
-                Text {
-                    width: 280px;
-                    text: @tr("Database size");
-                    color: Theme.fg-primary;
-                    font-size: Theme.font-size;
-                    vertical-alignment: center;
-                }
-
-                Text {
-                    text: SettingsValues.s-db-size;
-                    color: Theme.fg-secondary;
-                    font-size: Theme.font-size;
-                    vertical-alignment: center;
-                }
+            StatRow {
+                label: @tr("Database size");
+                value: SettingsValues.s-db-size;
             }
 
-            HorizontalLayout {
-                height: 32px;
-                spacing: 12px;
-                alignment: start;
-                Text {
-                    width: 280px;
-                    text: @tr("Total clips");
-                    color: Theme.fg-primary;
-                    font-size: Theme.font-size;
-                    vertical-alignment: center;
-                }
-
-                Text {
-                    text: SettingsValues.s-total-clips;
-                    color: Theme.fg-secondary;
-                    font-size: Theme.font-size;
-                    vertical-alignment: center;
-                }
+            StatRow {
+                label: @tr("Bookmarked clips");
+                value: SettingsValues.s-bookmarks;
             }
 
-            HorizontalLayout {
-                height: 32px;
-                spacing: 12px;
-                alignment: start;
-                Text {
-                    width: 280px;
-                    text: @tr("Unique clips ever / Pastes");
-                    color: Theme.fg-primary;
-                    font-size: Theme.font-size;
-                    vertical-alignment: center;
-                }
+            StatRow {
+                label: @tr("Total clips");
+                value: SettingsValues.s-total-clips;
+            }
 
-                Text {
-                    text: @tr("{} / {}", SettingsValues.s-copies, SettingsValues.s-pastes);
-                    color: Theme.fg-secondary;
-                    font-size: Theme.font-size;
-                    vertical-alignment: center;
-                }
+            StatRow {
+                label: @tr("Unique clips ever / Pastes");
+                value: @tr("{} / {}", SettingsValues.s-copies, SettingsValues.s-pastes);
             }
         }
     }

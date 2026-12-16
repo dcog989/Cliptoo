@@ -90,6 +90,17 @@ fn parse_unit_interval(v: &str) -> Option<f64> {
     Some(if x > 1.0 { x / 100.0 } else { x })
 }
 
+/// Parse a CSS alpha channel: a percentage or a 0..=1 number. Unlike
+/// [`parse_unit_interval`], a bare value above 1 is clamped to opaque, not
+/// re-read as a percentage.
+fn parse_alpha(v: &str) -> Option<f64> {
+    let v = v.trim();
+    if let Some(p) = v.strip_suffix('%') {
+        return Some(p.trim().parse::<f64>().ok()? / 100.0);
+    }
+    Some(v.parse::<f64>().ok()?.clamp(0.0, 1.0))
+}
+
 /// `okhsl()` — Björn Ottosson's perceptually-uniform HSL-like space. Not part
 /// of CSS Color 4, so `csscolorparser` rejects it.
 ///
@@ -118,7 +129,7 @@ fn parse_okhsl(s: &str) -> Option<ParsedColor> {
     let saturation = parse_unit_interval(args[1])?;
     let lightness = parse_unit_interval(args[2])?;
     let a = match alpha {
-        Some(a) => parse_unit_interval(a)?,
+        Some(a) => parse_alpha(a)?,
         None => 1.0,
     };
 
@@ -348,6 +359,13 @@ mod tests {
             128
         );
         assert!(ColorParser::is_color("okhsl(240 100% 50% / 0.25)"));
+    }
+
+    #[test]
+    fn okhsl_bare_alpha_above_one_clamps_to_opaque() {
+        for s in ["okhsl(0 100% 50% / 1.5)", "okhsl(0 100% 50% / 2)"] {
+            assert_eq!(ColorParser::try_parse(s).unwrap().a, 255, "for {s}");
+        }
     }
 
     #[test]

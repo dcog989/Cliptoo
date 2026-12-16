@@ -50,11 +50,22 @@ impl ContentProcessor {
     /// preview, and computes `content_hash` from the **trimmed** result so that
     /// suppression and DB dedup both agree on the same hash.
     pub fn process(normalized: &str, is_copied_file: bool) -> Option<ClassifiedContent> {
-        // Step 1: trim detection
-        let trimmed = normalized.trim();
-        let was_trimmed = trimmed != normalized;
-        let has_leading_whitespace = normalized.chars().next().is_some_and(char::is_whitespace);
-        let content = trimmed.to_string();
+        // Step 1: trim detection. Copied file paths may legally start or end
+        // with whitespace; trimming one would point at a different file, so
+        // keep the payload verbatim and only reject whitespace-only input.
+        let (content, was_trimmed, has_leading_whitespace) = if is_copied_file {
+            if normalized.trim().is_empty() {
+                return None;
+            }
+            (normalized.to_string(), false, false)
+        } else {
+            let trimmed = normalized.trim();
+            (
+                trimmed.to_string(),
+                trimmed != normalized,
+                normalized.chars().next().is_some_and(char::is_whitespace),
+            )
+        };
         // Step 2: discard empty
         if content.is_empty() {
             return None;
@@ -74,6 +85,15 @@ impl ContentProcessor {
             ClipType::Rtf => crate::content::strip_rtf(&content),
             _ => crate::content::strip_html(&content),
         });
+        // Rich markup that strips to no visible text (an empty styled div, a
+        // formatting-only RTF shell) is as empty as blank plain text: discard
+        // it instead of storing a clip with a blank preview.
+        if rich_plain
+            .as_deref()
+            .is_some_and(|plain| plain.trim().is_empty())
+        {
+            return None;
+        }
         let rich_color = rich_plain
             .as_deref()
             .map(str::trim)
@@ -113,13 +133,17 @@ impl ContentProcessor {
         };
 
         let size_in_bytes = content.len() as i64;
-        let is_multiline = content.contains('\n');
+        let is_multiline = Self::has_line_break(&content);
         // RTF and HTML clips preview as their stripped plain text; everything
-        // else as-is.
+        // else as-is. A link is stored untruncated: the row's favicon is keyed
+        // by `url_cache_key(preview_content)`, so a cut URL would hash to a
+        // different cache file than the fetch stored. A URL has no whitespace
+        // to collapse, and the row elides it anyway.
         let preview_content = match clip_type {
             ClipType::Rtf | ClipType::Html => {
                 crate::content::preview::build_preview(rich_plain.as_deref().unwrap_or_default())
             }
+            ClipType::Link => content.clone(),
             _ => crate::content::preview::build_preview(&content),
         };
         let content_hash = crate::content::hash::sha256_hex(&content);
@@ -350,30 +374,30 @@ impl ContentProcessor {
         // Require at least this percentage of lines to carry structural tokens.
         const CODE_SCORE_PERCENT: usize = 30;
 
-        let lines: Vec<&str> = s.lines().collect();
-        if lines.len() < CODE_MIN_LINES {
+        let line_count = s.lines().count();
+        if line_count < CODE_MIN_LINES {
             return false;
         }
         let mut score: usize = 0;
-        for (idx, line) in lines.iter().enumerate() {
+        for (idx, line) in s.lines().enumerate() {
             if Self::is_code_line(line) {
                 score += 1;
             }
             let processed = idx + 1;
-            let best_possible = score + (lines.len() - processed);
+            let best_possible = score + (line_count - processed);
             // Both thresholds met already — score only grows from here, the
             // total line count is fixed, so the outcome cannot change.
-            if score >= CODE_MIN_SCORE && score * 100 >= lines.len() * CODE_SCORE_PERCENT {
+            if score >= CODE_MIN_SCORE && score * 100 >= line_count * CODE_SCORE_PERCENT {
                 return true;
             }
             // Even if every remaining line scored 1, a threshold is unreachable.
             if best_possible < CODE_MIN_SCORE
-                || best_possible * 100 < lines.len() * CODE_SCORE_PERCENT
+                || best_possible * 100 < line_count * CODE_SCORE_PERCENT
             {
                 return false;
             }
         }
-        score >= CODE_MIN_SCORE && score * 100 >= lines.len() * CODE_SCORE_PERCENT
+        score >= CODE_MIN_SCORE && score * 100 >= line_count * CODE_SCORE_PERCENT
     }
 
     fn is_code_line(l: &str) -> bool {
@@ -580,6 +604,19 @@ mod tests {
     }
 
     #[test]
+    fn empty_rich_markup_is_discarded() {
+        for raw in [
+            "<div style=\"font-family: monospace; white-space: pre;\"></div>",
+            r"{\rtf1\ansi{\fonttbl{\f0\fnil Arial;}}\f0\fs24 }",
+        ] {
+            assert!(
+                ContentProcessor::process(raw, false).is_none(),
+                "must discard empty rich markup: {raw}"
+            );
+        }
+    }
+
+    #[test]
     fn html_fragment_is_html() {
         let c = ContentProcessor::process(
             "<div><span style=\"font-weight:bold\">hello</span></div>",
@@ -670,6 +707,16 @@ mod tests {
     }
 
     #[test]
+    fn long_link_preview_is_not_truncated() {
+        // The favicon cache is keyed from `preview_content`, so a cut URL would
+        // look up a different cache file than the fetch wrote.
+        let url = format!("https://example.com/{}", "a".repeat(300));
+        let c = ContentProcessor::process(&url, false).unwrap();
+        assert_eq!(c.clip_type, ClipType::Link);
+        assert_eq!(c.preview_content, c.content);
+    }
+
+    #[test]
     fn url_lookalikes_stay_text() {
         for s in [
             "example.com",
@@ -715,5 +762,28 @@ mod tests {
         let block = "/definitely/not/a/clip.jpg\n/definitely/not/a/screen.webp";
         let c = ContentProcessor::process(block, true).unwrap();
         assert_eq!(c.clip_type, ClipType::Text);
+    }
+
+    #[test]
+    fn copied_path_with_trailing_space_is_preserved() {
+        let dir = temp_dir("trailing_space");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("report ");
+        std::fs::write(&path, b"x").unwrap();
+        let raw = path.to_str().unwrap();
+        let c = ContentProcessor::process(raw, true).unwrap();
+        assert_eq!(c.clip_type, ClipType::FileText);
+        assert_eq!(c.content, raw);
+        assert!(!c.was_trimmed);
+        assert!(!c.has_leading_whitespace);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn unicode_line_separators_mark_multiline() {
+        for s in ["a\rb", "a\u{2028}b", "a\u{2029}b"] {
+            let c = ContentProcessor::process(s, false).unwrap();
+            assert!(c.is_multiline, "for {s:?}");
+        }
     }
 }

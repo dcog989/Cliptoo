@@ -1,91 +1,62 @@
 // AboutWindow.slint — About dialog: logo, title, tagline, easter egg, version
 // and links, then the paths table and a system-information copy button.
-// Shown from the hamburger menu → About.
+// Shown from the Settings header info button.
 
 import { Theme } from "Theme.slint";
 import { InputBox } from "InputBox.slint";
 import { StepperRowBody } from "SettingsComponents.slint";
 import { MenuSeparator } from "MenuRow.slint";
 import { Translations } from "Translations.slint";
+import { FocusButton } from "FocusButton.slint";
+import { NeutralButton } from "NeutralButton.slint";
+import { WindowFocusScope } from "WindowFocusScope.slint";
 
 // Underlined link text: the page's one clickable-text style, used by the path
-// values and the footer links. Only keyboard focus paints the border.
-component LinkText {
+// values and the footer links.
+component LinkText inherits FocusButton {
     in property <string> text;
     // Screen-reader name when the visible text alone is ambiguous, e.g. a path
     // without its row label.
     in property <string> name: "";
-    callback clicked;
 
-    property <bool> pointer-focus: false;
-    property <bool> ring: link-focus.has-focus && !root.pointer-focus;
+    vertical-stretch: 0;
+    horizontal-stretch: 0;
+    border-width: self.focused ? 1px : 0px;
+    border-color: Theme.accent-primary;
+    label: root.name != "" ? root.name : root.text;
+
+    value-text := Text {
+        text: root.text;
+        color: Theme.link-fg;
+        font-size: Theme.font-size;
+        horizontal-alignment: left;
+        // A deep install/data path must not stretch the window off-screen.
+        max-width: 700px;
+        overflow: elide;
+    }
 
     Rectangle {
-        vertical-stretch: 0;
-        horizontal-stretch: 0;
-        border-width: ring ? 1px : 0px;
-        border-color: Theme.accent-primary;
-        accessible-role: button;
-        accessible-label: root.name != "" ? root.name : root.text;
-        accessible-action-default => {
-            root.clicked();
-        }
-
-        value-text := Text {
-            text: root.text;
-            color: Theme.link-fg;
-            font-size: Theme.font-size;
-            horizontal-alignment: left;
-            // A deep install/data path must not stretch the window off-screen.
-            max-width: 700px;
-            overflow: elide;
-        }
-
-        Rectangle {
-            y: value-text.y + value-text.height;
-            height: 1px;
-            width: value-text.width;
-            background: ring ? Theme.accent-primary : Theme.link-fg;
-        }
-
-        link-focus := FocusScope {
-            // Leaving clears the pointer flag, so tabbing back in shows the
-            // border again.
-            changed has-focus => {
-                if (!self.has-focus) {
-                    root.pointer-focus = false;
-                }
-            }
-            key-pressed(event) => {
-                root.pointer-focus = false;
-                if (event.text == Key.Return || event.text == " ") {
-                    root.clicked();
-                    accept
-                } else {
-                    reject
-                }
-            }
-        }
-
-        TouchArea {
-            mouse-cursor: pointer;
-            clicked => {
-                link-focus.focus();
-                root.pointer-focus = true;
-                root.clicked();
-            }
-        }
+        y: value-text.y + value-text.height;
+        height: 1px;
+        width: value-text.width;
+        background: root.focused ? Theme.accent-primary : Theme.link-fg;
     }
 }
 
+// About's compact fact row: 64px muted label column plus caller content.
+// Deliberately denser than SettingsRow's 280px primary-colour labels; every
+// About row (paths, version, log level) goes through this base.
 component AboutRow {
     in property <string> label;
-    in property <string> value;
-    callback value-clicked;
+    in property <bool> fill: false;
+
+    // Fill the wrapper component's width: inside its implicit root an unset
+    // width would center the layout at its preferred size.
+    width: 100%;
 
     HorizontalLayout {
         spacing: 32px;
-        alignment: start;
+        alignment: root.fill ? LayoutAlignment.stretch : LayoutAlignment.start;
 
         // Label column — fixed width, right-padded by spacing above.
         Text {
@@ -96,6 +67,19 @@ component AboutRow {
             horizontal-alignment: left;
             vertical-alignment: center;
         }
+
+        @children
+    }
+}
+
+// Path row: linked value with an accessible name that includes its label.
+component AboutPathRow {
+    in property <string> label;
+    in property <string> value;
+    callback value-clicked;
+
+    AboutRow {
+        label: root.label;
 
         LinkText {
             text: root.value;
@@ -122,70 +106,16 @@ component AboutLink {
 }
 
 // Small neutral action button, styled like the Settings maintenance buttons.
-component AboutButton inherits Rectangle {
+component AboutButton inherits NeutralButton {
     in property <string> text;
     // A longer label to reserve room for, so swapping `text` (a progress or
     // result message) cannot resize the button.
     in property <string> reserve-text: "";
     in property <string> tip;
-    callback clicked;
 
-    property <bool> hot: btn-touch.has-hover;
-    property <bool> focused: btn-focus.has-focus;
-    // A click focuses the button for keyboard use, but only a keyboard
-    // interaction should paint the focus border.
-    property <bool> pointer-focus: false;
-    property <bool> ring: focused && !root.pointer-focus;
-
-    height: 26px;
-    width: max(btn-label.preferred-width, reserve-label.preferred-width) + 24px;
-    border-radius: 6px;
-    border-width: 1px;
-    border-color: ring ? Theme.accent-primary : hot ? Theme.border-subtle : transparent;
-    background: hot || ring ? Theme.bg-row-hover : Theme.bg-input;
-    animate background { duration: Theme.anim-fast; }
-
-    btn-focus := FocusScope {
-        accessible-role: button;
-        accessible-label: root.text;
-        accessible-action-default => {
-            root.clicked();
-        }
-        // Leaving the button clears the pointer flag, so tabbing back in shows
-        // the border again.
-        changed has-focus => {
-            if (!self.has-focus) {
-                root.pointer-focus = false;
-            }
-        }
-        key-pressed(e) => {
-            root.pointer-focus = false;
-            if (e.text == Key.Return || e.text == " ") {
-                root.clicked();
-                return accept;
-            }
-            reject
-        }
-
-        btn-label := Text {
-            text: root.text;
-            color: Theme.fg-primary;
-            font-size: Theme.font-size;
-            width: 100%;
-            height: 100%;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-    }
-
-    btn-touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            btn-focus.focus();
-            root.pointer-focus = true;
-            root.clicked();
-        }
-    }
+    height: Theme.control-height-compact;
+    width: max(root.label-width, reserve-label.preferred-width) + 24px;
+    label: root.text;
 
     // Never drawn; only its text width feeds the button width above. Opacity
     // rather than `visible: false` so the width is always measured.
@@ -237,230 +167,207 @@ export component AboutWindow inherits Window {
     callback update-action();
 
     forward-focus: about-focus;
-    about-focus := FocusScope {
-        // Focused programmatically on open so Escape works; not a Tab stop.
-        focus-on-tab-navigation: false;
-        key-pressed(event) => {
-            if (event.text == Key.Escape) {
-                root.about-closing();
-                root.hide();
-                accept
-            } else {
-                reject
+
+    about-focus := WindowFocusScope {
+        escape-pressed => {
+            root.about-closing();
+            root.hide();
+        }
+
+        content-layout := VerticalLayout {
+            padding: 24px;
+            spacing: Theme.row-gap;
+            alignment: start;
+            cross-axis-alignment: center;
+
+            Image {
+                source: @image-url("../assets/cliptoo.svg");
+                width: 112px;
+                height: 112px;
             }
-        }
-    }
 
-    content-layout := VerticalLayout {
-        padding: 24px;
-        spacing: Theme.row-gap;
-        alignment: start;
-        cross-axis-alignment: center;
-
-        Image {
-            source: @image-url("../assets/cliptoo.svg");
-            width: 112px;
-            height: 112px;
-        }
-
-        // More air around the name than the rows below it get.
+            // More air around the name than the rows below it get.
         VerticalLayout {
-            padding-top: Theme.row-gap;
-            padding-bottom: Theme.row-gap;
+                padding-top: Theme.row-gap;
+                padding-bottom: Theme.row-gap;
+
+                Text {
+                    text: "Cliptoo";
+                    font-family: "DejaVu Sans Mono";
+                    color: Theme.fg-primary;
+                    font-size: 28px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                }
+            }
 
             Text {
-                text: "Cliptoo";
-                font-family: "DejaVu Sans Mono";
-                color: Theme.fg-primary;
-                font-size: 28px;
-                font-weight: 700;
+                text: @tr("The advanced clipboard manager");
+                color: Theme.fg-secondary;
+                font-size: Theme.font-size;
                 horizontal-alignment: center;
             }
-        }
 
-        Text {
-            text: @tr("The advanced clipboard manager");
-            color: Theme.fg-secondary;
-            font-size: Theme.font-size;
-            horizontal-alignment: center;
-        }
-
-        Text {
-            text: @tr("\"Klaatu barada nikto!\"");
+            Text {
+                text: @tr("\"Klaatu barada nikto!\"");
             // Mono family with a real italic face: Slint 1.19's Qt backend
             // renders synthesized italics illegibly, and Noto Sans Mono has
             // no italic face.
             font-family: "DejaVu Sans Mono";
-            font-italic: true;
-            color: Theme.brand-gold;
-            font-size: 18px;
-            horizontal-alignment: center;
-        }
+                font-italic: true;
+                color: Theme.brand-gold;
+                font-size: 18px;
+                horizontal-alignment: center;
+            }
 
-        facts-table := VerticalLayout {
-            width: 100%;
-            spacing: Theme.row-gap;
+            facts-table := VerticalLayout {
+                width: 100%;
+                spacing: Theme.row-gap;
 
-            MenuSeparator { }
+                MenuSeparator { }
 
-            // Version and the update check share the paths' columns.
-            HorizontalLayout {
-                spacing: 32px;
+                // Version and the update check share the paths' columns.
+                AboutRow {
+                    label: @tr("Version");
+                    fill: true;
 
-                Text {
-                    width: 64px;
-                    text: @tr("Version");
-                    color: Theme.fg-muted;
-                    font-size: Theme.font-size;
-                    horizontal-alignment: left;
-                    vertical-alignment: center;
-                }
+                    Text {
+                        text: root.version;
+                        color: Theme.fg-primary;
+                        font-size: Theme.font-size;
+                        vertical-alignment: center;
+                        // The value keeps its natural width so the stretch below
+                        // pushes the update button to the row's far edge.
+                        horizontal-stretch: 0;
+                    }
 
-                Text {
-                    text: root.version;
-                    color: Theme.fg-primary;
-                    font-size: Theme.font-size;
-                    vertical-alignment: center;
-                    // The value keeps its natural width so the stretch below
-                    // pushes the update button to the row's far edge.
-                    horizontal-stretch: 0;
-                }
+                    // The update check sits at the far end of the row.
+                    HorizontalLayout {
+                        horizontal-stretch: 1;
+                        alignment: end;
 
-                // The update check sits at the far end of the row.
-                HorizontalLayout {
-                    horizontal-stretch: 1;
-                    alignment: end;
-
-                    AboutButton {
-                        text: root.update-label != ""
-                            ? root.update-label
-                            : @tr("Check for updates");
-                        reserve-text: @tr("Check for updates");
-                        tip: @tr("Check GitHub for a newer release.");
-                        clicked => {
-                            root.update-action();
+                        AboutButton {
+                            text: root.update-label != ""
+                                ? root.update-label
+                                : @tr("Check for updates");
+                            reserve-text: @tr("Check for updates");
+                            tip: @tr("Check GitHub for a newer release.");
+                            clicked => {
+                                root.update-action();
+                            }
                         }
                     }
                 }
-            }
 
-            AboutRow {
-                label: @tr("Cache");
-                value: root.cache-path;
-                value-clicked => { root.open-folder(root.cache-path); }
-            }
-
-            AboutRow {
-                label: @tr("Config");
-                value: root.config-path;
-                value-clicked => { root.open-folder(root.config-path); }
-            }
-
-            AboutRow {
-                label: @tr("Data");
-                value: root.data-path;
-                value-clicked => { root.open-folder(root.data-path); }
-            }
-
-            AboutRow {
-                label: @tr("Install");
-                value: root.install-path;
-                value-clicked => { root.open-folder(root.install-path); }
-            }
-
-            AboutRow {
-                label: @tr("Logs");
-                value: root.logs-folder-path;
-                value-clicked => { root.open-folder(root.logs-folder-path); }
-            }
-
-            HorizontalLayout {
-                spacing: 32px;
-                alignment: start;
-
-                Text {
-                    width: 64px;
-                    text: @tr("Log level");
-                    color: Theme.fg-muted;
-                    font-size: Theme.font-size;
-                    horizontal-alignment: left;
-                    vertical-alignment: center;
+                AboutPathRow {
+                    label: @tr("Cache");
+                    value: root.cache-path;
+                    value-clicked => { root.open-folder(root.cache-path); }
                 }
 
-                InputBox {
-                    hover: log-body.prev-hover || log-body.next-hover;
+                AboutPathRow {
+                    label: @tr("Config");
+                    value: root.config-path;
+                    value-clicked => { root.open-folder(root.config-path); }
+                }
 
-                    log-body := StepperRowBody {
-                        leading-glyph: "‹";
-                        trailing-glyph: "›";
-                        leading-label: @tr("Previous log level");
-                        trailing-label: @tr("Next log level");
-                        glyph-offset: -2px;
-                        step-back() => { root.log-level-step(-1); }
-                        step-forward() => { root.log-level-step(1); }
+                AboutPathRow {
+                    label: @tr("Data");
+                    value: root.data-path;
+                    value-clicked => { root.open-folder(root.data-path); }
+                }
 
-                        Text {
-                            text: root.log-level;
-                            color: Theme.fg-primary;
-                            font-size: Theme.font-size;
-                            horizontal-alignment: center;
+                AboutPathRow {
+                    label: @tr("Install");
+                    value: root.install-path;
+                    value-clicked => { root.open-folder(root.install-path); }
+                }
+
+                AboutPathRow {
+                    label: @tr("Logs");
+                    value: root.logs-folder-path;
+                    value-clicked => { root.open-folder(root.logs-folder-path); }
+                }
+
+                AboutRow {
+                    label: @tr("Log level");
+
+                    InputBox {
+                        hot: log-body.prev-focused || log-body.next-focused;
+                        hover: log-body.prev-hover || log-body.next-hover;
+
+                        log-body := StepperRowBody {
+                            leading-glyph: "‹";
+                            trailing-glyph: "›";
+                            leading-label: @tr("Previous log level");
+                            trailing-label: @tr("Next log level");
+                            glyph-offset: -2px;
+                            step-back() => { root.log-level-step(-1); }
+                            step-forward() => { root.log-level-step(1); }
+
+                            Text {
+                                text: root.log-level;
+                                color: Theme.fg-primary;
+                                font-size: Theme.font-size;
+                                horizontal-alignment: center;
+                            }
                         }
                     }
                 }
-            }
 
-            MenuSeparator { }
+                MenuSeparator { }
 
-            // The details are only ever wanted in a bug report, so they are
+                // The details are only ever wanted in a bug report, so they are
             // copied, not displayed.
             HorizontalLayout {
-                alignment: center;
+                    alignment: center;
 
-                AboutButton {
-                    text: root.copy-status != ""
-                        ? root.copy-status
-                        : @tr("Copy system information");
+                    AboutButton {
+                        text: root.copy-status != ""
+                            ? root.copy-status
+                            : @tr("Copy system information");
                     // The confirmation can be wider than the label; hold the
                     // width of whichever one is not shown right now.
                     reserve-text: root.copy-status == ""
-                        ? Translations.system-info-copied
-                        : @tr("Copy system information");
-                    tip: @tr("Copy hardware, OS, and app information.");
-                    clicked => {
-                        root.copy-system-info();
+                            ? Translations.copied-to-clipboard
+                            : @tr("Copy system information");
+                        tip: @tr("Copy hardware, OS, and app information.");
+                        clicked => {
+                            root.copy-system-info();
+                        }
                     }
                 }
             }
-        }
 
-        HorizontalLayout {
-            alignment: center;
-            spacing: 16px;
+            HorizontalLayout {
+                alignment: center;
+                spacing: 16px;
 
-            AboutLink {
-                text: @tr("Website");
-                url: "https://github.com/dcog989/Cliptoo";
-                clicked(url) => { root.open-url(url); }
+                AboutLink {
+                    text: @tr("Website");
+                    url: "https://github.com/dcog989/Cliptoo";
+                    clicked(url) => { root.open-url(url); }
+                }
+
+                AboutLink {
+                    text: @tr("Releases");
+                    url: "https://github.com/dcog989/Cliptoo/releases";
+                    clicked(url) => { root.open-url(url); }
+                }
+
+                AboutLink {
+                    text: @tr("Report a bug");
+                    url: "https://github.com/dcog989/Cliptoo/issues/new";
+                    clicked(url) => { root.open-url(url); }
+                }
             }
 
-            AboutLink {
-                text: @tr("Releases");
-                url: "https://github.com/dcog989/Cliptoo/releases";
-                clicked(url) => { root.open-url(url); }
+            Text {
+                text: @tr("Cliptoo © since 2025. GPL-3.0 License.");
+                color: Theme.fg-muted;
+                font-size: Theme.font-size - 2px;
+                horizontal-alignment: center;
             }
-
-            AboutLink {
-                text: @tr("Report a bug");
-                url: "https://github.com/dcog989/Cliptoo/issues/new";
-                clicked(url) => { root.open-url(url); }
-            }
-        }
-
-        Text {
-            text: @tr("Cliptoo © since 2025. GPL-3.0 License.");
-            color: Theme.fg-muted;
-            font-size: Theme.font-size - 2px;
-            horizontal-alignment: center;
         }
     }
 }

@@ -271,34 +271,34 @@ msgctxt "ContextMenu"
 msgid "Send To"
 msgstr ""
 
-#: src/ui/ui/DatabasePage.slint:24 src/ui/ui/DatabasePage.slint:26
-msgctxt "DatabasePage"
-msgid "Retention"
+#: src/ui/ui/ContextMenu.slint
+msgctxt "ContextMenu"
+msgid "Open in default app"
 msgstr ""
 
-#: src/ui/ui/DatabasePage.slint:29 src/ui/ui/DatabasePage.slint:31
-msgctxt "DatabasePage"
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
 msgid "Max clips"
 msgstr ""
 
-#: src/ui/ui/DatabasePage.slint:30 src/ui/ui/DatabasePage.slint:32
-msgctxt "DatabasePage"
-msgid "Maximum number of non-bookmarked clips kept in history, 0 = keep all (the list shows up to 1000)"
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Maximum number of non-bookmarked clips kept in history, 0 = keep all"
 msgstr ""
 
-#: src/ui/ui/DatabasePage.slint:41 src/ui/ui/DatabasePage.slint:43
-msgctxt "DatabasePage"
-msgid "Max age (days)"
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Max age"
 msgstr ""
 
-#: src/ui/ui/DatabasePage.slint:42 src/ui/ui/DatabasePage.slint:44
-msgctxt "DatabasePage"
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
 msgid "Automatically remove clips older than this many days. 0 = keep forever"
 msgstr ""
 
 #: src/ui/ui/DatabasePage.slint:53 src/ui/ui/DatabasePage.slint:55
 msgctxt "DatabasePage"
-msgid "Maintenance"
+msgid "Data"
 msgstr ""
 
 #: src/ui/ui/DatabasePage.slint:61 src/ui/ui/DatabasePage.slint:63
@@ -311,9 +311,9 @@ msgctxt "DatabasePage"
 msgid "Confirm Clear History!!"
 msgstr ""
 
-#: src/ui/ui/DatabasePage.slint:62 src/ui/ui/DatabasePage.slint:64
+#: src/ui/ui/DatabasePage.slint
 msgctxt "DatabasePage"
-msgid "Delete all clips from the clipboard history"
+msgid "Delete all clips except pinned and bookmarked"
 msgstr ""
 
 #: src/ui/ui/DatabasePage.slint:66 src/ui/ui/DatabasePage.slint:68
@@ -331,14 +331,14 @@ msgctxt "DatabasePage"
 msgid "Deadhead"
 msgstr ""
 
-#: src/ui/ui/DatabasePage.slint:97
+#: src/ui/ui/DatabasePage.slint
 msgctxt "DatabasePage"
-msgid "Confirm Deadhead?"
+msgid "Delete clips with missing files?"
 msgstr ""
 
-#: src/ui/ui/DatabasePage.slint:72 src/ui/ui/DatabasePage.slint:74
+#: src/ui/ui/DatabasePage.slint
 msgctxt "DatabasePage"
-msgid "Remove clips referencing files that no longer exist on disk"
+msgid "Remove clips referencing files that no longer exist on disk, except pinned and bookmarked"
 msgstr ""
 
 #: src/ui/ui/DatabasePage.slint:76 src/ui/ui/DatabasePage.slint:78
@@ -406,63 +406,63 @@ msgctxt "DatabasePage"
 msgid "Database size"
 msgstr ""
 
-#: src/ui/ui/DatabasePage.slint:218 src/ui/ui/DatabasePage.slint:220
+#: src/ui/ui/DatabasePage.slint:215 src/ui/ui/DatabasePage.slint:217
+msgctxt "DatabasePage"
+msgid "Bookmarked clips"
+msgstr ""
+
+#: src/ui/ui/DatabasePage.slint:236 src/ui/ui/DatabasePage.slint:238
 msgctxt "DatabasePage"
 msgid "Total clips"
 msgstr ""
 
-#: src/ui/ui/DatabasePage.slint:238 src/ui/ui/DatabasePage.slint:240
+#: src/ui/ui/DatabasePage.slint:257 src/ui/ui/DatabasePage.slint:259
 msgctxt "DatabasePage"
 msgid "Unique clips ever / Pastes"
 msgstr ""
 
-#: src/ui/ui/DatabasePage.slint:245 src/ui/ui/DatabasePage.slint:247
+#: src/ui/ui/DatabasePage.slint:264 src/ui/ui/DatabasePage.slint:266
 msgctxt "DatabasePage"
 msgid "{} / {}"
 msgstr ""
 
-#: src/ui/ui/EditWindow.slint:13
-msgctxt "EditWindow"
-msgid "Edit Clip"
-msgstr ""
-
-#: src/ui/ui/EditWindow.slint:115
-msgctxt "EditWindow"
+#: src/ui/ui/PreviewWindow.slint:115
+msgctxt "PreviewWindow"
 msgid "Toggle code preview"
 msgstr ""
 
-#: src/ui/ui/EditWindow.slint:180
-msgctxt "EditWindow"
+#: src/ui/ui/PreviewWindow.slint:180
+msgctxt "PreviewWindow"
 msgid "Clip content"
 msgstr ""
 
-#: src/ui/ui/EditWindow.slint:211
-msgctxt "EditWindow"
+#: src/ui/ui/PreviewWindow.slint:211
+msgctxt "PreviewWindow"
 msgid "Tags:"
 msgstr ""
 
-#: src/ui/ui/EditWindow.slint:235
-msgctxt "EditWindow"
+#: src/ui/ui/PreviewWindow.slint:235
+msgctxt "PreviewWindow"
 msgid "Tags"
 msgstr ""
 
-#: src/ui/ui/EditWindow.slint:268
-msgctxt "EditWindow"
+#: src/ui/ui/PreviewWindow.slint:268
+msgctxt "PreviewWindow"
 msgid "Discard"
 msgstr ""
 
-#: src/ui/ui/EditWindow.slint:268 src/ui/ui/EditWindow.slint:285
-msgctxt "EditWindow"
+#: src/ui/ui/PreviewWindow.slint:268 src/ui/ui/PreviewWindow.slint:285
+msgctxt "PreviewWindow"
 msgid "Cancel"
 msgstr ""
 
-#: src/ui/ui/EditWindow.slint:285
-msgctxt "EditWindow"
+#: src/ui/ui/PreviewWindow.slint:285
+msgctxt "PreviewWindow"
 msgid "Discard?"
 msgstr ""
 
-#: src/ui/ui/EditWindow.slint:312 src/ui/ui/EditWindow.slint:329
-msgctxt "EditWindow"
+#: src/ui/ui/PreviewWindow.slint:312 src/ui/ui/PreviewWindow.slint:329
+msgctxt "PreviewWindow"
 msgid "Save"
 msgstr ""
 
@@ -551,11 +551,6 @@ msgctxt "HamburgerMenu"
 msgid "Close to Tray"
 msgstr ""
 
-#: src/ui/ui/PreviewWindow.slint:9
-msgctxt "PreviewWindow"
-msgid "Cliptoo Preview"
-msgstr ""
-
 #. Accessible names for the two buttons.
 #: src/ui/ui/SettingsComponents.slint:234
 msgctxt "StepperRowBody"
@@ -583,19 +578,39 @@ msgid "Next option"
 msgstr ""
 
 #. is bound here and interpolated through @markdown at the use site).
-#: src/ui/ui/SettingsHeader.slint:15
+#: src/ui/ui/SettingsHeader.slint
 msgctxt "SettingsHeader"
-msgid "Database: retention, maintenance, and statistics"
+msgid "Function: app behaviour and startup"
 msgstr ""
 
-#: src/ui/ui/SettingsHeader.slint:16
+#: src/ui/ui/SettingsHeader.slint
+msgctxt "SettingsHeader"
+msgid "Appearance: theme, colours, and fonts"
+msgstr ""
+
+#: src/ui/ui/SettingsHeader.slint
 msgctxt "SettingsHeader"
 msgid "Shortcuts: hotkeys and keyboard shortcuts"
+msgstr ""
+
+#: src/ui/ui/SettingsHeader.slint
+msgctxt "SettingsHeader"
+msgid "Data: retention, maintenance, and statistics"
+msgstr ""
+
+#: src/ui/ui/SettingsHeader.slint
+msgctxt "SettingsHeader"
+msgid "External apps: send-to list and blacklist"
 msgstr ""
 
 #: src/ui/ui/SettingsHeader.slint:17
 msgctxt "SettingsHeader"
 msgid "Back to settings"
+msgstr ""
+
+#: src/ui/ui/SettingsHeader.slint
+msgctxt "SettingsHeader"
+msgid "About Cliptoo"
 msgstr ""
 
 #: src/ui/ui/SettingsHeader.slint:19
@@ -659,6 +674,16 @@ msgctxt "SettingsPage"
 msgid "Strip formatting when pasting text, and paste file paths as text instead of attaching the file"
 msgstr ""
 
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Trim whitespace"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Remove leading and trailing whitespace when pasting text"
+msgstr ""
+
 #: src/ui/ui/SettingsPage.slint:86 src/ui/ui/SettingsPage.slint:81
 msgctxt "SettingsPage"
 msgid "Paste moves clip to top"
@@ -667,6 +692,16 @@ msgstr ""
 #: src/ui/ui/SettingsPage.slint:87 src/ui/ui/SettingsPage.slint:82
 msgctxt "SettingsPage"
 msgid "Move a clip to the top of the list when you paste it"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint:129
+msgctxt "SettingsPage"
+msgid "Fetch favicons"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint:130
+msgctxt "SettingsPage"
+msgid "Download website favicons for link clips; otherwise show a generic link icon"
 msgstr ""
 
 #: src/ui/ui/SettingsPage.slint:145 src/ui/ui/SettingsPage.slint:91
@@ -751,22 +786,12 @@ msgstr ""
 
 #: src/ui/ui/SettingsPage.slint:276 src/ui/ui/SettingsPage.slint:223
 msgctxt "SettingsPage"
-msgid "Maximum width/height of hover previews"
+msgid "Maximum width/height of image previews"
 msgstr ""
 
 #: src/ui/ui/SettingsPage.slint:289 src/ui/ui/SettingsPage.slint:236
 msgctxt "SettingsPage"
 msgid "External Apps"
-msgstr ""
-
-#: src/ui/ui/SettingsPage.slint:293 src/ui/ui/SettingsPage.slint:240
-msgctxt "SettingsPage"
-msgid "Diff tool path"
-msgstr ""
-
-#: src/ui/ui/SettingsPage.slint:294 src/ui/ui/SettingsPage.slint:241
-msgctxt "SettingsPage"
-msgid "Command used to compare two text clips"
 msgstr ""
 
 #: src/ui/ui/SettingsPage.slint:302 src/ui/ui/SettingsPage.slint:249
@@ -776,7 +801,7 @@ msgstr ""
 
 #: src/ui/ui/SettingsPage.slint:303 src/ui/ui/SettingsPage.slint:250
 msgctxt "SettingsPage"
-msgid "Comma-separated list of apps that can open a clip. Format: “Name: command”. Arguments cannot contain commas"
+msgid "Comma-separated list of apps that can open a clip. Format: “Name: executable path or command name”"
 msgstr ""
 
 #: src/ui/ui/SettingsPage.slint:311 src/ui/ui/SettingsPage.slint:258
@@ -794,14 +819,14 @@ msgctxt "SettingsWindow"
 msgid "Cliptoo Settings"
 msgstr ""
 
-#: src/ui/ui/ShortcutsPage.slint:61
+#: src/ui/ui/ShortcutsPage.slint
 msgctxt "ShortcutsPage"
-msgid "Global"
+msgid "Shortcuts"
 msgstr ""
 
 #: src/ui/ui/ShortcutsPage.slint:66
 msgctxt "ShortcutsPage"
-msgid "Launch hotkey"
+msgid "Open main window"
 msgstr ""
 
 #: src/ui/ui/ShortcutsPage.slint:67
@@ -829,9 +854,14 @@ msgctxt "ShortcutsPage"
 msgid "Move the selection"
 msgstr ""
 
-#: src/ui/ui/ShortcutsPage.slint:96
+#: src/ui/ui/ShortcutsPage.slint:95
 msgctxt "ShortcutsPage"
-msgid "Jump to the first / last clip"
+msgid "Jump to the first / last clip, even while searching"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint:190
+msgctxt "ShortcutsPage"
+msgid "Move the search caret to the start / end"
 msgstr ""
 
 #: src/ui/ui/ShortcutsPage.slint:101
@@ -859,12 +889,7 @@ msgctxt "ShortcutsPage"
 msgid "Move through the filter grid and apply a filter"
 msgstr ""
 
-#: src/ui/ui/ShortcutsPage.slint:126
-msgctxt "ShortcutsPage"
-msgid "Open the main menu"
-msgstr ""
-
-#: src/ui/ui/ShortcutsPage.slint:129
+#: src/ui/ui/ShortcutsPage.slint
 msgctxt "ShortcutsPage"
 msgid "Open Settings"
 msgstr ""
@@ -945,9 +970,9 @@ msgctxt "Toolbar"
 msgid "Filter: {}"
 msgstr ""
 
-#: src/ui/ui/Toolbar.slint:84
+#: src/ui/ui/Toolbar.slint
 msgctxt "Toolbar"
-msgid "Move window"
+msgid "Drag to move window"
 msgstr ""
 
 #: src/ui/ui/Toolbar.slint:186
@@ -960,9 +985,14 @@ msgctxt "Toolbar"
 msgid "Search…"
 msgstr ""
 
-#: src/ui/ui/Toolbar.slint:291
+#: src/ui/ui/Toolbar.slint
 msgctxt "Toolbar"
-msgid "Main menu"
+msgid "Settings"
+msgstr ""
+
+#: src/ui/ui/Toolbar.slint
+msgctxt "Toolbar"
+msgid "Open settings (Ctrl+,)"
 msgstr ""
 
 #: src/ui/ui/ContextMenu.slint:174 src/ui/ui/ContextMenu.slint:204
@@ -1008,6 +1038,11 @@ msgstr ""
 #: src/ui/ui/QrWindow.slint:105
 msgctxt "QrWindow"
 msgid "1 QR code decoded"
+msgstr ""
+
+#: src/ui/ui/QrWindow.slint:107
+msgctxt "QrWindow"
+msgid "{} QR codes decoded"
 msgstr ""
 
 #: src/ui/ui/QrWindow.slint:142
@@ -1154,12 +1189,12 @@ msgstr ""
 
 #: src/ui/ui/Translations.slint
 msgctxt "Translations"
-msgid "Could not merge the clips. Try again."
+msgid "Could not open this clip in the default app."
 msgstr ""
 
 #: src/ui/ui/Translations.slint
 msgctxt "Translations"
-msgid "Could not compare the clips. Check the diff tool path in Settings."
+msgid "Could not merge the clips. Try again."
 msgstr ""
 
 #: src/ui/ui/Translations.slint
@@ -1179,12 +1214,27 @@ msgstr ""
 
 #: src/ui/ui/Translations.slint
 msgctxt "Translations"
+msgid "Could not register the launch hotkey. Check that the desktop portal is installed and running."
+msgstr ""
+
+#: src/ui/ui/Translations.slint
+msgctxt "Translations"
+msgid "Could not use this hotkey. Choose a combination with a key, not only modifiers."
+msgstr ""
+
+#: src/ui/ui/Translations.slint
+msgctxt "Translations"
 msgid "Could not open the font picker. Install python3 and PyQt6, then try again."
 msgstr ""
 
 #: src/ui/ui/Translations.slint
 msgctxt "Translations"
 msgid "Could not open the colour picker. Install kdialog, then try again."
+msgstr ""
+
+#: src/ui/ui/Translations.slint
+msgctxt "Translations"
+msgid "Cliptoo accent color"
 msgstr ""
 
 #: src/ui/ui/Translations.slint
@@ -1349,12 +1399,17 @@ msgstr ""
 
 #: src/ui/ui/DatabasePage.slint
 msgctxt "DatabasePage"
-msgid "Clear all history?"
+msgid "Clear unpinned, unbookmarked clips?"
 msgstr ""
 
 #: src/ui/ui/DatabasePage.slint
 msgctxt "DatabasePage"
 msgid "Clear caches"
+msgstr ""
+
+#: src/ui/ui/DatabasePage.slint
+msgctxt "DatabasePage"
+msgid "Clear all caches?"
 msgstr ""
 
 #: src/ui/ui/DatabasePage.slint
@@ -1514,6 +1569,11 @@ msgstr ""
 
 #: src/ui/ui/ContextMenu.slint
 msgctxt "ContextMenu"
+msgid "Delete selection?"
+msgstr ""
+
+#: src/ui/ui/ContextMenu.slint
+msgctxt "ContextMenu"
 msgid "Delete clip?"
 msgstr ""
 
@@ -1595,4 +1655,354 @@ msgstr ""
 #: src/ui/ui/SettingsPage.slint
 msgctxt "SettingsPage"
 msgid "System follows the desktop setting"
+msgstr ""
+
+#: src/ui/ui/ClipItem.slint
+msgctxt "ClipItem"
+msgid "Paste as plain text"
+msgstr ""
+
+#: src/ui/ui/ClipItem.slint
+msgctxt "ClipItem"
+msgid "Remove bookmark"
+msgstr ""
+
+#: src/ui/ui/ClipItem.slint
+msgctxt "ClipItem"
+msgid "Bookmark"
+msgstr ""
+
+#: src/ui/ui/PreviewWindow.slint
+msgctxt "PreviewWindow"
+msgid "Edit"
+msgstr ""
+
+#: src/ui/ui/PreviewWindow.slint
+msgctxt "PreviewWindow"
+msgid "Close"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Show actions on hover"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Show action buttons when hovering a clip row"
+msgstr ""
+
+#: src/ui/ui/ContextMenu.slint
+msgctxt "ContextMenu"
+msgid "Preview/Edit"
+msgstr ""
+
+#: src/ui/ui/ClipItem.slint
+msgctxt "ClipItem"
+msgid "Preview/Edit"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Show or hide the shortcut list"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Copy the keyboard shortcuts"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Function"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Preview"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Bookmark"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Delete"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Open in default app"
+msgstr ""
+
+#: src/ui/ui/ClipItem.slint
+msgctxt "ClipItem"
+msgid "Delete"
+msgstr ""
+
+#: src/ui/ui/ClipItem.slint
+msgctxt "ClipItem"
+msgid "Delete clip?"
+msgstr ""
+
+#: src/ui/ui/ClipItem.slint
+msgctxt "ClipItem"
+msgid "Open in default app"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Font size"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Font size used for the clip list and preview window"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Paste clip"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Preview clip"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Edit clip"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Copy clip"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Paste as plain text"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Paste as rich text"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Bookmark"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Delete clip"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Open in default app"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Move to top"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Move to bottom"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Move up one"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Move down one"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Merge selected clips"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Select all clips"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Decode QR"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "UPPER CASE"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "lower case"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Capitalize words"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Sentence case"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "iNVERT cASE"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "kebab-case"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "snake_case"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "camelCase"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "De-slug"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Trim whitespace"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Remove line breaks"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Normalize line endings"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Add timestamp"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Open filter grid"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Open clip menu"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Global"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Clip actions"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Format"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Window"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutActionRow"
+msgid "Press shortcut…"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutActionRow"
+msgid "Unassigned"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutActionRow"
+msgid "Clear"
+msgstr ""
+
+#: src/ui/ui/Translations.slint
+msgctxt "Translations"
+msgid "Could not use this shortcut. Use Ctrl, Alt, or Meta with a letter, or use a function key."
+msgstr ""
+
+#: src/ui/ui/Translations.slint
+msgctxt "Translations"
+msgid "Could not use this shortcut. It is already assigned to another action."
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Toggle selection"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Jump to first / last clip"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Select range"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Move through filter grid"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Clear search, then close"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Move search caret"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Type to search"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Cancel (press twice)"
 msgstr ""

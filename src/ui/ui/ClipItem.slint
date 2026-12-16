@@ -9,7 +9,59 @@
 
 import { Theme } from "Theme.slint";
 import { ClipData } from "ClipData.slint";
+import { HoverActions } from "HoverActions.slint";
 import { ClipTypeMap } from "ClipTypes.slint";
+import { FocusButton } from "FocusButton.slint";
+
+// Compact icon-only action shown in the row overlay enabled per action in
+// Settings → Show actions on hover.
+component RowActionButton inherits FocusButton {
+    in property <image> icon;
+    in property <length> button-size: 20px;
+    in property <bool> active: false;
+    in property <bool> danger: false;
+    // Destructive action in its confirm state: the second activation runs it,
+    // so the button switches to the warning palette instead of the danger one.
+    in property <bool> armed: false;
+    callback hover-changed(bool);
+
+    changed hovered => {
+        root.hover-changed(root.hovered);
+    }
+
+    horizontal-stretch: 0;
+    width: root.button-size;
+    height: root.button-size;
+    border-radius: Theme.radius-sm;
+    background: root.armed
+        ? Theme.warn-base.mix(Theme.bg-primary, 0.85)
+        : (root.hovered || root.focused)
+        ? Theme.bg-input
+        : transparent;
+    border-width: (root.focused || root.armed) ? 1px : 0px;
+    border-color: root.armed ? Theme.warn-base : Theme.accent-primary;
+
+    Image {
+        source: root.icon;
+        width: root.button-size - 8px;
+        height: root.button-size - 8px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        colorize: root.armed
+            ? Theme.warn-fg
+            : root.active
+            ? Theme.fg-bookmarked
+            : root.danger && (root.hovered || root.focused)
+            ? Theme.danger-fg
+            : (root.hovered || root.focused)
+            ? Theme.fg-primary
+            : Theme.fg-secondary;
+    }
+
+    Tooltip {
+        text: @markdown("\{root.label}");
+    }
+}
 
 export component ClipItem {
     in property <ClipData> clip-data;
@@ -19,32 +71,64 @@ export component ClipItem {
     in property <bool> quick-paste-active: false;
     in property <int> quick-paste-slots: 9;
     in property <bool> is-searching:       false;
-    // True while a menu/child window is open. Ends the hover session without
-    // dismissing: the popup handler already hid the preview, and a delayed
-    // hover request or exit must not race a menu "Preview" action.
-    in property <bool> popup-open:         false;
-
-    // A popup takes the pointer, so the row would otherwise keep its hover
-    // latch armed and fire a stale exit (and a dismiss) the instant the popup
-    // closes — after a menu "Preview" request has already started.
-    changed popup-open => {
-        if (root.popup-open) {
-            root.preview-triggered = false;
-        }
-    }
+    // Action buttons revealed while hovering this row.
+    in property <HoverActions> hover-actions;
 
     callback activated(bool, bool);  // ctrl, shift held on the click
     callback right-clicked(float, float);
     callback hovered(float, float);  // mouse-x, mouse-y in logical px relative to this row
     callback hover-exited;
+    callback focus-requested;
+    callback preview-clip(int);
+    callback paste-as(int, string);
+    callback toggle-bookmark(int, bool);
+    callback delete-clip(int);
+    callback open-in-default-app(int);
 
     // True after the preview timer fires; reset when the cursor leaves the row.
-    // Prevents the Timer from re-firing every 300 ms while the hover continues.
+    // Prevents the Timer from re-firing every delay while the hover continues.
     property <bool> preview-triggered: false;
+
+    // Row overlay Delete arms on the first click and deletes on the second,
+    // matching the context menu's two-step guard.
+    private property <bool> delete-armed: false;
+
+    // The row instance can be rebound to a different clip after an in-place
+    // model edit; dismiss the old clip's preview and re-arm the hover latch.
+    private property <int> shown-clip-id: clip-data.id;
+    changed shown-clip-id => {
+        root.delete-armed = false;
+        if (root.preview-triggered) {
+            root.preview-triggered = false;
+            root.hover-exited();
+        }
+    }
 
     // Modifiers captured on mouse-down; `clicked` carries no event argument.
     property <bool> click-ctrl: false;
     property <bool> click-shift: false;
+
+    // The action buttons sit above the row TouchArea, so keep the row's hover
+    // styling alive while the pointer moves onto them. Each conditional
+    // button reports its hover; keys are gated again so a button removed by a
+    // settings change cannot latch the row hovered.
+    private property <bool> preview-action-hovered: false;
+    private property <bool> plain-action-hovered: false;
+    private property <bool> bookmark-action-hovered: false;
+    private property <bool> delete-action-hovered: false;
+    private property <bool> open-default-action-hovered: false;
+    private property <bool> actions-hovered:
+        (root.hover-actions.preview && root.preview-action-hovered)
+        || (root.hover-actions.paste-plain && root.plain-action-hovered)
+        || (root.hover-actions.bookmark && root.bookmark-action-hovered)
+        || (root.hover-actions.delete && root.delete-action-hovered)
+        || (root.hover-actions.open-default && root.open-default-action-hovered);
+    private property <bool> row-hovered: touch.has-hover || root.actions-hovered;
+    changed row-hovered => {
+        if (!root.row-hovered) {
+            root.delete-armed = false;
+        }
+    }
 
     // Base body-text colour, before the deadhead/match overrides below. When
     // clip-type color coding is on, each type uses its own colour; plain text
@@ -62,14 +146,41 @@ export component ClipItem {
         : root.body-base-color.to-hsv().value / 1.3,
         );
     private property <brush> body-color:
-        touch.has-hover ? root.body-hover-color : root.body-base-color;
+        root.row-hovered ? root.body-hover-color : root.body-base-color;
+    // Type icon tint. Color coding follows FilterGrid: only types with their
+    // own colour are tinted; plain text keeps the neutral icon.
+    private property <color> type-icon-color:
+        Theme.color-code-clip-types && ClipTypeMap.has-color-for(clip-data.clip-type)
+        ? ClipTypeMap.color-for(clip-data.clip-type)
+        : touch.has-hover
+        ? Theme.fg-clip-list
+        : Theme.fg-muted;
 
     height: Theme.row-height;
 
     // Row surface geometry: inset from the list edges so the highlight reads as
     // a row, not an app-wide bar.
     private property <length> highlight-inset: 8px;
-    private property <length> highlight-radius: 4px;
+    private property <length> highlight-radius: Theme.radius-sm;
+    private property <color> row-surface:
+        root.is-selected
+        ? Theme.bg-row-selected
+        : root.row-hovered
+        ? Theme.bg-row-hover
+        : root.is-alt-row
+        ? Theme.bg-row-alt
+        : Theme.bg-primary;
+    private property <length> action-button-size: Theme.row-height >= 32px ? 24px : 20px;
+    private property <length> action-spacing: 2px;
+    private property <length> action-padding: 4px;
+    private property <int> visible-action-count:
+        (root.hover-actions.preview ? 1 : 0)
+        + (root.hover-actions.paste-plain ? 1 : 0)
+        + (root.hover-actions.bookmark ? 1 : 0)
+        + (root.hover-actions.delete ? 1 : 0)
+        + (root.hover-actions.open-default ? 1 : 0);
+    private property <bool> actions-visible:
+        root.row-hovered && root.visible-action-count > 0;
 
     Rectangle {
         height: 100%;
@@ -100,13 +211,7 @@ export component ClipItem {
             border-radius: root.highlight-radius;
             border-width: is-selected ? 1px : 0px;
             border-color: Theme.border-accent;
-            background: is-selected
-                ? Theme.bg-row-selected
-                : touch.has-hover
-                ? Theme.bg-row-hover
-                : is-alt-row
-                ? Theme.bg-row-alt
-                : Theme.bg-primary;
+            background: root.row-surface;
 
             animate background { duration: Theme.anim-fast; }
         }
@@ -121,6 +226,7 @@ export component ClipItem {
             // ── Column 1: type icon ──────────────────────────────────────
             Rectangle {
                 width: 26px;
+
                 Rectangle {
                     x: 4px;
                     y: (parent.height - 18px) / 2;
@@ -133,6 +239,7 @@ export component ClipItem {
                         background: Theme.accent-fill;
                         width: 100%;
                         height: 100%;
+
                         Text {
                             text: "\{root.row-index + 1}";
                             color: Theme.accent-fg;
@@ -163,6 +270,7 @@ export component ClipItem {
                             clip: true;
                             width: 100%;
                             height: 100%;
+
                             Image {
                                 source: clip-data.thumbnail-image;
                                 width: 100%;
@@ -172,7 +280,7 @@ export component ClipItem {
                         }
                         if clip-data.clip-type == "file_image" && clip-data.thumbnail-image.width == 0: Image {
                             source: ClipTypeMap.icon-for("file_image");
-                            colorize: touch.has-hover ? Theme.fg-clip-list : Theme.fg-muted;
+                            colorize: root.type-icon-color;
                             width: 100%;
                             height: 100%;
                         }
@@ -183,6 +291,7 @@ export component ClipItem {
                             clip: true;
                             width: 100%;
                             height: 100%;
+
                             Image {
                                 source: clip-data.favicon-image;
                                 width: 100%;
@@ -193,7 +302,7 @@ export component ClipItem {
                         // Generic link icon fallback (shown when no favicon cached)
                         if clip-data.clip-type == "link" && clip-data.favicon-image.width == 0: Image {
                             source: @image-url("icons/link.svg");
-                            colorize: touch.has-hover ? Theme.fg-clip-list : Theme.fg-muted;
+                            colorize: root.type-icon-color;
                             width: 100%;
                             height: 100%;
                         }
@@ -205,6 +314,7 @@ export component ClipItem {
                             clip: true;
                             width: 100%;
                             height: 100%;
+
                             Image {
                                 source: clip-data.thumbnail-image;
                                 width: 100%;
@@ -218,7 +328,7 @@ export component ClipItem {
                         // unknown/future ClipTypes degrade to the file icon there.
                         if clip-data.clip-type != "color" && clip-data.clip-type != "file_image" && clip-data.clip-type != "link" && clip-data.thumbnail-image.width == 0: Image {
                             source: ClipTypeMap.icon-for(clip-data.clip-type);
-                            colorize: touch.has-hover ? Theme.fg-clip-list : Theme.fg-muted;
+                            colorize: root.type-icon-color;
                             width: 100%;
                             height: 100%;
                         }
@@ -247,9 +357,6 @@ export component ClipItem {
 
                 // Plain text (not searching, or no match-context available)
                 // Width leaves room for bookmark icon when bookmarked.
-                // Declared unconditionally (hidden, not conditional) so the
-                // hover-preview gate below can compare its preferred width
-                // against its laid-out width to detect elision.
                 preview-text := Text {
                     visible: !root.is-searching || clip-data.match-context == "";
                     x: text-col.text-x;
@@ -285,6 +392,7 @@ export component ClipItem {
                     width: text-col.text-width;
                     height: 100%;
                     clip: true;
+
                     HorizontalLayout {
                         height: 100%;
                         alignment: start;
@@ -324,6 +432,7 @@ export component ClipItem {
                 width: 26px;
                 height: 100%;
                 opacity: clip-data.is-multiline ? 1.0 : 0.0;
+
                 Image {
                     source: @image-url("icons/text-wrap.svg");
                     colorize: touch.has-hover ? Theme.fg-clip-list : Theme.fg-muted;
@@ -339,11 +448,14 @@ export component ClipItem {
         // Interaction
         touch := TouchArea {
             clicked => {
+                root.hover-exited();
                 root.activated(root.click-ctrl, root.click-shift);
             }
             pointer-event(e) => {
                 if e.kind == PointerEventKind.down {
+                    root.focus-requested();
                     if e.button == PointerEventButton.right {
+                        root.hover-exited();
                         root.right-clicked(self.mouse-x / 1px, self.mouse-y / 1px);
                     } else if e.button == PointerEventButton.left {
                         root.click-ctrl = e.modifiers.control;
@@ -354,13 +466,103 @@ export component ClipItem {
             mouse-cursor: pointer;
         }
 
-        // A single-line plain-text-like clip whose row already shows the whole
-        // string gets no hover preview: the preview would only repeat the row.
-        // Elided text, truncated content (the row only has a 200-byte preview,
-        // however well it fits), multiline content, search-highlight rows and
-        // richer clip types keep theirs. `preferred-width` stays the full
-        // one-line text width even with `overflow: elide`, so comparing it to
-        // the laid-out width detects elision.
+        // Row overlay actions. Shown only while the row is hovered and at
+        // least one action is enabled in Settings → Show actions on hover.
+        // The button hover states keep the overlay visible when the pointer
+        // leaves the underlying row TouchArea and lands on a button.
+        actions-overlay := Rectangle {
+            visible: root.actions-visible;
+            x: parent.width - self.width - root.highlight-inset;
+            y: 2px;
+            height: parent.height - 4px;
+            width: root.visible-action-count * root.action-button-size
+                + (root.visible-action-count > 1 ? root.visible-action-count - 1 : 0) * root.action-spacing
+                + 2 * root.action-padding;
+            border-radius: root.highlight-radius;
+            background: root.row-surface;
+
+            HorizontalLayout {
+                padding-left: root.action-padding;
+                padding-right: root.action-padding;
+                spacing: root.action-spacing;
+                alignment: center;
+                cross-axis-alignment: center;
+
+                if root.hover-actions.preview: RowActionButton {
+                    button-size: root.action-button-size;
+                    label: @tr("Preview/Edit");
+                    icon: @image-url("icons/eye.svg");
+                    hover-changed(h) => {
+                        root.preview-action-hovered = h;
+                    }
+                    clicked => {
+                        root.preview-clip(root.clip-data.id);
+                    }
+                }
+
+                if root.hover-actions.paste-plain: RowActionButton {
+                    button-size: root.action-button-size;
+                    label: @tr("Paste as plain text");
+                    icon: @image-url("icons/text-t.svg");
+                    hover-changed(h) => {
+                        root.plain-action-hovered = h;
+                    }
+                    clicked => {
+                        root.paste-as(root.clip-data.id, "plain");
+                    }
+                }
+
+                if root.hover-actions.bookmark: RowActionButton {
+                    button-size: root.action-button-size;
+                    label: root.clip-data.is-bookmarked ? @tr("Remove bookmark") : @tr("Bookmark");
+                    icon: root.clip-data.is-bookmarked
+                        ? @image-url("icons/bookmark-x.svg")
+                        : @image-url("icons/bookmark-plus.svg");
+                    active: root.clip-data.is-bookmarked;
+                    hover-changed(h) => {
+                        root.bookmark-action-hovered = h;
+                    }
+                    clicked => {
+                        root.toggle-bookmark(root.clip-data.id, root.clip-data.is-bookmarked);
+                    }
+                }
+
+                if root.hover-actions.open-default: RowActionButton {
+                    button-size: root.action-button-size;
+                    label: @tr("Open in default app");
+                    icon: @image-url("icons/external-link.svg");
+                    hover-changed(h) => {
+                        root.open-default-action-hovered = h;
+                    }
+                    clicked => {
+                        root.open-in-default-app(root.clip-data.id);
+                    }
+                }
+
+                if root.hover-actions.delete: RowActionButton {
+                    button-size: root.action-button-size;
+                    label: root.delete-armed ? @tr("Delete clip?") : @tr("Delete");
+                    icon: @image-url("icons/trash-2.svg");
+                    danger: true;
+                    armed: root.delete-armed;
+                    hover-changed(h) => {
+                        root.delete-action-hovered = h;
+                    }
+                    clicked => {
+                        if (root.delete-armed) {
+                            root.delete-armed = false;
+                            root.delete-clip(root.clip-data.id);
+                        } else {
+                            root.delete-armed = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Single-line plain-text-like clips whose row already shows the whole
+        // string get no hover preview; elided/truncated, multiline, search and
+        // richer clip types do.
         private property <bool> preview-offered:
             clip-data.is-multiline
             || !ClipTypeMap.is-plain-text-like(clip-data.clip-type)
@@ -368,28 +570,21 @@ export component ClipItem {
             || clip-data.preview-truncated
             || preview-text.preferred-width > preview-text.width;
 
-        // Fires once, after hover-preview-delay. The latch prevents re-firing
-        // on subsequent ticks while the cursor stays on the row. A popup menu
-        // owns the pointer, so no hover preview is requested over it.
+        // Fire once after the hover delay while the pointer stays on the row.
         Timer {
             interval: Theme.hover-preview-delay;
-            running: touch.has-hover && !root.preview-triggered && !root.popup-open && preview-offered && Theme.hover-preview-delay > 0ms;
+            running: touch.has-hover && !root.preview-triggered && preview-offered && Theme.hover-preview-delay > 0ms;
             triggered => {
                 root.preview-triggered = true;
                 root.hovered(touch.mouse-x / 1px, touch.mouse-y / 1px);
             }
         }
 
-        // Dismiss as soon as the cursor leaves. Runs at 16 ms so the tooltip
-        // disappears on the next frame after hover ends. Only active while the
-        // preview is showing (latch is set) and the cursor is gone.
-        // Note: the latch (preview-triggered = false) disarms `running` on the
-        // same tick the timer fires, so this fires exactly once per hover exit.
-        // Re-arming would only occur if has-hover rose again before the next
-        // evaluation — impossible here because PreviewTooltip has no TouchArea.
+        // Tell Rust when the pointer leaves a row that has an active preview;
+        // Rust keeps the window if the pointer moved into the Preview window.
         Timer {
             interval: 16ms;
-            running: !touch.has-hover && root.preview-triggered;
+            running: !root.row-hovered && root.preview-triggered;
             triggered => {
                 root.preview-triggered = false;
                 root.hover-exited();

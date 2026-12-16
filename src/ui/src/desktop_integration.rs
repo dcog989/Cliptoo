@@ -36,7 +36,7 @@ fn sync() -> Result<()> {
     let applications = data.join("applications");
 
     let Some(appimage) = running.filter(|_| !system_install) else {
-        remove_generated(&applications);
+        remove_generated(&applications, system_install);
         return Ok(());
     };
 
@@ -57,19 +57,26 @@ fn sync() -> Result<()> {
 
 /// Deletes the entry only when it carries `MARKER`: a package install could
 /// otherwise be removed by a run of a different build.
-fn remove_generated(applications: &Path) {
+fn remove_generated(applications: &Path, system_install: bool) {
     let path = applications.join(DESKTOP_FILE);
     let Ok(content) = std::fs::read_to_string(&path) else {
         return;
     };
-    let Some(appimage) = marker_value(&content) else {
-        return;
-    };
-    if Path::new(appimage).is_file() {
+    if !should_remove_generated(&content, system_install) {
         return;
     }
     let _ = std::fs::remove_file(&path);
     refresh_menu(applications);
+}
+
+/// A generated entry is stale once its AppImage is gone, and must always be
+/// removed when a package install provides the real entry (otherwise the user
+/// copy shadows it). An entry without `MARKER` is never ours to delete.
+fn should_remove_generated(content: &str, system_install: bool) -> bool {
+    match marker_value(content) {
+        Some(appimage) => system_install || !Path::new(appimage).is_file(),
+        None => false,
+    }
 }
 
 fn appimage_entry(appimage: &Path) -> String {
@@ -124,5 +131,33 @@ mod tests {
             Some("/opt/cliptoo-2.23.0-x86_64.AppImage")
         );
         assert_eq!(marker_value("[Desktop Entry]\n"), None);
+    }
+
+    #[test]
+    fn only_generated_entries_are_removed_and_a_package_install_wins() {
+        let dir = std::env::temp_dir().join(format!(
+            "cliptoo_desktop_integration_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let appimage = dir.join("Cliptoo.AppImage");
+        std::fs::write(&appimage, b"x").unwrap();
+
+        let entry = appimage_entry(&appimage);
+        // A normal run keeps the entry while the AppImage still exists.
+        assert!(!should_remove_generated(&entry, false));
+        // A package install always removes it to avoid shadowing the system entry.
+        assert!(should_remove_generated(&entry, true));
+
+        std::fs::remove_file(&appimage).unwrap();
+        assert!(should_remove_generated(&entry, false));
+        assert!(should_remove_generated(&entry, true));
+
+        // An entry without our marker is never removed.
+        assert!(!should_remove_generated("[Desktop Entry]\n", false));
+        assert!(!should_remove_generated("[Desktop Entry]\n", true));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -12,8 +12,10 @@ use slint::{Color, ComponentHandle, SharedString};
 use std::sync::Mutex;
 
 use self::contrast::{
-    FILL_MIN_LC, TEXT_MIN_LC, accent_sibling, bg_primary, contrast_safe_accent, match_highlight,
-    text_surface,
+    BG_HEADER_DARK, BG_HEADER_LIGHT, BG_INPUT_DARK, BG_INPUT_LIGHT, BG_ROW_ALT_DARK,
+    BG_ROW_ALT_LIGHT, BG_ROW_HOVER_DARK, BG_ROW_HOVER_LIGHT, TEXT_MIN_LC, accent_sibling,
+    bg_primary, contrast_safe_accent, contrast_safe_fill, match_highlight, select_accent_fg,
+    selected_row_surface, worst_text_surface,
 };
 
 mod contrast;
@@ -48,6 +50,11 @@ const LINK_FG_LIGHT: (u8, u8, u8) = (0x2F, 0x6F, 0xC9);
 /// Convert 0–255 channels to a Slint colour.
 fn rgb((r, g, b): (u8, u8, u8)) -> Color {
     Color::from_rgb_u8(r, g, b)
+}
+
+/// Whether white text has at least as much APCA contrast as black on `rgb`.
+pub(crate) fn prefer_white_text(rgb: (u8, u8, u8)) -> bool {
+    select_accent_fg(rgb)
 }
 
 /// Parse a `#RRGGBB` hex string (leading `#` optional) into `(r, g, b)`.
@@ -92,14 +99,6 @@ pub fn fill_accent(
     system_accent: Option<(u8, u8, u8)>,
 ) {
     let border_accent_l = if is_dark { 0.54 } else { 0.40 };
-    // Selected-row surface: the accent hue at a fixed OKLCH lightness that
-    // keeps at-rest muted icons/text legible on it.
-    let row_selected_l = if is_dark { 0.32 } else { 0.88 };
-
-    // Worst surface the accent text is drawn on: the lightest in dark mode,
-    // the darkest in light mode. Adjusting against it keeps the text grade
-    // above the floor on the page, the header, the alternate row and inputs.
-    let bg = text_surface(is_dark);
 
     // Base accent: the system accent in "System" theme mode, otherwise the
     // user-picked color.
@@ -110,15 +109,20 @@ pub fn fill_accent(
         ((r, g, b), srgb_bytes_to_oklch(r, g, b))
     };
 
+    let selected = selected_row_surface(accent_l, accent_c, accent_h, is_dark);
+    // Worst surface the accent-derived colours are drawn on, including the
+    // hover row and the accent-tinted selected row. Adjusting against it keeps
+    // every grade above its floor on every surface.
+    let bg = worst_text_surface(is_dark, selected);
+
     // Text grade for headings/links/focus rings, shape grade for fills.
     let (_, (accent_r, accent_g, accent_b)) =
         contrast_safe_accent(accent_rgb, accent_l, accent_c, accent_h, bg, TEXT_MIN_LC);
-    let (fill_is_dark, (fill_r, fill_g, fill_b)) =
-        contrast_safe_accent(accent_rgb, accent_l, accent_c, accent_h, bg, FILL_MIN_LC);
+    let [fill_r, fill_g, fill_b] = contrast_safe_fill(accent_l, accent_c, accent_h, bg);
     let fill = Color::from_rgb_u8(fill_r, fill_g, fill_b);
     // Content sitting on a filled accent shape flips to this for contrast, so
     // it is chosen against the exact color that shape is drawn with.
-    t.set_accent_fg(if fill_is_dark {
+    t.set_accent_fg(if select_accent_fg((fill_r, fill_g, fill_b)) {
         Color::from_rgb_u8(0xFF, 0xFF, 0xFF)
     } else {
         Color::from_rgb_u8(0x00, 0x00, 0x00)
@@ -130,20 +134,7 @@ pub fn fill_accent(
         accent_c * BORDER_CHROMA_SCALE,
         border_accent_l,
     ));
-    // Row tints keep the accent's C/L ratio: OKLCH chroma is absolute, so the
-    // picked chroma at a lower lightness would read as more colorful.
-    let tint_chroma = |l: f64| {
-        if accent_l > 0.0 {
-            accent_c * l / accent_l
-        } else {
-            accent_c
-        }
-    };
-    t.set_bg_row_selected(accent_sibling(
-        accent_h,
-        tint_chroma(row_selected_l),
-        row_selected_l,
-    ));
+    t.set_bg_row_selected(Color::from_rgb_u8(selected.0, selected.1, selected.2));
     // FTS match spans: the accent's hue at a fixed strong chroma and a high
     // contrast against the surface, so a match never reads as body text.
     t.set_match_highlight(match_highlight(accent_h, bg));
@@ -164,10 +155,10 @@ pub fn fill_theme(
 
     if is_dark {
         t.set_bg_primary(Color::from_rgb_u8(bg_r, bg_g, bg_b));
-        t.set_bg_header(Color::from_rgb_u8(0x12, 0x12, 0x12));
-        t.set_bg_row_alt(Color::from_rgb_u8(0x1C, 0x1C, 0x1C));
-        t.set_bg_row_hover(Color::from_rgb_u8(0x2D, 0x2D, 0x2D));
-        t.set_bg_input(Color::from_rgb_u8(0x24, 0x24, 0x24));
+        t.set_bg_header(rgb(BG_HEADER_DARK));
+        t.set_bg_row_alt(rgb(BG_ROW_ALT_DARK));
+        t.set_bg_row_hover(rgb(BG_ROW_HOVER_DARK));
+        t.set_bg_input(rgb(BG_INPUT_DARK));
         t.set_bg_track(Color::from_rgb_u8(0x55, 0x55, 0x55));
         t.set_fg_primary(Color::from_rgb_u8(0xE4, 0xE4, 0xE4));
         t.set_fg_secondary(Color::from_rgb_u8(0xA1, 0xA1, 0xA1));
@@ -184,10 +175,10 @@ pub fn fill_theme(
         t.set_shadow(Color::from_argb_u8(SHADOW_ALPHA, 0x00, 0x00, 0x00));
     } else {
         t.set_bg_primary(Color::from_rgb_u8(bg_r, bg_g, bg_b));
-        t.set_bg_header(Color::from_rgb_u8(0xE8, 0xE8, 0xE8));
-        t.set_bg_row_alt(Color::from_rgb_u8(0xEE, 0xEE, 0xEE));
-        t.set_bg_row_hover(Color::from_rgb_u8(0xE2, 0xE2, 0xE2));
-        t.set_bg_input(Color::from_rgb_u8(0xFF, 0xFF, 0xFF));
+        t.set_bg_header(rgb(BG_HEADER_LIGHT));
+        t.set_bg_row_alt(rgb(BG_ROW_ALT_LIGHT));
+        t.set_bg_row_hover(rgb(BG_ROW_HOVER_LIGHT));
+        t.set_bg_input(rgb(BG_INPUT_LIGHT));
         // Slider / toggle-off track. Must be set per mode (the `Theme.slint`
         // default is the dark value). #C4C4C4 only reached Lc 26 against the
         // page; this holds Lc 54 and keeps the white knob at Lc 66.
@@ -233,9 +224,8 @@ pub fn fill_theme(
     t.set_font_size(detect::system_font_size_px().unwrap_or(13.0));
     t.set_color_code_clip_types(settings.color_code_clip_types);
     t.set_clip_list_font_size(settings.font_size as f32);
-    t.set_preview_font_size(settings.preview_font_size as f32);
+    t.set_preview_font_size(settings.font_size as f32);
     t.set_preview_size(settings.hover_image_preview_size as f32);
-
     t.set_hover_preview_delay(settings.hover_preview_delay as i64);
 
     // Respect the desktop's "disable animations" preference instead of a fixed
@@ -276,6 +266,14 @@ pub fn cached_resolved_theme() -> ResolvedTheme {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .unwrap_or((true, None))
+}
+
+/// Fill a window's `Theme` global from the cached resolved theme. Used by
+/// lazily created child windows and re-shown editors that missed the startup
+/// fill.
+pub fn fill_cached_theme(theme: &crate::Theme, settings: &Settings) {
+    let (is_dark, system_accent) = cached_resolved_theme();
+    fill_theme(theme, settings, is_dark, system_accent);
 }
 
 /// Resolve the dark-mode and system-accent context for the given settings.
@@ -365,7 +363,6 @@ macro_rules! register_theme_filler {
 
 register_theme_filler!(register_about_theme_filler, crate::AboutWindow);
 register_theme_filler!(register_preview_theme_filler, crate::PreviewWindow);
-register_theme_filler!(register_edit_theme_filler, crate::EditWindow);
 register_theme_filler!(register_qr_theme_filler, crate::QrWindow);
 
 #[cfg(test)]
@@ -374,6 +371,14 @@ mod tests {
         BG_HEADER_DARK, BG_HEADER_LIGHT, TEXT_MIN_LC, apca_contrast, bg_primary,
     };
     use super::{DANGER_FG_DARK, DANGER_FG_LIGHT, LINK_FG_DARK, LINK_FG_LIGHT};
+
+    #[test]
+    fn swatch_text_uses_apca_not_luma_threshold() {
+        // APCA rates white above black on mid-grey (#888888), while the old
+        // gamma-space luma threshold picked black.
+        assert!(super::prefer_white_text((0x88, 0x88, 0x88)));
+        assert!(!super::prefer_white_text((0xFF, 0xE6, 0x00)));
+    }
 
     #[test]
     fn page_status_colours_clear_the_text_floor() {

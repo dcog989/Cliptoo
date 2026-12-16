@@ -3,10 +3,9 @@
 
 use slint::ComponentHandle;
 
-pub(crate) use self::parse::{LOG_LEVELS, idx_of};
+pub(crate) use self::parse::{LOG_LEVELS, clean_hotkey_text, idx_of};
 use self::parse::{
-    QUICK_PASTE_MODIFIERS, ROW_PADDINGS, THEMES, clean_hotkey_text, format_send_to_apps,
-    normalize_choice,
+    QUICK_PASTE_MODIFIERS, ROW_PADDINGS, THEMES, format_send_to_apps, normalize_choice,
 };
 
 mod commit;
@@ -14,11 +13,36 @@ mod parse;
 mod pickers;
 pub(crate) mod theme_apply;
 
+/// Minimum height of the Settings window. Must match `min-height` in
+/// `SettingsWindow.slint`; used so a WM-forced minimum is not mistaken for a
+/// user resize when the window closes.
+const MIN_SETTINGS_HEIGHT: f32 = 400.0;
+
+/// Build the hover-overlay action flags pushed to the main window.
+pub(crate) fn hover_actions(s: &cliptoo_core::Settings) -> crate::HoverActions {
+    crate::HoverActions {
+        preview: s.hover_action_preview,
+        paste_plain: s.hover_action_paste_plain,
+        bookmark: s.hover_action_bookmark,
+        delete: s.hover_action_delete,
+        open_default: s.hover_action_open_default,
+    }
+}
+
 /// Show a toast on the settings window (its bottom overlay). Severity is
 /// "info" | "warn" | "error". Shared so every action reports failures the
 /// same way.
 pub(crate) fn show_toast(win: &slint::Weak<crate::SettingsWindow>, message: &str, severity: &str) {
     show_toast_action(win, message, severity, "");
+}
+
+fn apply_toast(win: &crate::SettingsWindow, message: &str, severity: &str, action_label: &str) {
+    win.set_toast_visible(false);
+    win.set_toast_message(message.into());
+    win.set_toast_severity(severity.into());
+    win.set_toast_action_label(action_label.into());
+    win.set_toast_visible(true);
+    win.invoke_restart_toast();
 }
 
 /// Toast with one action button (e.g. Undo). The action callback is wired on
@@ -33,12 +57,13 @@ pub(crate) fn show_toast_action(
     let severity = severity.to_string();
     let action_label = action_label.to_string();
     let _ = win.upgrade_in_event_loop(move |win| {
-        win.set_toast_visible(false);
-        win.set_toast_message(message.into());
-        win.set_toast_severity(severity.into());
-        win.set_toast_action_label(action_label.into());
-        win.set_toast_visible(true);
+        apply_toast(&win, &message, &severity, &action_label);
     });
+}
+
+/// Show a toast from code already on the UI thread.
+pub(super) fn show_toast_now(win: &crate::SettingsWindow, message: &str, severity: &str) {
+    apply_toast(win, message, severity, "");
 }
 
 /// Hide the current toast and clear its action, so a completed deferred action
@@ -83,6 +108,7 @@ fn close_settings(
     path: &std::path::Path,
 ) {
     if let Some(win) = win.upgrade() {
+        crate::window::dismiss_tooltips(&win);
         persist_window_size(&win, settings, path);
         let _ = win.hide();
     }
@@ -109,12 +135,13 @@ fn setup_close_persistence(
     });
 }
 
-/// Push every persisted setting into the window's properties.
+/// Push every persisted setting into the window's properties. Returns true
+/// when a stored choice had to be rewritten to its canonical option.
 fn init_settings_properties(
     settings_win: &crate::SettingsWindow,
     settings: &std::rc::Rc<std::cell::RefCell<cliptoo_core::Settings>>,
     settings_path: &std::path::Path,
-) {
+) -> bool {
     let mut s = settings.borrow_mut();
     // A stored value that no longer matches its option list (hand edit, or an
     // option renamed between versions) is rewritten to the fallback option, so
@@ -149,18 +176,74 @@ fn init_settings_properties(
     v.set_s_accent_custom(!s.accent_color.trim().is_empty());
     v.set_s_font_family(s.font_family.as_str().into());
     v.set_s_font_size_hundredths((s.font_size * 100.0) as i32);
-    v.set_s_preview_font_size_hundredths((s.preview_font_size * 100.0) as i32);
     v.set_s_row_padding_idx(idx_of(&s.clip_item_padding, &ROW_PADDINGS));
     v.set_hover_delay(s.hover_preview_delay as i32);
+    v.set_s_hover_action_preview(s.hover_action_preview);
+    v.set_s_hover_action_paste_plain(s.hover_action_paste_plain);
+    v.set_s_hover_action_bookmark(s.hover_action_bookmark);
+    v.set_s_hover_action_delete(s.hover_action_delete);
+    v.set_s_hover_action_open_default(s.hover_action_open_default);
     v.set_s_image_preview_size(s.hover_image_preview_size as i32);
     v.set_s_color_code_clip_types(s.color_code_clip_types);
     v.set_s_paste_as_plain_text(s.paste_as_plain_text);
+    v.set_s_trim_whitespace_on_paste(s.trim_whitespace_on_paste);
     v.set_s_paste_moves_to_top(s.paste_moves_clip_to_top);
-    v.set_s_diff_tool_path(s.compare_tool_path.as_str().into());
+    v.set_s_fetch_favicons(s.fetch_favicons);
     v.set_s_send_to_apps(format_send_to_apps(&s.send_to_apps).into());
     v.set_s_blacklist_apps(s.blacklisted_apps.join(", ").into());
     v.set_s_max_clips(s.max_clips as i32);
     v.set_s_max_age_days(s.max_age_days as i32);
+    crate::shortcuts::publish_settings_model(settings_win, &s);
+    rewritten
+}
+
+/// Forward the header's About button to the main window, which owns the lazy
+/// About window.
+fn setup_about_forwarding(settings_win: &crate::SettingsWindow, main_ui: &crate::AppWindow) {
+    let main_ui = main_ui.as_weak();
+    let settings_win_weak = settings_win.as_weak();
+    settings_win.on_about_clicked(move || {
+        if let Some(settings_win) = settings_win_weak.upgrade() {
+            crate::window::dismiss_tooltips(&settings_win);
+        }
+        if let Some(ui) = main_ui.upgrade() {
+            ui.invoke_open_about();
+        }
+    });
+}
+
+/// Copy the shortcuts ledger to the clipboard. Registered as our own copy so
+/// the clipboard listener does not add it to history; reports the result as a
+/// toast.
+fn setup_shortcut_copy(
+    settings_win: &crate::SettingsWindow,
+    suppression: &std::sync::Arc<crate::paste::PasteSuppressionSet>,
+) {
+    let sw = settings_win.as_weak();
+    let suppression = suppression.clone();
+    settings_win.on_copy_shortcuts(move |text: slint::SharedString| {
+        let text = text.to_string();
+        let suppression = suppression.clone();
+        let sw = sw.clone();
+        tokio::spawn(async move {
+            crate::paste::register_suppression(&suppression, &text, "text");
+            let result = crate::paste::write_content_to_clipboard(&text, "text", false).await;
+            let _ = sw.upgrade_in_event_loop(move |win| {
+                let translations = win.global::<crate::Translations>();
+                match result {
+                    Ok(()) => {
+                        let message = translations.get_copied_to_clipboard();
+                        show_toast_now(&win, message.as_str(), "info");
+                    }
+                    Err(e) => {
+                        tracing::error!("shortcuts copy failed: {e:#}");
+                        let message = translations.get_copy_failed();
+                        show_toast_now(&win, message.as_str(), "error");
+                    }
+                }
+            });
+        });
+    });
 }
 
 /// Forward maintenance actions from the settings window to the main window.
@@ -191,7 +274,7 @@ fn setup_settings_closing(
     });
 }
 
-/// Show the settings window from the hamburger menu.
+/// Show the settings window from the toolbar button or Ctrl+,.
 fn present_settings(
     win: &crate::SettingsWindow,
     main_ui: &crate::AppWindow,
@@ -199,12 +282,12 @@ fn present_settings(
 ) {
     // Guard blur-to-tray while the settings window is visible; cleared when the
     // settings window closes.
+    crate::window::dismiss_tooltips(main_ui);
     main_ui.set_settings_open(true);
     let main_height = main_ui.get_stored_height();
-    // Always reopen on the settings page (not a sub-page), regardless of where
-    // the user left off.
-    win.set_on_database_page(false);
-    win.set_on_shortcuts_page(false);
+    // Always reopen on the Function page, regardless of where the user left
+    // off.
+    win.set_current_page("function".into());
     // Never adjusted: follow the main window's current height. An adjusted
     // height is restored from Settings instead.
     let height = {
@@ -214,7 +297,8 @@ fn present_settings(
         } else {
             main_height
         }
-    };
+    }
+    .max(MIN_SETTINGS_HEIGHT);
     win.set_stored_height(height);
     win.set_opened_height(height);
     // preferred-* is only read by the backend the first time a window is shown,
@@ -225,9 +309,64 @@ fn present_settings(
     });
     win.show().ok();
     // Qt's show() doesn't raise a freshly-shown window; after a popup
-    // (context/hamburger menu) closes it can restart under the main window.
+    // (context/filter menu) closes it can restart under the main window.
     // Raise+activate so Settings always opens on top.
-    crate::drag::activate_window(win);
+    crate::drag::lock_settings_above(win, main_ui);
+    // forward-focus only seeds the scope on the first activation; clear any
+    // control focus (e.g. a tab clicked before closing) left from last time.
+    win.invoke_reset_focus();
+}
+
+/// Show the current hotkey registration state and follow later changes, so a
+/// failed bind reaches the Settings window instead of only the log.
+fn setup_hotkey_status(
+    settings_win: &crate::SettingsWindow,
+    mut status_rx: tokio::sync::watch::Receiver<Option<crate::hotkeys::HotkeyStatus>>,
+) {
+    let sw = settings_win.as_weak();
+    report_hotkey_status(&sw, *status_rx.borrow());
+    tokio::spawn(async move {
+        while status_rx.changed().await.is_ok() {
+            report_hotkey_status(&sw, *status_rx.borrow());
+        }
+    });
+}
+
+fn report_hotkey_status(
+    sw: &slint::Weak<crate::SettingsWindow>,
+    status: Option<crate::hotkeys::HotkeyStatus>,
+) {
+    let Some(status) = status else {
+        return;
+    };
+    if status == crate::hotkeys::HotkeyStatus::Registered {
+        let _ = sw.upgrade_in_event_loop(move |win| clear_hotkey_error(&win));
+        return;
+    }
+    let _ = sw.upgrade_in_event_loop(move |win| {
+        let message = match status {
+            crate::hotkeys::HotkeyStatus::Invalid => {
+                win.global::<crate::Translations>().get_err_hotkey_invalid()
+            }
+            _ => win.global::<crate::Translations>().get_err_hotkey_bind(),
+        };
+        show_toast_now(&win, message.as_str(), "error");
+    });
+}
+
+/// Hide the hotkey error toast (invalid or failed bind), leaving any other
+/// error toast untouched.
+pub(super) fn clear_hotkey_error(win: &crate::SettingsWindow) {
+    if !win.get_toast_visible() || win.get_toast_severity().as_str() != "error" {
+        return;
+    }
+    let tr = win.global::<crate::Translations>();
+    let message = win.get_toast_message();
+    let invalid = tr.get_err_hotkey_invalid();
+    let bind = tr.get_err_hotkey_bind();
+    if message.as_str() == invalid.as_str() || message.as_str() == bind.as_str() {
+        win.set_toast_visible(false);
+    }
 }
 
 /// Register the Settings open handler. The window itself is built on the first
@@ -240,17 +379,20 @@ pub fn register_settings(
     dirs: crate::app_dirs::AppDirs,
     db: std::sync::Arc<cliptoo_core::db::DbPool>,
     hotkey_tx: tokio::sync::watch::Sender<String>,
+    hotkey_status_rx: tokio::sync::watch::Receiver<Option<crate::hotkeys::HotkeyStatus>>,
     retention_tx: tokio::sync::watch::Sender<cliptoo_core::maintenance::RetentionConfig>,
     blacklist_state: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
     image_preview_size: std::sync::Arc<std::sync::atomic::AtomicU32>,
     theme_fillers: crate::theme::ThemeFillers,
+    suppression: std::sync::Arc<crate::paste::PasteSuppressionSet>,
 ) {
     let weak_ui = ui.as_weak();
     let slot = slot.clone();
-    ui.on_menu_settings(move || {
+    ui.on_open_settings(move || {
         let Some(ui) = weak_ui.upgrade() else {
             return;
         };
+        let hotkey_status_rx = hotkey_status_rx.clone();
         let win = slot.get_or_create(|| {
             create_settings_window(
                 &ui,
@@ -258,10 +400,12 @@ pub fn register_settings(
                 &dirs,
                 &db,
                 hotkey_tx.clone(),
+                hotkey_status_rx,
                 retention_tx.clone(),
                 blacklist_state.clone(),
                 image_preview_size.clone(),
                 theme_fillers.clone(),
+                suppression.clone(),
             )
         });
         present_settings(&win, &ui, &settings);
@@ -275,26 +419,40 @@ fn create_settings_window(
     dirs: &crate::app_dirs::AppDirs,
     db: &std::sync::Arc<cliptoo_core::db::DbPool>,
     hotkey_tx: tokio::sync::watch::Sender<String>,
+    hotkey_status_rx: tokio::sync::watch::Receiver<Option<crate::hotkeys::HotkeyStatus>>,
     retention_tx: tokio::sync::watch::Sender<cliptoo_core::maintenance::RetentionConfig>,
     blacklist_state: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
     image_preview_size: std::sync::Arc<std::sync::atomic::AtomicU32>,
     theme_fillers: crate::theme::ThemeFillers,
+    suppression: std::sync::Arc<crate::paste::PasteSuppressionSet>,
 ) -> crate::SettingsWindow {
     let settings_win = crate::SettingsWindow::new().expect("SettingsWindow creation");
 
+    // Lock Settings above the main window and block main until it closes.
+    crate::drag::make_settings_dialog(&settings_win, ui);
     // A lazily created window missed the startup theme fill; fill it before any
     // handler reads a token.
-    let (is_dark, system_accent) = crate::theme::cached_resolved_theme();
-    crate::theme::fill_theme(
-        &settings_win.global::<crate::Theme>(),
-        &settings.borrow(),
-        is_dark,
-        system_accent,
-    );
+    crate::theme::fill_cached_theme(&settings_win.global::<crate::Theme>(), &settings.borrow());
+    setup_hotkey_status(&settings_win, hotkey_status_rx);
 
     setup_close_persistence(&settings_win, ui, settings, &dirs.settings_path);
-    init_settings_properties(&settings_win, settings, &dirs.settings_path);
+    if init_settings_properties(&settings_win, settings, &dirs.settings_path) {
+        // The normalised values were written back; apply them to the running
+        // app too so the controls and behaviour cannot disagree until restart.
+        ui.set_quick_paste_mod(settings.borrow().quick_paste_modifier.clone().into());
+        theme_apply::reapply_theme(
+            &ui.as_weak(),
+            &settings_win.as_weak(),
+            settings,
+            dirs.favicons_dir.clone(),
+            db,
+            theme_fillers.clone(),
+        );
+    }
     setup_maintenance_forwarding(&settings_win, ui);
+    setup_about_forwarding(&settings_win, ui);
+    setup_shortcut_copy(&settings_win, &suppression);
+    crate::shortcuts::setup_commit(&settings_win, settings, &dirs.settings_path);
     pickers::setup_clear_accent(
         &settings_win,
         ui,

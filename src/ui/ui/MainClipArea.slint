@@ -3,9 +3,12 @@
 // poll. AppWindow keeps the window-level state and delegates focus here.
 
 import { ClipList } from "ClipList.slint";
+import { ClipTypeMap } from "ClipTypes.slint";
 import { Toolbar } from "Toolbar.slint";
 import { Theme } from "Theme.slint";
 import { ClipData } from "ClipData.slint";
+import { HoverActions } from "HoverActions.slint";
+import { WindowFocusScope } from "WindowFocusScope.slint";
 
 export component MainClipArea inherits Rectangle {
     border-radius: Theme.border-radius;
@@ -25,6 +28,19 @@ export component MainClipArea inherits Rectangle {
     // Set from Rust on every show/hide of the main window. Gates the
     // focus-poll timer so it never runs while the window is hidden.
     in property <bool> window-visible: false;
+    // True while type-to-search has non-empty search text. The field looks
+    // focused (caret, accent border) while this or search-input holds focus.
+    property <bool> search-typing: false;
+    changed window-visible => {
+        if (root.window-visible) {
+            root.search-typing = false;
+        }
+    }
+    changed search-text => {
+        if (root.search-text == "") {
+            root.search-typing = false;
+        }
+    }
     property <int> quick-paste-slots: 9;
     // Encoded KeyEvent.text produced by the quick-paste modifier key
     // (Alt=U+0012, AltGr/right-alt=U+0013, Control=U+0011); computed in
@@ -32,7 +48,7 @@ export component MainClipArea inherits Rectangle {
     in property <string> quick-paste-mod-text: "\u{0013}";
     // Blur guards, aggregated/owned by AppWindow (popups are host components).
     in property <bool> popup-open: false;
-    // Only the PopupWindow menus (context/hamburger/filter), excluding the
+    // Only the PopupWindow menus (context/filter), excluding the
     // Settings/About/Edit child windows. The blur poll keys its popup branch
     // off this so blurring while the settings window is open keeps its current
     // behavior.
@@ -42,13 +58,7 @@ export component MainClipArea inherits Rectangle {
     // main window's keyboard focus, so item focus is no blur signal there.
     in property <bool> window-active: true;
     in-out property <bool> popup-just-closed: false;
-    // Mirrors AppWindow's flag: set by the context menu's Preview action so
-    // the focus restore from the closing popup does not dismiss the request.
-    in-out property <bool> menu-preview-pending: false;
-
-    // Window-space anchor of the hamburger button, forwarded to the menu host.
-    out property <length> menu-anchor-x: toolbar.menu-anchor-x;
-    out property <length> menu-anchor-y: toolbar.menu-anchor-y;
+    in property <HoverActions> hover-actions;
 
     in-out property <int> selected-index: 0;  // reset by Rust on search/filter change
     in-out property <string> search-text: "";
@@ -62,21 +72,35 @@ export component MainClipArea inherits Rectangle {
     callback search-backspace();
     callback search-word-backspace();
     callback item-activated(int);
+    callback paste-selection(int, int, string, string, string);  // multi-selection paste: range + added/removed + mode
     callback request-delete(int);      // Delete key: arm, then confirm on a second press
     // Multi-selection bulk actions: row range plus ids added/removed from it.
     callback request-delete-selection(int, int, string, string);
     callback merge-selection(int, int, string, string);
     callback copy-clip(int);           // Ctrl+C: copy without pasting
-    callback edit-clip(int);           // Ctrl+E: open the editor
-    callback request-preview(int, float, float);  // id, x, y
-    callback dismiss-preview();
+    callback edit-clip(int);           // Ctrl+E: open the Preview window in Edit mode
+    callback hover-preview(int, float, float);  // id, x, y: hover-shown Preview window
+    callback hover-preview-exited;
+    callback preview-clip(int);        // open the Preview window pinned
+    callback paste-as(int, string);    // row overlay: paste as "rich" | "plain"
+    callback toggle-bookmark(int, bool);
+    callback delete-clip(int);
+    callback open-in-default-app(int);
+    callback move-to-top(int);
+    callback move-to-bottom(int);
+    callback move-up-one(int);
+    callback move-down-one(int);
+    callback transform-clip(int, string);
+    callback decode-qr(int);
+    // Rust looks up the configured in-app shortcut for a key event and
+    // returns its action id ("" when the event matches no assigned action).
+    callback shortcut-action(string, bool, bool, bool, bool) -> string;
     callback load-more();              // list neared its end: append the next page
     callback close-window();           // ESC pressed
     callback blur-closed();            // window lost focus
     callback open-context-menu(int, float, float, bool, string);  // id, x, y, is-bookmarked, clip-type
-    callback open-hamburger-menu();
     callback open-filter-popup();
-    callback menu-settings();          // Ctrl+, (KDE's Settings shortcut)
+    callback open-settings();          // Toolbar settings icon and Ctrl+,
     callback focus-regained();         // window regained OS focus (e.g. Alt+Tab back in)
 
     // Re-anchors keyboard focus to focus-scope. Called by AppWindow's
@@ -92,11 +116,139 @@ export component MainClipArea inherits Rectangle {
     public function scroll-to-top() {
         clip-list.scroll-to-top();
     }
+    // Drops the multi-selection after Rust mutated the model rows in place.
+    public function reset-selection() {
+        clip-list.reset-selection();
+    }
+    // Brings the selected row back into the viewport after a model edit moves it.
+    public function scroll-selected-into-view() {
+        clip-list.scroll-selected-into-view();
+    }
 
     // True when selected-index points at a row. The key handler indexes clips[]
     // with it, so an empty or stale list must not reach the lookup.
     function has-selection() -> bool {
         return root.selected-index >= 0 && root.selected-index < root.clips.length;
+    }
+
+    // Map a transform action id to its transform key ("" when not a transform).
+    function transform-key(action: string) -> string {
+        if (action == "transform.upper") { return "upper"; }
+        if (action == "transform.lower") { return "lower"; }
+        if (action == "transform.capitalize") { return "capitalize"; }
+        if (action == "transform.sentence") { return "sentence"; }
+        if (action == "transform.invert") { return "invert"; }
+        if (action == "transform.kebab") { return "kebab"; }
+        if (action == "transform.snake") { return "snake"; }
+        if (action == "transform.camel") { return "camel"; }
+        if (action == "transform.deslug") { return "deslug"; }
+        if (action == "transform.trim") { return "trim"; }
+        if (action == "transform.remove_lf") { return "remove_lf"; }
+        if (action == "transform.lf1") { return "lf1"; }
+        if (action == "transform.timestamp") { return "timestamp"; }
+        return "";
+    }
+
+    // Run one configured action against the current selection.
+    function run-shortcut(action: string) -> bool {
+        if (action == "window.filter-grid") {
+            root.open-filter-popup();
+            return true;
+        }
+        if (action == "window.settings") {
+            root.open-settings();
+            return true;
+        }
+        if (action == "window.context-menu") {
+            if (root.has-selection()) {
+                root.open-context-menu(
+                    root.clips[root.selected-index].id,
+                    8,
+                    clip-list.selected-row-y(),
+                    root.clips[root.selected-index].is-bookmarked,
+                    root.clips[root.selected-index].clip-type);
+            }
+            return true;
+        }
+        if (action == "clip.select-all") {
+            clip-list.select-all();
+            return true;
+        }
+        if (!root.has-selection()) {
+            return true;
+        }
+        let id = root.clips[root.selected-index].id;
+        if (action == "clip.paste") {
+            clip-list.activate();
+        } else if (action == "clip.preview") {
+            root.preview-clip(id);
+        } else if (action == "clip.edit") {
+            root.edit-clip(id);
+        } else if (action == "clip.copy") {
+            root.copy-clip(id);
+        } else if (action == "clip.paste-plain") {
+            if (clip-list.has-multi-selection()) {
+                root.paste-selection(
+                    clip-list.selection-lo(),
+                    clip-list.selection-hi(),
+                    clip-list.selection-added(),
+                    clip-list.selection-removed(),
+                    "plain");
+            } else {
+                root.paste-as(id, "plain");
+            }
+        } else if (action == "clip.paste-rich") {
+            if (clip-list.has-multi-selection()) {
+                root.paste-selection(
+                    clip-list.selection-lo(),
+                    clip-list.selection-hi(),
+                    clip-list.selection-added(),
+                    clip-list.selection-removed(),
+                    "rich");
+            } else {
+                root.paste-as(id, "rich");
+            }
+        } else if (action == "clip.toggle-bookmark") {
+            root.toggle-bookmark(id, root.clips[root.selected-index].is-bookmarked);
+        } else if (action == "clip.delete") {
+            if (clip-list.has-multi-selection()) {
+                root.request-delete-selection(
+                    clip-list.selection-lo(),
+                    clip-list.selection-hi(),
+                    clip-list.selection-added(),
+                    clip-list.selection-removed());
+            } else {
+                root.request-delete(id);
+            }
+        } else if (action == "clip.open-default") {
+            root.open-in-default-app(id);
+        } else if (action == "clip.move-top") {
+            root.move-to-top(id);
+        } else if (action == "clip.move-bottom") {
+            root.move-to-bottom(id);
+        } else if (action == "clip.move-up") {
+            root.move-up-one(id);
+        } else if (action == "clip.move-down") {
+            root.move-down-one(id);
+        } else if (action == "clip.merge") {
+            if (clip-list.has-multi-selection()) {
+                root.merge-selection(
+                    clip-list.selection-lo(),
+                    clip-list.selection-hi(),
+                    clip-list.selection-added(),
+                    clip-list.selection-removed());
+            }
+        } else if (action == "clip.decode-qr") {
+            if (root.clips[root.selected-index].clip-type == "file_image") {
+                root.decode-qr(id);
+            }
+        } else {
+            let tkey = root.transform-key(action);
+            if (tkey != "" && ClipTypeMap.is-text-type(root.clips[root.selected-index].clip-type)) {
+                root.transform-clip(id, tkey);
+            }
+        }
+        return true;
     }
 
     // Multi-selection spec, read by AppWindow when the context menu opens and
@@ -109,16 +261,14 @@ export component MainClipArea inherits Rectangle {
     public pure function selection-added() -> string { return clip-list.selection-added(); }
     public pure function selection-removed() -> string { return clip-list.selection-removed(); }
 
-    focus-scope := FocusScope {
-        // The window-level scope is focused programmatically on show; keeping it
-        // out of Tab traversal prevents an invisible, actionless Tab stop.
-        focus-on-tab-navigation: false;
-        // Captured before the search field sees them, so the menus still open
-        // while the field has focus.
-        capture-key-pressed(e) => {
-            // Context menu without a pointer: the Menu key, plus Shift+F10
-            // which is the conventional keyboard binding on X11/Wayland.
-            if (e.text == Key.Menu || (e.text == Key.F10 && e.modifiers.shift)) {
+    focus-scope := WindowFocusScope {
+        handle-escape: false;
+        // Captured before the search field sees them, so menus and navigation
+        // still work while the field has focus.
+        capture-key-pressed-event(e) => {
+            // Context menu without a pointer: the Menu key. Shift+F10 is the
+            // default for the assignable window.context-menu action below.
+            if (e.text == Key.Menu) {
                 if (root.has-selection()) {
                     root.open-context-menu(
                         root.clips[root.selected-index].id,
@@ -127,65 +277,91 @@ export component MainClipArea inherits Rectangle {
                         root.clips[root.selected-index].is-bookmarked,
                         root.clips[root.selected-index].clip-type);
                 }
-                return accept;
+                return true;
             }
-            if (e.modifiers.control && e.modifiers.shift) {
-                if (e.text.to-lowercase() == "f") {
-                    root.open-filter-popup();
-                    return accept;
-                }
-                if (e.text.to-lowercase() == "m") {
-                    root.open-hamburger-menu();
-                    return accept;
-                }
-            }
-            // KDE convention: Ctrl+, opens Settings, also while the search
-            // field has focus.
-            if (e.modifiers.control && e.text == ",") {
-                root.menu-settings();
-                return accept;
-            }
-            reject
-        }
-        key-pressed(e) => {
-            // Track the quick-paste modifier key (encoded in e.text) for
-            // the overlay. Only the modifier's own press flips it on, so a
-            // subsequent digit press keeps the overlay active.
-            if (e.text == root.quick-paste-mod-text) {
-                root.quick-paste-active = true;
-            }
-
             // ── Navigation ──
-            // Reached when the clip list has focus; the search field forwards
-            // Up/Down itself because TextInput consumes them for the cursor.
+            // Arrow and paging keys always drive the clip list.
             if (e.text == Key.UpArrow) {
                 clip-list.nav-up();
-                return accept;
+                return true;
             }
             if (e.text == Key.DownArrow) {
                 clip-list.nav-down();
-                return accept;
-            }
-            if (e.text == Key.Home) {
-                clip-list.nav-home();
-                return accept;
-            }
-            if (e.text == Key.End) {
-                clip-list.nav-end();
-                return accept;
+                return true;
             }
             if (e.text == Key.PageUp) {
                 clip-list.nav-page-up();
-                return accept;
+                return true;
             }
             if (e.text == Key.PageDown) {
                 clip-list.nav-page-down();
-                return accept;
+                return true;
             }
+            // Ctrl+Home/End always jump the clip list, even while the search
+            // field holds focus (where plain Home/End move the caret).
+            if (e.modifiers.control && e.text == Key.Home) {
+                clip-list.nav-home();
+                return true;
+            }
+            if (e.modifiers.control && e.text == Key.End) {
+                clip-list.nav-end();
+                return true;
+            }
+            // Plain Home/End act on the search caret. While the clip area's
+            // scope owns keys, focus search-input at the start/end; once it
+            // holds focus, let TextInput handle them natively (Shift-select).
+            if (!toolbar.search-focused && e.text == Key.Home) {
+                toolbar.focus-search-start();
+                return true;
+            }
+            if (!toolbar.search-focused && e.text == Key.End) {
+                toolbar.focus-search-end();
+                return true;
+            }
+            // Quick-paste must run before the search field sees the key:
+            // TextInput consumes printable digits itself, so the modifier
+            // and 1–9 keys are captured here, before the focused child.
+            if (e.text == root.quick-paste-mod-text) {
+                root.quick-paste-active = true;
+            }
+            if (root.quick-paste-active && e.text >= "1" && e.text <= "\{root.quick-paste-slots}") {
+                let digit = Math.floor(e.text.to-float());
+                if (digit >= 1 && digit <= root.quick-paste-slots && root.clips.length > digit - 1) {
+                    root.item-activated(root.clips[digit - 1].id);
+                }
+                return true;
+            }
+            // Configurable action shortcuts run here, before the focused child
+            // sees the key. Window actions still work while search has focus;
+            // clip/format actions defer to typing in that case.
+            let action = root.shortcut-action(
+                e.text,
+                e.modifiers.control,
+                e.modifiers.alt,
+                e.modifiers.shift,
+                e.modifiers.meta);
+            if (action != "" && (!toolbar.search-focused || action.starts-with("window."))) {
+                if (action == "clip.delete" && e.repeat) {
+                    return true;
+                }
+                return root.run-shortcut(action);
+            }
+            return false;
+        }
+        capture-key-released-event(e) => {
+            // Clear the quick-paste overlay when the modifier key is released,
+            // even while the search field has keyboard focus.
+            if (e.text == root.quick-paste-mod-text) {
+                root.quick-paste-active = false;
+                return true;
+            }
+            return false;
+        }
+        key-pressed-event(e) => {
             // ── ESC: dismiss any open menu, then clear search, then close ──
             if (e.text == Key.Escape) {
                 if (root.popup-just-closed) {
-                    return accept;
+                    return true;
                 }
                 // When a popup menu is open, ESC goes to the popup window
                 // (each menu's esc-scope handles it), never here.
@@ -195,72 +371,18 @@ export component MainClipArea inherits Rectangle {
                 } else {
                     root.close-window();
                 }
-                return accept;
-            }
-
-            // ── Quick-paste: modifier held + digit 1–9 ──
-            if (root.quick-paste-active && e.text >= "1" && e.text <= "\{root.quick-paste-slots}") {
-                let digit = Math.floor(e.text.to-float());
-                if (digit >= 1 && digit <= root.quick-paste-slots && root.clips.length > digit - 1) {
-                    root.item-activated(root.clips[digit - 1].id);
-                }
-                return accept;
+                return true;
             }
 
             // ── Text input — only handled when the search field is NOT focused ──
             if (!toolbar.search-focused) {
-                if (e.modifiers.control && e.text.to-lowercase() == "a") {
-                    clip-list.select-all();
-                    return accept;
-                }
-                // Merge selected clips into one new clip.
-                if (e.modifiers.control && e.text.to-lowercase() == "m") {
-                    if (clip-list.has-multi-selection()) {
-                        root.merge-selection(
-                            clip-list.selection-lo(),
-                            clip-list.selection-hi(),
-                            clip-list.selection-added(),
-                            clip-list.selection-removed());
-                    }
-                    return accept;
-                }
-                // Held Delete would remove one clip per repeat, so it is
-                // restricted to discrete presses. The Rust side asks for a
-                // second press: Delete is one key away from Backspace and the
-                // delete cannot be undone.
-                if (e.text == Key.Delete && !e.repeat && root.has-selection()) {
-                    if (clip-list.has-multi-selection()) {
-                        root.request-delete-selection(
-                            clip-list.selection-lo(),
-                            clip-list.selection-hi(),
-                            clip-list.selection-added(),
-                            clip-list.selection-removed());
-                    } else {
-                        root.request-delete(root.clips[root.selected-index].id);
-                    }
-                    return accept;
-                }
-                if (e.modifiers.control && root.has-selection()) {
-                    if (e.text.to-lowercase() == "c") {
-                        root.copy-clip(root.clips[root.selected-index].id);
-                        return accept;
-                    }
-                    if (e.text.to-lowercase() == "e") {
-                        root.edit-clip(root.clips[root.selected-index].id);
-                        return accept;
-                    }
-                }
-                if (e.text == Key.Return) {
-                    clip-list.activate();
-                    return accept;
-                }
                 if (e.text == Key.Backspace && e.modifiers.control) {
                     root.search-word-backspace();
-                    return accept;
+                    return true;
                 }
                 if (e.text == Key.Backspace) {
                     root.search-backspace();
-                    return accept;
+                    return true;
                 }
                 // Only accept keys that produce printable text. Slint encodes
                 // non-printable keys (PageUp/Down, Insert, Delete, F-keys, …) as
@@ -270,21 +392,16 @@ export component MainClipArea inherits Rectangle {
                     && !(e.text >= "\u{f700}" && e.text <= "\u{f7ff}")
                     && !(e.text >= "\u{0000}" && e.text <= "\u{001f}")
                     && !(e.text >= "\u{007f}" && e.text <= "\u{009f}")) {
+                    // First keystroke focuses the box visually (caret, accent).
+                    root.search-typing = true;
                     root.search-text += e.text;
                     root.search-changed(root.search-text);
-                    return accept;
+                    return true;
                 }
             }
-            reject
+            return false;
         }
-        key-released(e) => {
-            // Clear quick-paste overlay when the modifier key is released.
-            if (e.text == root.quick-paste-mod-text) {
-                root.quick-paste-active = false;
-            }
-            reject
-        }
-        focus-lost(reason) => {
+        focus-lost-event(reason) => {
             // Alt may be released while the window is unfocused (e.g.
             // Alt+Tab task switcher), so key-released never fires and the
             // overlay would latch on — force it off on blur.
@@ -293,7 +410,7 @@ export component MainClipArea inherits Rectangle {
                 root.blur-closed();
             }
         }
-        focus-gained(reason) => {
+        focus-gained-event(reason) => {
             // When "always close to tray" is off, the window stays open but
             // unfocused after Alt+Tab away; switching back only restores
             // keyboard focus, not Qt/compositor activation, so the first
@@ -306,16 +423,6 @@ export component MainClipArea inherits Rectangle {
             // the main window above a just-opened child window.
             if (reason == FocusReason.window-activation && !root.popup-open) {
                 root.focus-regained();
-            }
-        }
-
-        // Safety net: if the popup close did not hand focus back to the search
-        // field, stop suppressing the next genuine search click after a moment.
-        menu-preview-expiry := Timer {
-            interval: 500ms;
-            running: root.menu-preview-pending;
-            triggered => {
-                root.menu-preview-pending = false;
             }
         }
 
@@ -383,13 +490,16 @@ export component MainClipArea inherits Rectangle {
                 quick-paste-slots: root.quick-paste-slots;
                 is-searching: root.is-searching;
                 is-filtered: root.is-searching || root.active-filter != "all";
-                popup-open: root.popup-open;
+                hover-actions: root.hover-actions;
                 selected-index <=> root.selected-index;
                 horizontal-stretch: 1;
                 vertical-stretch: 1;
 
                 item-activated(id) => {
                     root.item-activated(id);
+                }
+                paste-selection(lo, hi, added, removed, mode) => {
+                    root.paste-selection(lo, hi, added, removed, mode);
                 }
                 clear-search => {
                     root.search-text = "";
@@ -398,19 +508,41 @@ export component MainClipArea inherits Rectangle {
                 item-right-clicked(id, x, y, bookmarked, ctype) => {
                     root.open-context-menu(id, x, y, bookmarked, ctype);
                 }
-                request-preview(id, x, y) => {
-                    root.request-preview(id, x, y);
+                hover-preview(id, x, y) => {
+                    root.hover-preview(id, x, y);
                 }
-                dismiss-preview => {
-                    root.dismiss-preview();
+                hover-preview-exited => {
+                    root.hover-preview-exited();
+                }
+                preview-clip(id) => {
+                    root.preview-clip(id);
+                }
+                paste-as(id, mode) => {
+                    root.paste-as(id, mode);
+                }
+                toggle-bookmark(id, current) => {
+                    root.toggle-bookmark(id, current);
+                }
+                delete-clip(id) => {
+                    root.delete-clip(id);
+                }
+                open-in-default-app(id) => {
+                    root.open-in-default-app(id);
                 }
                 load-more => {
                     root.load-more();
                 }
+                focus-requested => {
+                    focus-scope.focus();
+                }
             }
 
-            // Bottom bar: search + filter icon + hamburger menu
+            // Bottom bar: search + filter icon + settings
             toolbar := Toolbar {
+                // Type-to-search goes through focus-scope, so the caret (and
+                // focused border) follow the first typed key rather than
+                // search-input, which is deliberately unfocused on show.
+                caret-active: root.window-visible && root.search-typing && focus-scope.has-focus;
                 search-text <=> root.search-text;
                 search-changed(s) => {
                     root.search-changed(s);
@@ -418,38 +550,16 @@ export component MainClipArea inherits Rectangle {
                 accepted() => {
                     clip-list.activate();
                 }
-                search-nav-up() => {
-                    clip-list.nav-up();
-                }
-                search-nav-down() => {
-                    clip-list.nav-down();
-                }
-                search-nav-page-up() => {
-                    clip-list.nav-page-up();
-                }
-                search-nav-page-down() => {
-                    clip-list.nav-page-down();
-                }
                 toggle-filter-grid() => {
                     root.open-filter-popup();
                 }
-                menu-clicked() => {
-                    root.open-hamburger-menu();
+                settings-clicked() => {
+                    root.open-settings();
+                }
+                background-pressed() => {
+                    focus-scope.focus();
                 }
                 active-filter: root.active-filter;
-                search-focus-changed(focused) => {
-                    if (focused) {
-                        // Focus handed back when the context menu closed,
-                        // often to the search field. The menu's Preview action
-                        // just requested a preview; dismissing here would bump
-                        // the preview generation and cancel that request.
-                        if (root.menu-preview-pending) {
-                            root.menu-preview-pending = false;
-                        } else {
-                            root.dismiss-preview();
-                        }
-                    }
-                }
             }
         }
     }

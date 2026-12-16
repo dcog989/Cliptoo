@@ -1,0 +1,68 @@
+// WindowFocusScope.slint — window-level focus scope shared by dialogs and the
+// main clip area.
+//
+// Owns programmatic focus setup, click-on-empty-surface focus reset, Escape
+// dismissal and event hooks. Callers place their content inside and handle
+// their own shortcuts through the `*-event` callbacks.
+
+export component WindowFocusScope inherits FocusScope {
+    // False for windows that handle Escape themselves (the main clip area).
+    in property <bool> handle-escape: true;
+
+    callback escape-pressed;
+    // Return true when the key was consumed.
+    callback key-pressed-event(KeyEvent) -> bool;
+    callback capture-key-pressed-event(KeyEvent) -> bool;
+    callback capture-key-released-event(KeyEvent) -> bool;
+    callback focus-lost-event(FocusReason);
+    callback focus-gained-event(FocusReason);
+
+    focus-on-tab-navigation: false;
+    focus-on-click: false;
+
+    // Clicking non-focusable content drops the old control's focus ring.
+    background-touch := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                root.focus();
+            }
+        }
+    }
+
+    capture-key-pressed(event) => {
+        if (root.capture-key-pressed-event(event)) {
+            accept
+        } else {
+            reject
+        }
+    }
+    capture-key-released(event) => {
+        if (root.capture-key-released-event(event)) {
+            accept
+        } else {
+            reject
+        }
+    }
+    key-pressed(event) => {
+        if (root.key-pressed-event(event)) {
+            accept
+        } else if (root.handle-escape && event.text == Key.Escape) {
+            root.escape-pressed();
+            accept
+        } else {
+            reject
+        }
+    }
+    focus-lost(reason) => {
+        root.focus-lost-event(reason);
+    }
+    focus-gained(reason) => {
+        root.focus-gained-event(reason);
+    }
+
+    @children
+}

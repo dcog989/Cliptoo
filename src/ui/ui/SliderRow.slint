@@ -1,0 +1,141 @@
+import { Theme } from "Theme.slint";
+import { InputBox } from "InputBox.slint";
+import { FieldValueText, SettingsRow } from "SettingsRowChrome.slint";
+
+export component SliderRow {
+    in property <string> label;
+    in-out property <int> value;
+    in property <int> min-val: 0;
+    in property <int> max-val: 100;
+    in property <int> step: 1;
+    in property <string> unit: "%";
+    // When true, a value of 0 is displayed as "Off" instead of "0<unit>".
+    in property <bool> zero-is-off: false;
+    in property <string> tooltip-text;
+    callback committed(int);
+    min-height: Theme.control-height;
+
+    // The track stretches to fill the row width; the drag math uses the live
+    // track width. `track-min-width` keeps it usable in narrow windows. (A
+    // native `Slider` widget collapses to ~0 width inside these rows, so the
+    // track is drawn and dragged by hand. The outer layout must use stretch
+    // alignment — `alignment: start` pins children to their preferred size and
+    // disables `horizontal-stretch`.)
+    private property <length> track-min-width: 140px;
+    // True while slider focus came from a pointer press, so dragging never
+    // leaves the field's accent focus outline behind.
+    private property <bool> pointer-focus: false;
+
+    function set-value(v: int) {
+        root.value = Math.min(root.max-val, Math.max(root.min-val, v));
+        root.committed(root.value);
+    }
+
+    SettingsRow {
+        label: root.label;
+        tooltip-text: root.tooltip-text;
+        fill: true;
+
+        InputBox {
+            horizontal-stretch: 1;
+            hot: slider-focus.has-focus && !root.pointer-focus;
+            hover: slider-touch.has-hover;
+
+            HorizontalLayout {
+                cross-axis-alignment: center;
+                padding-left: 12px;
+                padding-right: 8px;
+                spacing: 8px;
+
+                track := Rectangle {
+                    horizontal-stretch: 1;
+                    min-width: root.track-min-width;
+                    height: Theme.control-height;
+                    border-radius: 3px;
+
+                    Rectangle {
+                        height: 6px;
+                        border-radius: 3px;
+                        background: Theme.bg-track;
+                        y: (parent.height - 6px) / 2;
+
+                        Rectangle {
+                            width: 16px;
+                            height: 16px;
+                            border-radius: 8px;
+                            background: Theme.accent-fill;
+                            y: (parent.height - 16px) / 2;
+                            x: Math.max(0px, Math.min(parent.width - 16px, (root.value - root.min-val) * 1.0 / (root.max-val - root.min-val) * parent.width));
+                        }
+                    }
+
+                    slider-focus := FocusScope {
+                        focus-on-click: false;
+                        accessible-role: slider;
+                        accessible-label: root.label;
+                        accessible-value: "\{root.value}\{root.unit}";
+                        accessible-value-minimum: root.min-val * 1.0;
+                        accessible-value-maximum: root.max-val * 1.0;
+                        accessible-value-step: root.step * 1.0;
+                        accessible-action-increment => {
+                            root.set-value(root.value + root.step);
+                        }
+                        accessible-action-decrement => {
+                            root.set-value(root.value - root.step);
+                        }
+                        focus-gained(reason) => {
+                            if (reason == FocusReason.tab-navigation) {
+                                root.pointer-focus = false;
+                            } else if (reason == FocusReason.pointer-click) {
+                                root.pointer-focus = true;
+                            }
+                        }
+                        focus-lost(reason) => {
+                            if (reason != FocusReason.window-activation
+                                && reason != FocusReason.popup-activation) {
+                                root.pointer-focus = false;
+                            }
+                        }
+                        key-pressed(event) => {
+                            if (event.text == Key.LeftArrow || event.text == Key.DownArrow) {
+                                root.set-value(root.value - root.step);
+                                accept
+                            } else if (event.text == Key.RightArrow || event.text == Key.UpArrow) {
+                                root.set-value(root.value + root.step);
+                                accept
+                            } else if (event.text == Key.Home) {
+                                root.set-value(root.min-val);
+                                accept
+                            } else if (event.text == Key.End) {
+                                root.set-value(root.max-val);
+                                accept
+                            } else {
+                                reject
+                            }
+                        }
+
+                        slider-touch := TouchArea {
+                            pointer-event(e) => {
+                                if (e.kind == PointerEventKind.down || (e.kind == PointerEventKind.move && self.pressed)) {
+                                    if (e.kind == PointerEventKind.down) {
+                                        root.pointer-focus = true;
+                                        slider-focus.focus();
+                                    }
+                                    let span = root.max-val - root.min-val;
+                                    let frac = slider-touch.mouse-x / track.width;
+                                    let raw = root.min-val + Math.round(Math.min(1.0, Math.max(0.0, frac)) * span);
+                                    root.set-value(Math.round(raw / root.step) * root.step);
+                                }
+                            }
+                            mouse-cursor: pointer;
+                        }
+                    }
+                }
+
+                FieldValueText {
+                    text: root.zero-is-off && root.value == 0 ? @tr("Off") : "\{root.value}\{root.unit}";
+                }
+            }
+        }
+    }
+}

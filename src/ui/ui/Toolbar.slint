@@ -1,12 +1,12 @@
-// Toolbar.slint — Bottom bar: search input + active-filter icon + hamburger menu.
+// Toolbar.slint — Bottom bar: search input + active-filter icon + settings.
 //
 // Layout:
 //   |────────────────────────────────────────────────────────|
-//   | [Search input field ...........     [filter] [≡]      |
+//   | [Search input field ...........     [filter] [⚙]      |
 //   |────────────────────────────────────────────────────────|
 //
 // [filter] icon of the currently selected clip-type filter; click to toggle filter grid
-// [≡]      hamburger menu (settings, about, ...)
+// [⚙]      settings window (Ctrl+,)
 //
 // Active filter keys: "all" | "bookmarked" | "text" | "link" | "file_path" |
 //                     "file_image" | "color" | "code_snippet" | "folder" |
@@ -16,22 +16,19 @@
 import { Theme } from "Theme.slint";
 import { ClipTypeMap } from "ClipTypes.slint";
 import { InputBox } from "InputBox.slint";
+import { IconButton } from "IconButton.slint";
 
 export component Toolbar {
     callback toggle-filter-grid();
-    callback menu-clicked();
+    callback settings-clicked();
+    // Pointer press on the window drag handle: return focus to the clip list's
+    // root scope so no button keeps a focused border.
+    callback background-pressed();
 
     in-out property <string> active-filter: "all";
     in-out property <string> search-text: "";
     callback search-changed(string);
     callback accepted();
-    // Up/Down/PageUp/PageDown pressed in the search field. TextInput consumes
-    // those keys for cursor movement, so the field forwards them to the clip
-    // list itself. Home/End stay with the caret.
-    callback search-nav-up();
-    callback search-nav-down();
-    callback search-nav-page-up();
-    callback search-nav-page-down();
     // Emitted when the search field gains or loses focus. Lets the host dismiss
     // a manually-invoked (context-menu) preview when the user clicks into
     // search — clicking the field is a blur of the clip list.
@@ -42,16 +39,56 @@ export component Toolbar {
     property <string> filter-label: ClipTypeMap.label-for(root.active-filter);
     // Tooltip text for the filter icon, e.g. "Filter: Text".
     property <string> filter-tooltip: @tr("Filter: {}", root.filter-label);
+    private property <string> tip-move: @tr("Drag to move window");
+    private property <string> tip-settings: @tr("Open settings (Ctrl+,)");
 
     out property <bool> search-focused: search-input.has-focus;
-    // Window-space top-right corner of the hamburger button, so its popup does
-    // not have to re-derive the toolbar's padding.
-    out property <length> menu-anchor-x: hamburger-button.absolute-position.x + hamburger-button.width;
-    out property <length> menu-anchor-y: hamburger-button.absolute-position.y;
 
-    // Report focus transitions on the search field. MainClipArea uses the
-    // gain edge to dismiss a manually-invoked preview lingering over the
-    // toolbar (hover previews dismiss themselves via hover-exited).
+    // set-selection-offsets takes UTF-8 byte offsets and clamps past the end,
+    // so the max int lands at the true end without a byte-length helper.
+    private property <int> end-of-text-offset: 2147483647;
+
+    // Focus the search field with the caret at the start/end (Home/End while
+    // the clip area's focus scope owns the keys).
+    public function focus-search-start() {
+        search-input.focus();
+        search-input.set-selection-offsets(0, 0);
+    }
+
+    public function focus-search-end() {
+        search-input.focus();
+        search-input.set-selection-offsets(root.end-of-text-offset, root.end-of-text-offset);
+    }
+    // Set while type-to-search owns the keys on MainClipArea's focus-scope, so
+    // search-input draws the stand-in caret and focused border instead.
+    in property <bool> caret-active: false;
+    private property <bool> caret-on: false;
+    // Standard caret blink half-period (Qt/Windows use ~530 ms).
+    private property <duration> caret-blink-interval: 530ms;
+    // Text/caret inset: the magnifier icon (10px + 16px) plus an 8px gap.
+    private property <length> search-text-x: 34px;
+    // The box accepts typing: through the focus-scope (type-to-search) or
+    // because the TextInput itself was clicked and holds the native caret.
+    private property <bool> typing-active: root.caret-active || search-input.has-focus;
+
+    // Restart the blink on every change: solid while focus arrives or a key is
+    // typed, blinking after it settles.
+    changed caret-active => {
+        root.caret-on = root.caret-active;
+    }
+    changed search-text => {
+        root.caret-on = root.caret-active;
+    }
+
+    caret-blink := Timer {
+        interval: root.caret-blink-interval;
+        running: root.caret-active;
+        triggered => {
+            root.caret-on = !root.caret-on;
+        }
+    }
+
+    // Report focus transitions on the search field.
     changed search-focused => {
         root.search-focus-changed(root.search-focused);
     }
@@ -62,6 +99,7 @@ export component Toolbar {
         background: Theme.bg-header;
         height: 100%;
         width: 100%;
+
         Rectangle {
             y: 0;
             height: 1px;
@@ -78,74 +116,24 @@ export component Toolbar {
             // ── Drag handle [3] ────────────────────────────────────
             Rectangle {
                 horizontal-stretch: 0;
-                width: 32px;
-                height: 32px;
-                border-radius: 8px;
+                width: Theme.control-height-large;
+                height: Theme.control-height-large;
+                border-radius: Theme.radius-lg;
                 background: Theme.bg-input;
                 // Custom title bar: the frameless window is moved only by
                 // dragging this grip, so expose it as the title bar region.
                 accessible-role: window-title-bar;
-                accessible-label: @tr("Move window");
+                accessible-label: root.tip-move;
 
-                // Visual grip indicator: 2x3 dot grid
-                VerticalLayout {
-                    padding-top: 5px;
-                    padding-bottom: 5px;
-                    spacing: 3px;
-                    alignment: center;
-                    HorizontalLayout {
-                        spacing: 4px;
-                        alignment: center;
-                        Rectangle {
-                            width: 4px;
-                            height: 4px;
-                            border-radius: 2px;
-                            background: Theme.fg-muted;
-                        }
-
-                        Rectangle {
-                            width: 4px;
-                            height: 4px;
-                            border-radius: 2px;
-                            background: Theme.fg-muted;
-                        }
-                    }
-
-                    HorizontalLayout {
-                        spacing: 4px;
-                        alignment: center;
-                        Rectangle {
-                            width: 4px;
-                            height: 4px;
-                            border-radius: 2px;
-                            background: Theme.fg-muted;
-                        }
-
-                        Rectangle {
-                            width: 4px;
-                            height: 4px;
-                            border-radius: 2px;
-                            background: Theme.fg-muted;
-                        }
-                    }
-
-                    HorizontalLayout {
-                        spacing: 4px;
-                        alignment: center;
-                        Rectangle {
-                            width: 4px;
-                            height: 4px;
-                            border-radius: 2px;
-                            background: Theme.fg-muted;
-                        }
-
-                        Rectangle {
-                            width: 4px;
-                            height: 4px;
-                            border-radius: 2px;
-                            background: Theme.fg-muted;
-                        }
-                    }
+                // Visual grip indicator: open hand
+                Image {
+                    source: @image-url("icons/hand.svg");
+                    width: 18px;
+                    height: 18px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    colorize: Theme.fg-muted;
+                    accessible-role: none;
                 }
 
                 // Interactive window move (xdg-shell _move via the platform).
@@ -154,30 +142,57 @@ export component Toolbar {
                 WindowMoveArea {
                     TouchArea {
                         mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                                root.background-pressed();
+                            }
+                        }
                     }
+                }
+
+                // Last child so the synthesized TooltipArea sits above the
+                // move TouchArea and sees hover events.
+                Tooltip {
+                    text: @markdown("\{root.tip-move}");
                 }
             }
 
             // ── Search field (stretches) ────────────────────────────
             InputBox {
                 horizontal-stretch: 1;
-                height: 32px;
-                border-radius: 8px;
+                height: Theme.control-height-large;
+                border-radius: Theme.radius-lg;
                 clip: true;
-                hot: search-input.has-focus;
+                hot: root.typing-active;
                 hover: search-touch.has-hover;
+
+                // Magnifier: marks the field as search even while the
+                // placeholder is hidden. Decorative; the TextInput carries the
+                // accessible name.
+                Image {
+                    source: @image-url("icons/search.svg");
+                    colorize: root.typing-active ? Theme.fg-secondary : Theme.fg-muted;
+                    x: 10px;
+                    y: (parent.height - 16px) / 2;
+                    width: 16px;
+                    height: 16px;
+                    accessible-role: none;
+                }
 
                 // Enclosing TouchArea: TextInput swallows pointer moves, so a
                 // sibling hover area never sees them.
                 search-touch := TouchArea {
                     width: 100%;
                     height: 100%;
+                    clicked => {
+                        search-input.focus();
+                    }
 
                     // Plain TextInput: the std-widgets LineEdit draws its own
                     // focus underline, which fights the accent border above.
                     search-input := TextInput {
-                        x: 12px;
-                        width: parent.width - 20px;
+                        x: root.search-text-x;
+                        width: parent.width - root.search-text-x - 8px;
                         height: 100%;
                         color: Theme.fg-primary;
                         font-family: Theme.font-family;
@@ -195,28 +210,11 @@ export component Toolbar {
                         accepted => {
                             root.accepted();
                         }
-                        key-pressed(event) => {
-                            if (event.text == Key.UpArrow) {
-                                root.search-nav-up();
-                                accept
-                            } else if (event.text == Key.DownArrow) {
-                                root.search-nav-down();
-                                accept
-                            } else if (event.text == Key.PageUp) {
-                                root.search-nav-page-up();
-                                accept
-                            } else if (event.text == Key.PageDown) {
-                                root.search-nav-page-down();
-                                accept
-                            } else {
-                                reject
-                            }
-                        }
                     }
                 }
 
                 Text {
-                    x: 12px;
+                    x: root.search-text-x;
                     width: parent.width - self.x;
                     height: 100%;
                     vertical-alignment: center;
@@ -224,103 +222,69 @@ export component Toolbar {
                     color: Theme.fg-muted;
                     font-family: Theme.font-family;
                     font-size: Theme.font-size;
-                    visible: root.search-text == "";
+                    // Hidden while the caret sits here: the blinking caret and
+                    // the magnifier already say where typing goes, and drawing
+                    // both puts the caret on the placeholder's first glyph.
+                    visible: root.search-text == "" && !root.typing-active;
                     accessible-role: none;
+                }
+
+                // Distance of the caret from the field's left edge. The hidden
+                // Text reports the single-line width of the same font, so the
+                // caret tracks the appended text from the focus-scope. Clamped
+                // so it stays visible once the text outgrows the field.
+                caret-metrics := Text {
+                    text: search-input.text;
+                    font-family: Theme.font-family;
+                    font-size: Theme.font-size;
+                    opacity: 0;
+                    accessible-role: none;
+                }
+
+                Rectangle {
+                    visible: root.caret-active && root.caret-on;
+                    // Empty text still reports an advance width for the hidden
+                    // Text, which would push the caret one glyph past the icon.
+                    x: Math.min(
+                        root.search-text-x
+                        + (root.search-text == "" ? 0px : caret-metrics.preferred-width),
+                        parent.width - 9px);
+                    y: (parent.height - 16px) / 2;
+                    width: 1px;
+                    height: 16px;
+                    background: Theme.fg-primary;
                 }
             }
 
             // ── Filter icon [4] ────────────────────────────────────
-            Rectangle {
-                horizontal-stretch: 0;
-                width: 32px;
-                height: 32px;
-                border-radius: 8px;
-                background: root.active-filter == "all" ? Theme.bg-input : Theme.accent-fill;
-                border-width: filter-focus.has-focus ? 1px : 0px;
-                border-color: Theme.accent-primary;
+            filter-button := IconButton {
+                hover-feedback: false;
+                icon: ClipTypeMap.icon-for(root.active-filter);
+                active: root.active-filter != "all";
+                label: root.filter-tooltip;
+                clicked => {
+                    root.toggle-filter-grid();
+                }
 
-                filter-focus := FocusScope {
-                    accessible-role: button;
-                    accessible-label: root.filter-tooltip;
-                    accessible-action-default => {
-                        root.toggle-filter-grid();
-                    }
-                    key-pressed(event) => {
-                        if (event.text == Key.Return || event.text == " ") {
-                            root.toggle-filter-grid();
-                            accept
-                        } else {
-                            reject
-                        }
-                    }
-
-                    Image {
-                        source: ClipTypeMap.icon-for(root.active-filter);
-                        // "All" sits on a neutral bg-input button (not the accent),
-                        // so it uses the neutral secondary foreground — accent-fg
-                        // goes black when the accent is light.
-                        colorize: root.active-filter == "all" ? Theme.fg-secondary : Theme.accent-fg;
-                        width: 20px;
-                        height: 20px;
-                        x: 6px;
-                        y: 6px;
-                    }
-
-                    TouchArea {
-                        Tooltip {
-                            text: @markdown("\{ root.filter-tooltip}");
-                        }
-
-                        clicked => {
-                            filter-focus.focus();
-                            root.toggle-filter-grid();
-                        }
-                        mouse-cursor: pointer;
-                    }
+                Tooltip {
+                    text: @markdown("\{root.filter-tooltip}");
                 }
             }
 
-            // ── Hamburger menu [5] (settings, about, ...) ─────────
-            hamburger-button := Rectangle {
-                horizontal-stretch: 0;
-                width: 32px;
-                height: 32px;
-                border-radius: 8px;
-                background: Theme.bg-input;
-                border-width: menu-focus.has-focus ? 1px : 0px;
-                border-color: Theme.accent-primary;
+            // ── Settings [5] ───────────────────────────────────────
+            settings-button := IconButton {
+                hover-feedback: false;
+                icon: @image-url("icons/settings.svg");
+                label: @tr("Settings");
+                clicked => {
+                    // Drop any ring left from a keyboard activation; the
+                    // settings window closes back to the clip list scope.
+                    root.background-pressed();
+                    root.settings-clicked();
+                }
 
-                menu-focus := FocusScope {
-                    accessible-role: button;
-                    accessible-label: @tr("Main menu");
-                    accessible-action-default => {
-                        root.menu-clicked();
-                    }
-                    key-pressed(event) => {
-                        if (event.text == Key.Return || event.text == " ") {
-                            root.menu-clicked();
-                            accept
-                        } else {
-                            reject
-                        }
-                    }
-
-                    Image {
-                        source: @image-url("icons/menu.svg");
-                        colorize: Theme.fg-secondary;
-                        width: 20px;
-                        height: 20px;
-                        x: 6px;
-                        y: 6px;
-                    }
-
-                    TouchArea {
-                        clicked => {
-                            menu-focus.focus();
-                            root.menu-clicked();
-                        }
-                        mouse-cursor: pointer;
-                    }
+                Tooltip {
+                    text: @markdown("\{root.tip-settings}");
                 }
             }
         }

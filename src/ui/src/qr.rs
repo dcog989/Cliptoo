@@ -6,13 +6,27 @@
 // xdg-open.
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use slint::{ComponentHandle, SharedString};
 
 use crate::paste::PasteSuppressionSet;
 
-const RAISE_DELAY: Duration = Duration::from_millis(100);
+/// Bumped on each decode request and when the QR window closes, so a late
+/// result from an older request cannot replace a newer one or reopen it.
+static QR_REQUEST_GENERATION: AtomicU64 = AtomicU64::new(0);
+
+fn next_request_generation() -> u64 {
+    QR_REQUEST_GENERATION.fetch_add(1, Ordering::Relaxed) + 1
+}
+
+fn invalidate_requests() {
+    QR_REQUEST_GENERATION.fetch_add(1, Ordering::Relaxed);
+}
+
+fn request_is_current(generation: u64) -> bool {
+    QR_REQUEST_GENERATION.load(Ordering::Relaxed) == generation
+}
 
 pub fn setup_qr(
     ui: &crate::AppWindow,
@@ -37,14 +51,17 @@ pub fn setup_qr(
         let main_ui = ui_now.as_weak();
         let qr_win = qr_win.as_weak();
         let db = db.clone();
+        let generation = next_request_generation();
         tokio::spawn(async move {
             let row = db
-                .with(|conn| cliptoo_core::db::queries::get_clip_type_and_content(conn, id as i64))
+                .with(|conn| {
+                    cliptoo_core::db::queries::get_clip_content_type_and_hash(conn, id as i64)
+                })
                 .await;
             let Ok((content, clip_type, _hash)) = row else {
                 return;
             };
-            if clip_type != "file_image" {
+            if clip_type != "file_image" || !request_is_current(generation) {
                 return;
             }
             let decoded = tokio::task::spawn_blocking(move || {
@@ -60,13 +77,18 @@ pub fn setup_qr(
                 Err(e) => (Vec::new(), Some(format!("QR decode task failed: {e}"))),
             };
             let _ = main_ui.upgrade_in_event_loop(move |ui| {
+                if !request_is_current(generation) || !ui.get_window_visible() {
+                    return;
+                }
                 if let Some(error) = error {
                     tracing::warn!("QR decode failed: {error}");
+                    clear_qr_results(&ui, &qr_win);
                     let message = ui.global::<crate::Translations>().get_err_qr_read();
                     crate::actions::show_main_toast(&ui, &message, "error");
                     return;
                 }
                 if codes.is_empty() {
+                    clear_qr_results(&ui, &qr_win);
                     let message = ui.global::<crate::Translations>().get_no_qr_code();
                     crate::actions::show_main_toast(&ui, &message, "info");
                     return;
@@ -87,13 +109,7 @@ fn create_qr_window(
     let qr_win = crate::QrWindow::new().expect("QrWindow creation");
 
     // A lazily created window missed the startup theme fill.
-    let (is_dark, system_accent) = crate::theme::cached_resolved_theme();
-    crate::theme::fill_theme(
-        &qr_win.global::<crate::Theme>(),
-        &settings.borrow(),
-        is_dark,
-        system_accent,
-    );
+    crate::theme::fill_cached_theme(&qr_win.global::<crate::Theme>(), &settings.borrow());
     crate::theme::register_qr_theme_filler(theme_fillers, &qr_win.as_weak());
 
     // Escape and the Close button both route through `closing`, so this is the
@@ -101,6 +117,7 @@ fn create_qr_window(
     {
         let main_ui = ui.as_weak();
         qr_win.on_closing(move || {
+            invalidate_requests();
             if let Some(ui) = main_ui.upgrade() {
                 ui.set_qr_open(false);
             }
@@ -109,6 +126,7 @@ fn create_qr_window(
     {
         let main_ui = ui.as_weak();
         qr_win.window().on_close_requested(move || {
+            invalidate_requests();
             if let Some(ui) = main_ui.upgrade() {
                 ui.set_qr_open(false);
             }
@@ -135,12 +153,23 @@ fn create_qr_window(
     qr_win.on_open(|payload: SharedString| {
         // The UI only offers Open for http(s) payloads; re-check here so an
         // arbitrary scheme can never reach xdg-open through this path.
-        if payload.starts_with("http://") || payload.starts_with("https://") {
-            crate::helpers::open_with_default(payload.as_str());
+        if let Some(url) = cliptoo_core::qr::openable_url(payload.as_str()) {
+            crate::external::open_with_default(url);
         }
     });
 
     qr_win
+}
+
+/// Drop a previous decode's codes and hide the window when a newer decode
+/// found nothing or failed.
+fn clear_qr_results(ui: &crate::AppWindow, qr_win: &slint::Weak<crate::QrWindow>) {
+    if let Some(win) = qr_win.upgrade() {
+        let empty: Vec<crate::QrResult> = Vec::new();
+        win.set_codes(slint::ModelRc::new(slint::VecModel::from(empty)));
+        let _ = win.hide();
+    }
+    ui.set_qr_open(false);
 }
 
 fn show_results(
@@ -167,10 +196,5 @@ fn show_results(
     }
     // Qt's show() does not raise; the context-menu popup is still receding, so
     // defer the raise past its close.
-    let weak = qr_win.as_weak();
-    slint::Timer::single_shot(RAISE_DELAY, move || {
-        if let Some(qr_win) = weak.upgrade() {
-            crate::drag::activate_window(&qr_win);
-        }
-    });
+    crate::window::raise_after_popup(&qr_win);
 }

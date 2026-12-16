@@ -11,7 +11,6 @@ const IMAGE_MIME_TYPES: &[&str] = &[
     "image/jpeg",
     "image/bmp",
     "image/webp",
-    "image/tiff",
     "image/gif",
 ];
 
@@ -26,8 +25,8 @@ const MAX_IMAGE_BYTES: usize = 64 * 1024 * 1024;
 
 /// Per-rendition hashes of the last read, used to tell a new copy from a stale
 /// re-read of the same selection. Reset together when the MIME set changes so
-/// every rendition is re-read; adding a rendition means adding one field here,
-/// not a sixth variable to remember to clear.
+/// every rendition is re-read; adding a rendition means adding one pair to
+/// [`Rendition`] and one field here, not another variable to remember to clear.
 #[derive(Default)]
 pub(super) struct LastHashes {
     text: Option<String>,
@@ -233,81 +232,137 @@ async fn try_image(last_hash: &mut Option<String>, mime_types: Option<&[String]>
     Ok(Probe::Absent)
 }
 
+/// One clipboard representation, in the order the reader probes them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Rendition {
+    FileUri,
+    Rtf,
+    Image,
+    Html,
+    Text,
+}
+
+/// Build the probe order for one clipboard generation.
+///
+/// File copies come first: a file manager exposes the copied path both as
+/// text/uri-list and text/plain, and reading plain text first would store a
+/// `file_path` clip instead of the real folder/file type. RTF and HTML beat
+/// plain text for the same reason (keeping the markup), with HTML skipped when
+/// RTF or an image is already the primary rendition. Images precede plain text
+/// when advertised so a browser's image URL/alt text does not become a
+/// separate clip; `probe_images` gates the multi-MB download. The trailing
+/// image probe catches a stale MIME list that omitted an offered image.
+fn probe_plan(mime_types: Option<&[String]>, probe_images: bool) -> Vec<Rendition> {
+    let offered = |mime: &str| mime_types.is_some_and(|mt| mt.iter().any(|m| m.as_str() == mime));
+    let offers_image = IMAGE_MIME_TYPES.iter().any(|mime| offered(mime));
+    let offers_rtf = offered("text/rtf");
+
+    let mut plan = vec![Rendition::FileUri, Rendition::Rtf];
+    if probe_images && offers_image {
+        plan.push(Rendition::Image);
+    }
+    if !offers_image && !offers_rtf {
+        plan.push(Rendition::Html);
+    }
+    plan.push(Rendition::Text);
+    if probe_images && !offers_image {
+        plan.push(Rendition::Image);
+    }
+    plan
+}
+
+/// An unchanged non-text rendition means the selection itself is unchanged, so
+/// its lower-priority text/plain is accessory and must not be read. Only plain
+/// text may fall through (to the stale-MIME image fallback).
+fn probe_stops_on_unchanged(rendition: Rendition) -> bool {
+    !matches!(rendition, Rendition::Text)
+}
+
 pub(super) async fn poll_clipboard(
     hashes: &mut LastHashes,
     mime_types: Option<&[String]>,
     probe_images: bool,
 ) -> Result<Option<ClipboardPayload>> {
-    // File copies first: a file manager (e.g. Dolphin) exposes the copied
-    // path both as text/uri-list AND text/plain. If plain text were read
-    // first, a copied folder/file would be captured as a text clip and end
-    // up as a `file_path` clip instead of its real `Folder`/`file_*` type.
-    // An *unchanged* uri-list stops the read: falling through would ingest
-    // that accessory path text, which hashes to the same row and downgrades
-    // the file clip to `file_path`, dropping its thumbnail.
-    match try_file_uri_list(&mut hashes.file).await? {
-        Probe::Found(payload) => return Ok(Some(payload)),
-        Probe::Unchanged => return Ok(None),
-        Probe::Absent => {}
-    }
-    // RTF before plain text: a rich-text producer offers both the RTF markup
-    // (text/rtf) and a plain rendition (text/plain). Reading the markup first
-    // records an `Rtf` clip; reading text/plain first would lose the markup.
-    // An unchanged RTF is the same selection, so its plain rendition must not
-    // be ingested either.
-    match try_rtf(&mut hashes.rtf).await? {
-        Probe::Found(payload) => return Ok(Some(payload)),
-        Probe::Unchanged => return Ok(None),
-        Probe::Absent => {}
-    }
-    // Image before plain text when the clipboard advertises an image type: a
-    // web-page image copy offers image/* alongside a non-empty text/plain
-    // (the image URL or alt text). Reading text first would spawn a spurious
-    // Link/Text clip and push the image ingest off to the next stale re-read.
-    // `probe_images` gates the (potentially multi-MB) download on a mime change
-    // or the slow image recheck so an unchanged image isn't re-read on every
-    // cheap text stale-read.
-    let offers_image =
-        mime_types.is_some_and(|mt| mt.iter().any(|m| IMAGE_MIME_TYPES.contains(&m.as_str())));
-    if probe_images && offers_image {
-        match try_image(&mut hashes.image, mime_types).await? {
+    for rendition in probe_plan(mime_types, probe_images) {
+        let probe = match rendition {
+            Rendition::FileUri => try_file_uri_list(&mut hashes.file).await?,
+            Rendition::Rtf => try_rtf(&mut hashes.rtf).await?,
+            Rendition::Image => try_image(&mut hashes.image, mime_types).await?,
+            Rendition::Html => try_html(&mut hashes.html).await?,
+            Rendition::Text => try_text(&mut hashes.text).await?,
+        };
+        match probe {
             Probe::Found(payload) => return Ok(Some(payload)),
-            Probe::Unchanged => return Ok(None),
-            Probe::Absent => {}
+            Probe::Unchanged if probe_stops_on_unchanged(rendition) => return Ok(None),
+            Probe::Unchanged | Probe::Absent => {}
         }
-    }
-    // RTF and HTML are alternative renditions of the same rich-text selection;
-    // a producer offering both (e.g. LibreOffice, Word) has its Rtf clip
-    // ingested by the earlier RTF probe, so the HTML rendition must not spawn
-    // a duplicate Html clip on the next stale re-read.
-    let offers_rtf = mime_types.is_some_and(|mt| mt.iter().any(|m| m == "text/rtf"));
-    // HTML after the image probe, gated on the clipboard NOT advertising an
-    // image or RTF: a browser image copy offers image/* alongside text/html +
-    // the image's URL/alt text, and a rich-text copy offers text/rtf
-    // alongside text/html. Reading the HTML first would record a spurious
-    // Html clip and defer the image/RTF ingest — the same priority the image
-    // and RTF probes already assert over text/plain. (An HTML payload is
-    // text-sized, so it is polled on every read like text/rtf, not gated on
-    // probe_images.)
-    if !offers_image && !offers_rtf {
-        match try_html(&mut hashes.html).await? {
-            Probe::Found(payload) => return Ok(Some(payload)),
-            Probe::Unchanged => return Ok(None),
-            Probe::Absent => {}
-        }
-    }
-    if let Probe::Found(payload) = try_text(&mut hashes.text).await? {
-        return Ok(Some(payload));
-    }
-    // Fallback probe for a stale/mismatched mime list whose payload offers an
-    // image type the advertised list omits. Fails fast (NoMimeType) on
-    // text-only clipboards. Skipped when the advertised list already matched
-    // (just probed above) so the payload isn't downloaded twice.
-    if probe_images
-        && !offers_image
-        && let Probe::Found(payload) = try_image(&mut hashes.image, mime_types).await?
-    {
-        return Ok(Some(payload));
     }
     Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mimes(entries: &[&str]) -> Vec<String> {
+        entries.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn file_and_rich_renditions_are_probed_before_text() {
+        assert_eq!(
+            probe_plan(Some(&mimes(&["text/plain", "text/uri-list"])), true),
+            vec![
+                Rendition::FileUri,
+                Rendition::Rtf,
+                Rendition::Html,
+                Rendition::Text,
+                Rendition::Image,
+            ]
+        );
+        assert_eq!(
+            probe_plan(Some(&mimes(&["text/plain", "text/html", "text/rtf"])), true),
+            vec![
+                Rendition::FileUri,
+                Rendition::Rtf,
+                Rendition::Text,
+                Rendition::Image,
+            ]
+        );
+    }
+
+    #[test]
+    fn image_beats_html_and_text_only_when_probed() {
+        let clipboard = mimes(&["text/plain", "text/html", "image/png"]);
+        assert_eq!(
+            probe_plan(Some(&clipboard), true),
+            vec![
+                Rendition::FileUri,
+                Rendition::Rtf,
+                Rendition::Image,
+                Rendition::Text,
+            ]
+        );
+        assert_eq!(
+            probe_plan(Some(&clipboard), false),
+            vec![Rendition::FileUri, Rendition::Rtf, Rendition::Text]
+        );
+    }
+
+    #[test]
+    fn unchanged_non_text_rendition_stops_before_accessory_text() {
+        assert!(probe_stops_on_unchanged(Rendition::FileUri));
+        assert!(probe_stops_on_unchanged(Rendition::Rtf));
+        assert!(probe_stops_on_unchanged(Rendition::Image));
+        assert!(probe_stops_on_unchanged(Rendition::Html));
+        assert!(!probe_stops_on_unchanged(Rendition::Text));
+    }
+
+    #[test]
+    fn advertised_image_mime_is_tried_first() {
+        let advertised = mimes(&["image/webp"]);
+        let order = image_mimes_in_probe_order(Some(&advertised));
+        assert_eq!(order[0], "image/webp");
+        assert_eq!(order.len(), IMAGE_MIME_TYPES.len());
+    }
 }

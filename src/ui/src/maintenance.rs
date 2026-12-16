@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use futures::StreamExt;
 use slint::ComponentHandle;
-use zbus::{Connection, MessageStream, OwnedObjectPath, OwnedVariant, Variant};
+use zbus::{MessageStream, OwnedObjectPath, OwnedVariant, Variant};
 
 const PORTAL_DEST: &str = "org.freedesktop.portal.Desktop";
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
@@ -37,7 +37,7 @@ const DIALOG_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
 /// `save = true` shows a Save dialog, `false` an Open dialog.
 /// Returns `None` if the user cancelled.
 async fn pick_path(save: bool) -> anyhow::Result<Option<std::path::PathBuf>> {
-    let conn = Connection::session().await?;
+    let conn = crate::dbus::session().await?;
     let mut stream = MessageStream::from(&conn);
 
     let method = if save { "SaveFile" } else { "OpenFile" };
@@ -96,9 +96,30 @@ async fn pick_path(save: bool) -> anyhow::Result<Option<std::path::PathBuf>> {
     .map_err(|_| anyhow::anyhow!("file chooser did not answer within {DIALOG_TIMEOUT:?}"))?
 }
 
-/// Invalidates an in-flight deferred clear when Undo is pressed. A clear runs
-/// only when this still holds the generation it started with.
-static CLEAR_HISTORY_GENERATION: AtomicU64 = AtomicU64::new(0);
+/// Generation counter that invalidates an in-flight deferred clear when Undo
+/// is pressed. A clear runs only when it still holds the generation it started
+/// with.
+struct PendingClear(AtomicU64);
+
+impl PendingClear {
+    const fn new() -> Self {
+        Self(AtomicU64::new(0))
+    }
+
+    fn start(&self) -> u64 {
+        self.0.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    fn cancel(&self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn still_pending(&self, generation: u64) -> bool {
+        self.0.load(Ordering::SeqCst) == generation
+    }
+}
+
+static CLEAR_HISTORY: PendingClear = PendingClear::new();
 
 /// How long "Clear history" waits for Undo before deleting anything.
 const CLEAR_UNDO_WINDOW: std::time::Duration = std::time::Duration::from_secs(8);
@@ -115,7 +136,7 @@ pub fn setup_manual_maintenance(
         let undo_win = settings_win.as_weak();
         settings_win.on_undo_maintenance(move || {
             // Cancel the pending clear; the database was not touched yet.
-            CLEAR_HISTORY_GENERATION.fetch_add(1, Ordering::SeqCst);
+            CLEAR_HISTORY.cancel();
             crate::settings::hide_toast(&undo_win);
         });
     }
@@ -139,9 +160,9 @@ pub fn setup_manual_maintenance(
         let settings = maint_settings.clone();
         let ui = maint_ui.clone();
         let settings_win = maint_win.clone();
-        let (max_clips, max_age_days) = {
+        let (max_clips, max_age_days, tag_prefix) = {
             let s = settings.borrow();
-            (s.max_clips, s.max_age_days)
+            (s.max_clips, s.max_age_days, s.tag_prefix.clone())
         };
         // Read the translated text on the UI thread; the spawned task must not
         // touch Slint properties.
@@ -163,10 +184,10 @@ pub fn setup_manual_maintenance(
         tokio::spawn(async move {
             // Clear History is deferred so the toast's Undo can still stop it.
             if key == "clear-history" {
-                let generation = CLEAR_HISTORY_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+                let generation = CLEAR_HISTORY.start();
                 crate::settings::show_toast_action(&settings_win, &history_cleared, "info", &undo);
                 tokio::time::sleep(CLEAR_UNDO_WINDOW).await;
-                if CLEAR_HISTORY_GENERATION.load(Ordering::SeqCst) != generation {
+                if !CLEAR_HISTORY.still_pending(generation) {
                     return;
                 }
                 crate::settings::hide_toast(&settings_win);
@@ -175,7 +196,7 @@ pub fn setup_manual_maintenance(
                     crate::settings::show_toast(&settings_win, &err_message, "error");
                     return;
                 }
-                let _ = cliptoo_core::maintenance::run_scheduled(
+                if let Err(e) = cliptoo_core::maintenance::run_scheduled(
                     &db,
                     cliptoo_core::maintenance::RetentionConfig {
                         max_clips,
@@ -185,8 +206,11 @@ pub fn setup_manual_maintenance(
                     &fd,
                     &id_dir,
                 )
-                .await;
-                crate::helpers::refresh_clips_live(&db, &ui, &td2, &fd, None);
+                .await
+                {
+                    tracing::error!("maintenance follow-up after 'clear-history' failed: {e}");
+                }
+                crate::helpers::refresh_clips_live(&db, &ui, &td2, &fd, &tag_prefix);
                 crate::stats_ui::refresh(settings_win.clone(), db.clone(), db_path.clone());
                 return;
             }
@@ -265,7 +289,7 @@ pub fn setup_manual_maintenance(
                         Some(path) => {
                             let count = cliptoo_core::export::import_from_file(&db, &path).await?;
                             let msg = format!("Imported {count} clips from {}", path.display());
-                            crate::helpers::refresh_clips_live(&db, &ui, &td2, &fd, None);
+                            crate::helpers::refresh_clips_live(&db, &ui, &td2, &fd, &tag_prefix);
                             Ok(Some(msg))
                         }
                         None => Ok(None),
@@ -278,13 +302,9 @@ pub fn setup_manual_maintenance(
             }
             .await;
 
-            // Cancelled file dialog: nothing to do, keep the list as-is.
-            let cancelled = matches!(&result, Ok(None))
-                && matches!(key.as_str(), "export" | "export-bookmarks" | "import");
-
+            // Cancelled file dialogs are `Ok(None)`: no toast and no list change.
             match &result {
                 Ok(Some(msg)) => crate::settings::show_toast(&settings_win, msg, "info"),
-                Ok(None) if !cancelled => {}
                 Ok(None) => {}
                 Err(e) => {
                     tracing::error!("maintenance_action '{key}' failed: {e}");
@@ -292,43 +312,44 @@ pub fn setup_manual_maintenance(
                 }
             }
 
-            if !cancelled {
-                // The follow-up pass can delete rows (retention), so run it
-                // before the refresh or the list keeps rows that are gone.
-                match key.as_str() {
-                    "clear-history" | "deadhead" | "reclassify" => {
-                        let _ = cliptoo_core::maintenance::run_scheduled(
-                            &db,
-                            cliptoo_core::maintenance::RetentionConfig {
-                                max_clips,
-                                max_age_days,
-                            },
-                            &td,
-                            &fd,
-                            &id_dir,
-                        )
-                        .await;
+            // The follow-up pass can delete rows (retention), so run it
+            // before the refresh or the list keeps rows that are gone.
+            match key.as_str() {
+                "clear-history" | "deadhead" | "reclassify" => {
+                    if let Err(e) = cliptoo_core::maintenance::run_scheduled(
+                        &db,
+                        cliptoo_core::maintenance::RetentionConfig {
+                            max_clips,
+                            max_age_days,
+                        },
+                        &td,
+                        &fd,
+                        &id_dir,
+                    )
+                    .await
+                    {
+                        tracing::error!("maintenance follow-up after '{key}' failed: {e}");
                     }
-                    _ => {}
                 }
+                _ => {}
+            }
 
-                // Exports read the DB but change nothing; import refreshed the
-                // list above and compact refreshed the statistics.
-                let need_refresh = !matches!(
-                    key.as_str(),
-                    "import" | "compact" | "export" | "export-bookmarks"
-                );
-                if need_refresh {
-                    crate::helpers::refresh_clips_live(&db, &ui, &td2, &fd, None);
-                }
-                // The statistics section is on screen (this action came from
-                // it), so refresh it for every action that changed the DB.
-                if matches!(
-                    key.as_str(),
-                    "clear-history" | "deadhead" | "reclassify" | "import"
-                ) {
-                    crate::stats_ui::refresh(settings_win.clone(), db.clone(), db_path.clone());
-                }
+            // Exports read the DB but change nothing; import refreshed the
+            // list above and compact refreshed the statistics.
+            let need_refresh = !matches!(
+                key.as_str(),
+                "import" | "compact" | "export" | "export-bookmarks"
+            );
+            if need_refresh {
+                crate::helpers::refresh_clips_live(&db, &ui, &td2, &fd, &tag_prefix);
+            }
+            // The statistics section is on screen (this action came from
+            // it), so refresh it for every action that changed the DB.
+            if matches!(
+                key.as_str(),
+                "clear-history" | "deadhead" | "reclassify" | "import"
+            ) {
+                crate::stats_ui::refresh(settings_win.clone(), db.clone(), db_path.clone());
             }
         });
     });
@@ -346,5 +367,21 @@ mod tests {
         for _ in 0..100 {
             assert!(seen.insert(next_handle_token()), "token must be unique");
         }
+    }
+
+    #[test]
+    fn undo_cancels_the_pending_clear_and_a_new_clear_supersedes_the_old() {
+        let pending = PendingClear::new();
+        let first = pending.start();
+        assert!(pending.still_pending(first));
+
+        pending.cancel();
+        assert!(!pending.still_pending(first));
+
+        let second = pending.start();
+        assert!(pending.still_pending(second));
+        let third = pending.start();
+        assert!(!pending.still_pending(second));
+        assert!(pending.still_pending(third));
     }
 }

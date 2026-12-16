@@ -1,7 +1,5 @@
 //! URL helpers shared by the UI and the cache-maintenance code.
 
-use crate::image::HASH_FILENAME_PREFIX_LEN;
-
 /// Host component of an absolute URL (e.g. "https://github.com/foo" ->
 /// "github.com"). Returns `None` for relative or scheme-less input, which no
 /// favicon or title is ever fetched for.
@@ -10,7 +8,8 @@ pub fn extract_domain(url: &str) -> Option<String> {
 }
 
 /// Cache key for per-URL cached data (favicon, page title): the first
-/// [`HASH_FILENAME_PREFIX_LEN`] chars of the SHA-256 of the URL.
+/// [`HASH_FILENAME_PREFIX_LEN`](crate::image::HASH_FILENAME_PREFIX_LEN) chars of
+/// the SHA-256 of the URL.
 ///
 /// Keyed by the page, not the host: unrelated pages share a host
 /// (`dcog989.github.io/Cliptoo` and `/ProtonVariants`) and nothing in the URL
@@ -19,7 +18,7 @@ pub fn extract_domain(url: &str) -> Option<String> {
 pub fn url_cache_key(url: &str) -> Option<String> {
     extract_domain(url)?;
     let (hash, _) = crate::content::hash::sha256_hex_and_prefix(url);
-    Some(hash[..HASH_FILENAME_PREFIX_LEN].to_owned())
+    crate::image::hash_key(&hash).map(ToOwned::to_owned)
 }
 
 #[cfg(test)]

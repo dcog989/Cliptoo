@@ -1,4 +1,5 @@
-// ScrollBar.slint — Custom vertical scrollbar overlay for the clip list.
+// ScrollBar.slint — Custom vertical scrollbar overlay shared by the clip list
+// and ScrollArea.
 //
 // The std-widgets ListView draws its scrollbar through Slint's Qt backend,
 // which hit-tests track clicks against the Qt style and drops them on Plasma:
@@ -18,10 +19,13 @@ export component ScrollBar {
     in property <length> visible-height: 0px;
     // Scroll offset in logical px, 0 = top, max-position = bottom.
     in property <length> position: 0px;
+    // Keep the track and thumb opaque instead of revealing them on hover.
+    in property <bool> always-visible: false;
     out property <length> max-position: max(0px, root.content-height - root.visible-height);
     out property <bool> hovering: track-touch.has-hover || thumb-touch.has-hover || root.dragging || root.auto-scroll;
 
     callback position-changed(length);
+    callback focus-requested;
 
     visible: root.max-position > 0px;
 
@@ -54,6 +58,7 @@ export component ScrollBar {
 
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                root.focus-requested();
                 root.auto-scroll = true;
                 root.scroll-up = self.mouse-y < root.thumb-y;
                 if (root.scroll-up) {
@@ -82,13 +87,18 @@ export component ScrollBar {
 
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                root.focus-requested();
                 root.dragging = true;
-                root.drag-start-mouse-y = self.mouse-y;
+                // Track coordinates relative to the stationary scrollbar: the
+                // thumb moves as the position changes, so its own mouse-y is not
+                // a stable reference while dragging.
+                root.drag-start-mouse-y = root.thumb-y + self.mouse-y;
                 root.drag-start-position = root.position;
             } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
                 root.dragging = false;
             } else if (e.kind == PointerEventKind.move && root.dragging) {
-                let newPos = root.drag-start-position + (self.mouse-y - root.drag-start-mouse-y) * root.drag-scale;
+                let mouse-y-in-root = root.thumb-y + self.mouse-y;
+                let newPos = root.drag-start-position + (mouse-y-in-root - root.drag-start-mouse-y) * root.drag-scale;
                 root.position-changed(min(root.max-position, max(0px, newPos)));
             }
         }
@@ -123,7 +133,7 @@ export component ScrollBar {
     Rectangle {
         border-radius: 3px;
         background: root.hovering ? Theme.bg-input : Theme.bg-row-alt;
-        opacity: root.hovering ? 1.0 : 0.0;
+        opacity: root.hovering || root.always-visible ? 1.0 : 0.0;
         animate opacity { duration: Theme.anim-fast; }
     }
 
@@ -134,7 +144,7 @@ export component ScrollBar {
         height: root.thumb-height;
         border-radius: 2px;
         background: root.dragging || root.hovering ? Theme.fg-secondary : Theme.fg-muted;
-        opacity: root.hovering ? 1.0 : 0.0;
+        opacity: root.hovering || root.always-visible ? 1.0 : 0.0;
         animate opacity { duration: Theme.anim-fast; }
     }
 }

@@ -2,60 +2,20 @@
 // Opened from the context menu's "Decode QR"; one card per detected code.
 
 import { Theme } from "Theme.slint";
-import { ScrollView } from "std-widgets.slint";
+import { NeutralButton } from "NeutralButton.slint";
+import { Surface } from "MenuSurface.slint";
+import { WindowFocusScope } from "WindowFocusScope.slint";
+import { ScrollArea } from "ScrollArea.slint";
 
 export struct QrResult {
     kind: string,
     payload: string,
 }
 
-component QrButton {
-    in property <string> label;
-    callback clicked;
-
-    height: 26px;
+component QrButton inherits NeutralButton {
+    height: Theme.control-height-compact;
     width: 56px;
-
-    surface := Rectangle {
-        width: 100%;
-        height: 100%;
-        border-radius: 4px;
-        border-width: focus.has-focus ? 1px : 0px;
-        border-color: Theme.accent-primary;
-        background: touch.has-hover ? Theme.bg-row-hover : Theme.bg-input;
-        accessible-role: button;
-        accessible-label: root.label;
-        accessible-action-default => {
-            root.clicked();
-        }
-
-        Text {
-            text: root.label;
-            color: Theme.fg-primary;
-            font-size: Theme.font-size - 2px;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-
-        focus := FocusScope {
-            key-pressed(event) => {
-                if (event.text == Key.Return || event.text == " ") {
-                    root.clicked();
-                    accept
-                } else {
-                    reject
-                }
-            }
-        }
-
-        touch := TouchArea {
-            mouse-cursor: pointer;
-            clicked => {
-                focus.focus();
-                root.clicked();
-            }
-        }
-    }
+    font-size: Theme.font-size - 2px;
 }
 
 export component QrWindow inherits Window {
@@ -84,16 +44,11 @@ export component QrWindow inherits Window {
     }
 
     forward-focus: qr-focus;
-    qr-focus := FocusScope {
-        focus-on-tab-navigation: false;
-        key-pressed(event) => {
-            if (event.text == Key.Escape) {
-                root.closing();
-                root.hide();
-                accept
-            } else {
-                reject
-            }
+
+    qr-focus := WindowFocusScope {
+        escape-pressed => {
+            root.closing();
+            root.hide();
         }
 
         VerticalLayout {
@@ -103,25 +58,21 @@ export component QrWindow inherits Window {
             Text {
                 text: root.codes.length == 1
                     ? @tr("1 QR code decoded")
-                    : "\{root.codes.length} QR codes decoded";
+                    : @tr("{} QR codes decoded", root.codes.length);
                 color: Theme.fg-secondary;
                 font-size: Theme.font-size - 1px;
             }
 
-            ScrollView {
+            qr-scroll := ScrollArea {
                 vertical-stretch: 1;
-                content-width: self.visible-width;
-                content-height: codes-layout.preferred-height;
+                content-width: qr-scroll.visible-width;
+                content-height: max(qr-scroll.visible-height, codes-layout.preferred-height);
 
                 codes-layout := VerticalLayout {
+                    width: qr-scroll.visible-width;
                     spacing: 8px;
 
-                    for code in root.codes: Rectangle {
-                        border-radius: 6px;
-                        border-width: 1px;
-                        border-color: Theme.border-subtle;
-                        background: Theme.bg-input;
-
+                    for code in root.codes: Surface {
                         VerticalLayout {
                             padding: 8px;
                             spacing: 6px;

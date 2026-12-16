@@ -92,16 +92,16 @@ export global Theme {
     // ── Typography ────────────────────────────────────────────────────────────
     in property <string> font-family:      "";
     // Base UI font, fixed at the theme default. The user-facing "font size"
-    // setting drives clip-list-font-size below, not this.
+    // setting drives clip-list-font-size and preview-font-size below, not this.
     in property <length> font-size:        13px;
     in property <length> clip-list-font-size: 13px;
     // When true, clip-list body text and filter-grid icons are tinted by clip
     // type. Plain text keeps the base list colour. `ClipTypeMap.color-for`
     // holds the mapping.
     in property <bool> color-code-clip-types: false;
-    in property <length> preview-font-size: 12px;
-    // Max box (px) for the hover preview; drives the popup's width and height
-    // cap for every clip type (and the on-disk image generation size).
+    in property <length> preview-font-size: 13px;
+    in property <length> preview-font-size-small: preview-font-size - 1px;
+    // Max box (px) for image previews; drives the on-disk preview generation size.
     in property <length> preview-size: 300px;
 
     // ── Layout ────────────────────────────────────────────────────────────────
@@ -112,7 +112,19 @@ export global Theme {
     // for a 13 px line to read as its own row instead of a paragraph.
     in property <length> row-gap:          12px;
     in property <length> border-radius:    6px;
-    // Main-window bottom bar (search + filter + hamburger) height. The bar sits
+    // Smaller radii for controls, fields, menu rows and toolbar buttons.
+    in property <length> radius-sm:       4px;
+    in property <length> radius-md:       5px;
+    in property <length> radius-lg:       8px;
+    // Standard, compact and large control heights (fields/buttons, dense
+    // steppers, toolbar/icon buttons).
+    in property <length> control-height:        28px;
+    in property <length> control-height-compact: 26px;
+    in property <length> control-height-large:  32px;
+    // Width of the frameless-window resize edge hit areas; shared so the
+    // scrollbar can stay clear of the right-edge handle.
+    in property <length> resize-handle-width: 5px;
+    // Main-window bottom bar (search + filter + settings) height. The bar sits
     // below the list on purpose: this is a launcher-style window, not a
     // document window, so search stays where the pointer lands last.
     in property <length> toolbar-height:   48px;

@@ -1,0 +1,21 @@
+// ListNav.slint — wrap-around selection movement shared by popup menus and
+// the filter grid. `current` may be the -1 sentinel before the first arrow key.
+
+export global ListNav {
+    public pure function move(current: int, delta: int, count: int) -> int {
+        if (count <= 0) {
+            return current;
+        }
+        if (current < 0) {
+            return delta >= 0 ? 0 : count - 1;
+        }
+        let next = current + delta;
+        if (next < 0) {
+            return count - 1;
+        }
+        if (next >= count) {
+            return 0;
+        }
+        return next;
+    }
+}

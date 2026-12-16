@@ -55,10 +55,8 @@ fn on_kde() -> bool {
     })
 }
 
-/// Read `key` from `[section]` in `$XDG_CONFIG_HOME/kdeglobals`.
-fn read_kdeglobals_value(section: &str, key: &str) -> Option<String> {
-    let path = dirs::config_dir()?.join("kdeglobals");
-    let text = std::fs::read_to_string(path).ok()?;
+/// Parse `key` from `[section]` in kdeglobals text.
+fn parse_kdeglobals_value(text: &str, section: &str, key: &str) -> Option<String> {
     let header = format!("[{section}]");
     let mut in_section = false;
     for line in text.lines() {
@@ -77,16 +75,27 @@ fn read_kdeglobals_value(section: &str, key: &str) -> Option<String> {
     None
 }
 
+/// Read `key` from `[section]` in `$XDG_CONFIG_HOME/kdeglobals`.
+fn read_kdeglobals_value(section: &str, key: &str) -> Option<String> {
+    let path = dirs::config_dir()?.join("kdeglobals");
+    let text = std::fs::read_to_string(path).ok()?;
+    parse_kdeglobals_value(&text, section, key)
+}
+
 /// Whether the desktop asks for animated transitions. KDE Plasma stores
 /// `AnimationDurationFactor=0` under `[KDE]` when animations are disabled; an
 /// unreadable file keeps the app's default animations on.
 pub fn animations_enabled() -> bool {
-    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ENABLED.get_or_init(|| {
-        read_kdeglobals_value("KDE", "AnimationDurationFactor")
-            .and_then(|v| v.parse::<f64>().ok())
-            .is_none_or(|factor| factor > 0.0)
-    })
+    read_kdeglobals_value("KDE", "AnimationDurationFactor")
+        .and_then(|v| v.parse::<f64>().ok())
+        .is_none_or(|factor| factor > 0.0)
+}
+
+/// Convert Plasma's `FontFamily,PointSize,…` value to logical pixels.
+fn parse_font_size_px(raw: &str) -> Option<f32> {
+    let points: f32 = raw.split(',').nth(1)?.trim().parse().ok()?;
+    // 1 pt = 96/72 px at the 96 dpi Slint assumes.
+    Some((points * 96.0 / 72.0).round())
 }
 
 /// The system UI font size in logical pixels, derived from Plasma's
@@ -94,20 +103,11 @@ pub fn animations_enabled() -> bool {
 /// works in pixels at 96 dpi. `None` when the entry is missing or malformed,
 /// so callers keep their fallback.
 pub fn system_font_size_px() -> Option<f32> {
-    static SIZE: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
-    *SIZE.get_or_init(|| {
-        let raw = read_kdeglobals_value("General", "font")?;
-        let points: f32 = raw.split(',').nth(1)?.trim().parse().ok()?;
-        // 1 pt = 96/72 px at the 96 dpi Slint assumes.
-        Some((points * 96.0 / 72.0).round())
-    })
+    parse_font_size_px(&read_kdeglobals_value("General", "font")?)
 }
 
-/// Try to read the KDE Plasma 6 accent color from `$XDG_CONFIG_HOME/kdeglobals`.
-/// Plasma 6 writes the user's chosen accent color as `AccentColor=r,g,b,a`
-/// under `[General]` in this file.
-fn read_kdeglobals_accent() -> Option<(u8, u8, u8)> {
-    let raw = read_kdeglobals_value("General", "AccentColor")?;
+/// Parse `AccentColor=r,g,b[,a]` into RGB bytes.
+fn parse_accent(raw: &str) -> Option<(u8, u8, u8)> {
     let parts: Vec<&str> = raw.split(',').collect();
     if parts.len() < 3 {
         return None;
@@ -116,6 +116,13 @@ fn read_kdeglobals_accent() -> Option<(u8, u8, u8)> {
     let g = parts[1].trim().parse::<u8>().ok()?;
     let b = parts[2].trim().parse::<u8>().ok()?;
     Some((r, g, b))
+}
+
+/// Try to read the KDE Plasma 6 accent color from `$XDG_CONFIG_HOME/kdeglobals`.
+/// Plasma 6 writes the user's chosen accent color as `AccentColor=r,g,b,a`
+/// under `[General]` in this file.
+fn read_kdeglobals_accent() -> Option<(u8, u8, u8)> {
+    parse_accent(&read_kdeglobals_value("General", "AccentColor")?)
 }
 
 /// Detect the system accent color. On KDE Plasma the portal's
@@ -152,4 +159,52 @@ async fn read_system_accent() -> Option<(u8, u8, u8)> {
     }
     // Fallback: read kdeglobals directly
     read_kdeglobals_accent()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_accent, parse_font_size_px, parse_kdeglobals_value};
+
+    const KDE: &str = "[General]\n\
+font=Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n\
+AccentColor=12,34,56,255\n\
+AccentColorX=1,2,3\n\
+\n\
+[KDE]\n\
+AnimationDurationFactor=0\n";
+
+    #[test]
+    fn kdeglobals_values_are_section_and_key_scoped() {
+        assert_eq!(
+            parse_kdeglobals_value(KDE, "General", "font").as_deref(),
+            Some("Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1")
+        );
+        assert_eq!(
+            parse_kdeglobals_value(KDE, "General", "AccentColor").as_deref(),
+            Some("12,34,56,255")
+        );
+        assert_eq!(
+            parse_kdeglobals_value(KDE, "KDE", "AnimationDurationFactor").as_deref(),
+            Some("0")
+        );
+        assert_eq!(parse_kdeglobals_value(KDE, "General", "Accent"), None);
+        assert_eq!(parse_kdeglobals_value(KDE, "Missing", "font"), None);
+    }
+
+    #[test]
+    fn accent_accepts_rgb_with_optional_alpha_and_rejects_malformed() {
+        assert_eq!(parse_accent("12,34,56,255"), Some((12, 34, 56)));
+        assert_eq!(parse_accent(" 12 , 34 , 56 "), Some((12, 34, 56)));
+        assert_eq!(parse_accent("12,34"), None);
+        assert_eq!(parse_accent("12,34,300"), None);
+        assert_eq!(parse_accent("a,b,c"), None);
+    }
+
+    #[test]
+    fn font_points_convert_to_pixels() {
+        assert_eq!(parse_font_size_px("Noto Sans,10,-1,5,400,0"), Some(13.0));
+        assert_eq!(parse_font_size_px("Noto Sans,12.5,0"), Some(17.0));
+        assert_eq!(parse_font_size_px("Noto Sans"), None);
+        assert_eq!(parse_font_size_px("Noto Sans,wide"), None);
+    }
 }

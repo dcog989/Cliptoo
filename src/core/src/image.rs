@@ -1,4 +1,5 @@
 use anyhow::{Context, Result};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use crate::icon;
@@ -53,11 +54,20 @@ const SVG_RENDER_SIZE: u32 = 1024;
 /// legible on both light and dark themes.
 const SVG_CURRENT_COLOR_FALLBACK: &str = "#888888";
 
-/// Bytes to feed the SVG rasteriser for a source clip's thumbnail. Only the
-/// rendering copy substitutes `currentColor`; the stored clip content keeps
-/// the original markup so a paste re-offers it unchanged.
+/// Bytes to feed the SVG rasteriser for a source clip's thumbnail, or for a
+/// cached SVG file (which may already contain `currentColor`). Only the
+/// rendering copy substitutes `currentColor`; the stored clip content keeps the
+/// original markup so a paste re-offers it unchanged.
 pub fn svg_thumbnail_bytes(svg: &str) -> Vec<u8> {
-    svg.replace("currentColor", SVG_CURRENT_COLOR_FALLBACK)
+    svg_bytes_with_color_fallback(svg.as_bytes())
+}
+
+/// Byte-slice form for cached SVG files read from disk. `currentColor` is
+/// resolved to a mid-grey so alpha-mask-style icons stay visible on both light
+/// and dark preview backgrounds.
+pub fn svg_bytes_with_color_fallback(data: &[u8]) -> Vec<u8> {
+    String::from_utf8_lossy(data)
+        .replace("currentColor", SVG_CURRENT_COLOR_FALLBACK)
         .into_bytes()
 }
 
@@ -72,13 +82,16 @@ pub fn svg_thumbnail_bytes(svg: &str) -> Vec<u8> {
 //
 // The two directories MUST be distinct: `prune_cache` sweeps each dir it is
 // handed and deletes hash-named files with no matching row, and a `file_image`
-// clip's Content points at the full-res PNG. Callers in `clipboard.rs` pass
-// `images_dir` to `store_image` and `thumbnails_dir` to
-// `store_both_thumbnails`, satisfying this invariant.
+// clip's Content points at the full-res PNG. The clipboard ingest passes
+// `images_dir` and `thumbnails_dir` separately (see `image_files_exist`,
+// `store_image_from` and `store_both_thumbnails_from`), satisfying this
+// invariant.
 
 // ── Decode ────────────────────────────────────────────────────────────────────
 
-fn decode_image(data: &[u8]) -> Result<image::DynamicImage> {
+/// Decode an image payload (PNG/JPEG/WebP/SVG/JXL) under the decode limits; see
+/// [`decode_raster`] and [`decode_vector_or_jxl`].
+pub fn decode_image(data: &[u8]) -> Result<image::DynamicImage> {
     if let Some(img) = decode_raster(data) {
         return Ok(img);
     }
@@ -101,15 +114,40 @@ fn decode_limits() -> image::Limits {
     limits
 }
 
+/// Largest icon side accepted from a fetched favicon, which is drawn at 32 px.
+/// Icon fetches run several at a time and do not take the clipboard's
+/// single-decode permit, so this cap is what bounds their memory.
+const MAX_ICON_DECODE_DIM: u32 = 1024;
+/// Largest decoded icon buffer, in bytes: 8 MiB, four times the cap above.
+const MAX_ICON_DECODE_ALLOC: u64 = 8 * 1024 * 1024;
+
+fn icon_limits() -> image::Limits {
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_ICON_DECODE_DIM);
+    limits.max_image_height = Some(MAX_ICON_DECODE_DIM);
+    limits.max_alloc = Some(MAX_ICON_DECODE_ALLOC);
+    limits
+}
+
+fn decode_with_limits(data: &[u8], limits: image::Limits) -> Option<image::DynamicImage> {
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(data))
+        .with_guessed_format()
+        .ok()?;
+    reader.limits(limits);
+    reader.decode().ok()
+}
+
 /// Decode a raster image (PNG/JPEG/WebP/...) under the limits above. Returns
 /// `None` for an undecodable image or one over them, so a decompression bomb
 /// cannot allocate its declared dimensions.
 pub fn decode_raster(data: &[u8]) -> Option<image::DynamicImage> {
-    let mut reader = image::ImageReader::new(std::io::Cursor::new(data))
-        .with_guessed_format()
-        .ok()?;
-    reader.limits(decode_limits());
-    reader.decode().ok()
+    decode_with_limits(data, decode_limits())
+}
+
+/// Decode a fetched favicon under [`icon_limits`]. `None` for an undecodable
+/// icon or one far larger than any icon needs to be.
+pub fn decode_icon(data: &[u8]) -> Option<image::DynamicImage> {
+    decode_with_limits(data, icon_limits())
 }
 
 fn decode_vector_or_jxl(data: &[u8]) -> Result<image::DynamicImage> {
@@ -201,20 +239,47 @@ fn read_capped(path: &Path, cap: u64) -> Result<Vec<u8>> {
     Ok(std::fs::read(path)?)
 }
 
-/// Write `img` to `path` as `format` through a temp file and a rename. A crash
-/// or a full disk must not leave a truncated file at the final name, because
-/// every caller treats "file exists" as "file is valid".
-pub fn save_atomic(
-    img: &image::DynamicImage,
-    path: &Path,
-    format: image::ImageFormat,
-) -> Result<()> {
+/// Intrinsic pixel dimensions of an image file without decoding its pixels:
+/// raster formats read just the header, SVG parses the viewport size and JXL
+/// reads the codestream header.
+pub fn image_file_dimensions(path: &Path) -> Option<(u32, u32)> {
+    if let Ok((w, h)) = image::image_dimensions(path)
+        && w > 0
+        && h > 0
+    {
+        return Some((w, h));
+    }
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase());
+    match ext.as_deref() {
+        Some("svg") => {
+            let data = read_capped(path, MAX_SVG_READ_BYTES).ok()?;
+            let tree =
+                resvg::usvg::Tree::from_data(&data, &resvg::usvg::Options::default()).ok()?;
+            let size = tree.size();
+            let w = size.width().round() as u32;
+            let h = size.height().round() as u32;
+            (w > 0 && h > 0).then_some((w, h))
+        }
+        Some("jxl") => {
+            let jxl = jxl_oxide::JxlImage::builder().open(path).ok()?;
+            let (w, h) = (jxl.width(), jxl.height());
+            (w > 0 && h > 0).then_some((w, h))
+        }
+        _ => None,
+    }
+}
+
+/// Write `path` through a temp file and a rename. A crash or a full disk must
+/// not leave a truncated file at the final name, because every caller treats
+/// "file exists" as "file is valid".
+fn write_via_temp(path: &Path, write: impl FnOnce(&mut std::fs::File) -> Result<()>) -> Result<()> {
     let tmp = path.with_extension("tmp");
-    let written = (|| -> Result<()> {
-        let mut file = std::fs::File::create(&tmp)?;
-        img.write_to(&mut file, format)?;
-        Ok(())
-    })();
+    let written = std::fs::File::create(&tmp)
+        .map_err(Into::into)
+        .and_then(|mut file| write(&mut file));
     if let Err(e) = written {
         let _ = std::fs::remove_file(&tmp);
         return Err(e);
@@ -222,18 +287,58 @@ pub fn save_atomic(
     std::fs::rename(&tmp, path).with_context(|| format!("rename {tmp:?} to {path:?}"))
 }
 
+pub fn save_atomic(
+    img: &image::DynamicImage,
+    path: &Path,
+    format: image::ImageFormat,
+) -> Result<()> {
+    write_via_temp(path, |file| img.write_to(file, format).map_err(Into::into))
+}
+
 // ── Full-resolution store (PNG, images_dir) ───────────────────────────────────
 
-/// Store full-resolution clipboard image to disk as PNG, keyed by content-hash
-/// prefix. Writes to `images_dir`, which must be distinct from `thumbnails_dir`.
-pub fn store_image(dir: &Path, hash: &str, data: &[u8]) -> Result<PathBuf> {
-    let key = hash_key(hash).context("invalid content hash")?;
-    let path = dir.join(format!("{key}.png"));
-    if path.exists() {
-        return Ok(path);
+/// Refresh a reused cache file's mtime so maintenance's recent-file guard
+/// treats the capture that is about to insert its row as in flight.
+fn touch_modified(path: &Path) {
+    if let Ok(file) = std::fs::OpenOptions::new().write(true).open(path) {
+        let _ = file.set_modified(std::time::SystemTime::now());
     }
-    let img = decode_image(data)?;
-    save_atomic(&img, &path, image::ImageFormat::Png)?;
+}
+
+/// Path of the full-resolution clipboard image for `hash` under `dir`.
+fn image_path(dir: &Path, hash: &str) -> Result<PathBuf> {
+    let key = hash_key(hash).context("invalid content hash")?;
+    Ok(dir.join(format!("{key}.png")))
+}
+
+/// True when the full-resolution image and both thumbnails for `hash` are
+/// already on disk, so an ingest can skip decoding a duplicate copy. Reused
+/// files are touched so a concurrent prune sees them as recent.
+pub fn image_files_exist(images_dir: &Path, thumbnails_dir: &Path, hash: &str) -> Result<bool> {
+    let image_path = image_path(images_dir, hash)?;
+    if !image_path.exists() {
+        return Ok(false);
+    }
+    let (thumb_path, preview_path) = thumbnail_paths(thumbnails_dir, hash)?;
+    if !(thumb_path.exists() && preview_path.exists()) {
+        return Ok(false);
+    }
+    touch_modified(&image_path);
+    touch_modified(&thumb_path);
+    touch_modified(&preview_path);
+    Ok(true)
+}
+
+/// Store an already-decoded clipboard image as PNG, keyed by content-hash
+/// prefix. Skips a file that already exists, so a re-copy writes nothing, but
+/// refreshes its mtime for the cache-prune guard.
+pub fn store_image_from(dir: &Path, hash: &str, img: &image::DynamicImage) -> Result<PathBuf> {
+    let path = image_path(dir, hash)?;
+    if path.exists() {
+        touch_modified(&path);
+    } else {
+        save_atomic(img, &path, image::ImageFormat::Png)?;
+    }
     Ok(path)
 }
 
@@ -249,11 +354,15 @@ fn write_thumbnails_pair(
     preview_dim: u32,
     render: impl Fn(u32) -> image::DynamicImage,
 ) -> Result<()> {
-    if !thumb_path.exists() {
+    if thumb_path.exists() {
+        touch_modified(thumb_path);
+    } else {
         let img = render(thumb_dim);
         save_atomic(&img, thumb_path, image::ImageFormat::WebP)?;
     }
-    if !preview_path.exists() {
+    if preview_path.exists() {
+        touch_modified(preview_path);
+    } else {
         let img = render(preview_dim.saturating_mul(PREVIEW_PIXEL_RATIO));
         save_atomic(&img, preview_path, image::ImageFormat::WebP)?;
     }
@@ -291,6 +400,15 @@ fn write_placeholder_pair(
     )
 }
 
+/// The list-cell and preview thumbnail paths for `hash` under `dir`.
+fn thumbnail_paths(dir: &Path, hash: &str) -> Result<(PathBuf, PathBuf)> {
+    let key = hash_key(hash).context("invalid content hash")?;
+    Ok((
+        dir.join(format!("{key}.webp")),
+        dir.join(format!("{key}_preview.webp")),
+    ))
+}
+
 /// Decode once and write both list-cell (36px) and preview thumbnails
 /// as WebP to `thumbnails_dir`. This is the sole thumbnail write path.
 ///
@@ -303,17 +421,31 @@ pub fn store_both_thumbnails(
     data: &[u8],
     preview_max_dim: u32,
 ) -> Result<()> {
-    let key = hash_key(hash).context("invalid content hash")?;
-    let thumb_path = dir.join(format!("{key}.webp"));
-    let preview_path = dir.join(format!("{key}_preview.webp"));
-
+    let (thumb_path, preview_path) = thumbnail_paths(dir, hash)?;
     // Skip decoding entirely when both files already exist.
     if thumb_path.exists() && preview_path.exists() {
+        touch_modified(&thumb_path);
+        touch_modified(&preview_path);
         return Ok(());
     }
-
     let img = decode_image(data)?;
     write_thumbnails_from(&thumb_path, &preview_path, &img, preview_max_dim)
+}
+
+/// As [`store_both_thumbnails`], from an image the caller already decoded.
+pub fn store_both_thumbnails_from(
+    dir: &Path,
+    hash: &str,
+    img: &image::DynamicImage,
+    preview_max_dim: u32,
+) -> Result<()> {
+    let (thumb_path, preview_path) = thumbnail_paths(dir, hash)?;
+    if thumb_path.exists() && preview_path.exists() {
+        touch_modified(&thumb_path);
+        touch_modified(&preview_path);
+        return Ok(());
+    }
+    write_thumbnails_from(&thumb_path, &preview_path, img, preview_max_dim)
 }
 
 /// Drop cached preview thumbnails written at a different [`PREVIEW_PIXEL_RATIO`]
@@ -340,6 +472,33 @@ pub fn migrate_preview_ratio(thumbnails_dir: &Path) {
     }
     if let Err(e) = std::fs::write(&marker, ratio) {
         tracing::warn!("migrate_preview_ratio: {marker:?}: {e}");
+    }
+}
+
+/// One-time cleanup: drop cached placeholder webp files written for clips whose
+/// format just gained decode support, so the list and preview regenerate them.
+pub fn evict_placeholder_caches(thumbnails_dir: &Path, hashes: &[String]) {
+    const MARKER: &str = ".decodable_formats";
+    const VERSION: &str = "avif-tiff";
+    let marker = thumbnails_dir.join(MARKER);
+    if std::fs::read_to_string(&marker).unwrap_or_default().trim() == VERSION {
+        return;
+    }
+    for hash in hashes {
+        let Some(key) = hash_key(hash) else {
+            continue;
+        };
+        for suffix in [".webp", "_preview.webp"] {
+            let path = thumbnails_dir.join(format!("{key}{suffix}"));
+            if let Err(e) = std::fs::remove_file(&path)
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                tracing::warn!("evict_placeholder_caches: {path:?}: {e}");
+            }
+        }
+    }
+    if let Err(e) = std::fs::write(&marker, VERSION) {
+        tracing::warn!("evict_placeholder_caches: {marker:?}: {e}");
     }
 }
 
@@ -373,9 +532,11 @@ fn make_placeholder(size: u32) -> image::DynamicImage {
 
 /// Write thumbnails for a `FileImage` clip backed by an on-disk file.
 ///
-/// * **SVG** – a valid file is copied directly to `{hash}.svg` /
-///   `{hash}_preview.svg` so Slint can load it natively. An invalid or empty
-///   SVG falls back to the placeholder, like the undecodable formats below.
+/// * **SVG** – a valid file is copied to `{hash}.svg` /
+///   `{hash}_preview.svg` with `currentColor` replaced by a mid-grey so
+///   alpha-mask icons remain visible on dark and light backgrounds; Slint then
+///   loads them natively. An invalid or empty SVG falls back to the
+///   placeholder, like the undecodable formats below.
 /// * **PSD, XCF, RAW, …** – a generic gradient placeholder is written as WebP
 ///   since the `image` crate cannot decode these.
 /// * **All other formats** – decoded and written as WebP (same as
@@ -414,11 +575,20 @@ pub fn store_both_thumbnails_for_file(
                 let _ = std::fs::remove_file(&preview_svg);
                 return write_placeholder_pair(&thumb_webp, &preview_webp, preview_max_dim);
             }
-            if !thumb_svg.exists() {
-                std::fs::write(&thumb_svg, &data)?;
+            let render_data = svg_bytes_with_color_fallback(&data);
+            if thumb_svg.exists() {
+                touch_modified(&thumb_svg);
+            } else {
+                write_via_temp(&thumb_svg, |file| {
+                    file.write_all(&render_data).map_err(Into::into)
+                })?;
             }
-            if !preview_svg.exists() {
-                std::fs::write(&preview_svg, &data)?;
+            if preview_svg.exists() {
+                touch_modified(&preview_svg);
+            } else {
+                write_via_temp(&preview_svg, |file| {
+                    file.write_all(&render_data).map_err(Into::into)
+                })?;
             }
             Ok(())
         }
@@ -427,6 +597,8 @@ pub fn store_both_thumbnails_for_file(
         }
         _ => {
             if thumb_webp.exists() && preview_webp.exists() {
+                touch_modified(&thumb_webp);
+                touch_modified(&preview_webp);
                 return Ok(());
             }
             let img = decode_image_file(file_path)?;
@@ -465,6 +637,18 @@ mod tests {
         assert_eq!(limits.max_image_width, Some(MAX_DECODE_DIM));
         assert_eq!(limits.max_image_height, Some(MAX_DECODE_DIM));
         assert_eq!(limits.max_alloc, Some(MAX_DECODE_ALLOC));
+    }
+
+    #[test]
+    fn decode_icon_uses_the_tighter_icon_limits() {
+        // Icon fetches run several at a time without the decode permit, so the
+        // per-icon cap is what bounds their memory.
+        let limits = icon_limits();
+        assert_eq!(limits.max_image_width, Some(MAX_ICON_DECODE_DIM));
+        assert_eq!(limits.max_image_height, Some(MAX_ICON_DECODE_DIM));
+        assert_eq!(limits.max_alloc, Some(MAX_ICON_DECODE_ALLOC));
+        assert!(decode_icon(&png_bytes(32, 32)).is_some());
+        assert!(decode_icon(b"not an image").is_none());
     }
 
     #[test]
@@ -539,7 +723,57 @@ mod tests {
         let dir = temp_dir("short_hash");
         let split = "abcdefghijklmno\u{00e9}";
         assert!(store_both_thumbnails(&dir, split, &png_bytes(2, 2), 300).is_err());
-        assert!(store_image(&dir, "", &png_bytes(2, 2)).is_err());
+        let img = decode_image(&png_bytes(2, 2)).unwrap();
+        assert!(store_image_from(&dir, "", &img).is_err());
+        assert!(store_both_thumbnails_from(&dir, split, &img, 300).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn image_files_exist_reports_both_stores() {
+        let dir = temp_dir("exists");
+        let hash = "0123456789abcdef0123";
+        let img = decode_image(&png_bytes(2, 2)).unwrap();
+        assert!(!image_files_exist(&dir, &dir, hash).unwrap());
+        store_image_from(&dir, hash, &img).unwrap();
+        assert!(
+            !image_files_exist(&dir, &dir, hash).unwrap(),
+            "thumbnails still missing"
+        );
+        store_both_thumbnails_from(&dir, hash, &img, 300).unwrap();
+        assert!(image_files_exist(&dir, &dir, hash).unwrap());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn reusing_stored_images_refreshes_mtime() {
+        let root = temp_dir("reuse");
+        let images = root.join("images");
+        let thumbs = root.join("thumbs");
+        std::fs::create_dir_all(&images).unwrap();
+        std::fs::create_dir_all(&thumbs).unwrap();
+        let hash = "0123456789abcdef0123";
+        let key = hash_key(hash).unwrap();
+        let img = decode_image(&png_bytes(2, 2)).unwrap();
+        store_image_from(&images, hash, &img).unwrap();
+        store_both_thumbnails_from(&thumbs, hash, &img, 300).unwrap();
+        let paths = [
+            images.join(format!("{key}.png")),
+            thumbs.join(format!("{key}.webp")),
+            thumbs.join(format!("{key}_preview.webp")),
+        ];
+        let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(3600);
+        for path in &paths {
+            let file = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+            file.set_times(std::fs::FileTimes::new().set_modified(old))
+                .unwrap();
+        }
+
+        assert!(image_files_exist(&images, &thumbs, hash).unwrap());
+        for path in &paths {
+            let modified = std::fs::metadata(path).unwrap().modified().unwrap();
+            assert!(modified > old, "reused {path:?} must look recent");
+        }
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

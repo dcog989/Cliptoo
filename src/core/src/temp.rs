@@ -1,10 +1,9 @@
 //! Temp-file helpers shared by the external-tool integrations.
 //!
-//! Both "compare with a diff tool" (`compare.rs`) and "send to app"
-//! (`send_to.rs`) write clip content to temp files and launch an external
-//! process that reads them. Keeping that lifecycle here avoids duplicating it.
-//! The KWin tracker script (`src/ui/src/source_app.rs`) also stages its script
-//! through [`runtime_dir`].
+//! "Send to app" (`send_to.rs`) writes clip content to a temp file and
+//! launches an external process that reads it. "Open in default app" uses the
+//! same handoff for text clips. The KWin tracker script
+//! (`src/ui/src/source_app.rs`) also stages its script through [`runtime_dir`].
 //!
 //! Handoff files are *not* deleted on a timer: a cold editor can take longer
 //! than any fixed delay to open its argument. They are left in the 0700 runtime
@@ -53,14 +52,28 @@ pub async fn ensure_runtime_dir() -> Result<PathBuf> {
     Ok(dir)
 }
 
-/// Best-effort removal of files older than [`STALE_AGE_SECS`]. A file still
-/// within its cleanup delay may be in the middle of being read by a launched
-/// tool, so only clearly orphaned files are touched.
+/// True for handoff files created by [`launch_with_temp_files`]. Other files in
+/// the runtime dir (the KWin tracker's `.previous` record) are durable state,
+/// not debris, and must survive the sweep.
+fn is_handoff_file(name: &str) -> bool {
+    // `cliptoo_compare_` covers leftovers from releases that had the dropped
+    // compare feature.
+    name.starts_with("cliptoo_compare_")
+        || name.starts_with("cliptoo_sendto_")
+        || name.starts_with("cliptoo_open_")
+}
+
+/// Best-effort removal of handoff files older than [`STALE_AGE_SECS`]. A file
+/// still within its cleanup delay may be in the middle of being read by a
+/// launched tool, so only clearly orphaned files are touched.
 async fn sweep_stale(dir: &Path) {
     let Ok(mut entries) = tokio::fs::read_dir(dir).await else {
         return;
     };
     while let Ok(Some(entry)) = entries.next_entry().await {
+        if !entry.file_name().to_str().is_some_and(is_handoff_file) {
+            continue;
+        }
         let Ok(meta) = entry.metadata().await else {
             continue;
         };
@@ -93,13 +106,13 @@ async fn write_private(path: &Path, content: &[u8]) -> std::io::Result<()> {
 ///
 /// Each `files` entry maps a filename template to its content. The template
 /// must contain `{}`, which is replaced with a shared UUID so every file of one
-/// invocation forms a recognizable set, e.g. `"cliptoo_compare_left_{}.txt"`.
+/// invocation forms a recognizable set, e.g. `"cliptoo_sendto_{}.txt"`.
 ///
 /// `spawn` receives the fully-resolved paths and is expected to launch the
 /// external process. On error the files are removed immediately; on success
 /// they are left for [`sweep_stale`], because the launched tool may take a
 /// while to open them.
-pub(crate) async fn launch_with_temp_files<F>(files: &[(&str, &[u8])], spawn: F) -> Result<()>
+pub async fn launch_with_temp_files<F>(files: &[(&str, &[u8])], spawn: F) -> Result<()>
 where
     F: FnOnce(&[PathBuf]) -> Result<()>,
 {
@@ -139,4 +152,19 @@ pub(crate) fn spawn_detached(cmd: &mut std::process::Command) -> std::io::Result
         let _ = child.wait();
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_handoff_file;
+
+    #[test]
+    fn sweep_only_targets_handoff_files() {
+        assert!(is_handoff_file("cliptoo_sendto_abc.txt"));
+        assert!(is_handoff_file("cliptoo_open_abc.html"));
+        assert!(is_handoff_file("cliptoo_compare_left_abc.txt"));
+        assert!(is_handoff_file("cliptoo_compare_right_abc.txt"));
+        assert!(!is_handoff_file("cliptoo-activewindow.previous"));
+        assert!(!is_handoff_file("cliptoo-activewindow-123.js"));
+    }
 }

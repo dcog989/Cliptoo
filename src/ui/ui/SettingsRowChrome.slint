@@ -1,0 +1,222 @@
+import { Theme } from "Theme.slint";
+import { FocusButton } from "FocusButton.slint";
+
+// Shared body text for settings values and rows.
+export component FieldValueText inherits Text {
+    color: Theme.fg-primary;
+    font-size: Theme.font-size;
+}
+
+// Fixed-width label column used by settings rows and read-only stat rows.
+export component SettingsRowLabel inherits FieldValueText {
+    in property <string> label;
+
+    width: 280px;
+    text: root.label;
+    vertical-alignment: center;
+}
+
+// Row scaffolding shared by every settings row: fixed-width label column +
+// the caller's cells, normally a single `InputBox`. `fill` lets the field take
+// the row's remaining width; otherwise cells keep their preferred size, so a
+// row can also place a trailing action after the field.
+export component SettingsRow {
+    in property <string> label;
+    in property <string> tooltip-text;
+    in property <bool> fill: false;
+
+    // No fixed height: every row's InputBox is 28px, and letting the row follow
+    // its content keeps wrapper rows and direct SettingsRow rows the same height.
+    // A height set here does not propagate through the wrapper components' roots.
+    // Fill the host row's width: as a child of a non-layout component root
+    // (the row), an implicit-size custom component would otherwise be centered
+    // at its preferred width instead of stretching across the row.
+    width: 100%;
+    // The ScrollView sizes a long layout to its minimum size; without a floor
+    // the fields shrink below their control height and overlapping rows touch.
+    min-height: Theme.control-height;
+
+    HorizontalLayout {
+        spacing: 12px;
+        // Stretch alignment lets a `fill` field consume the remaining row
+        // width (via horizontal-stretch); `start` pins hugging cells to their
+        // preferred size. A single fixed alignment can't serve both.
+        alignment: root.fill ? LayoutAlignment.stretch : LayoutAlignment.start;
+        // Keep the control at its own height; a stretched field would grow to
+        // the row height.
+        cross-axis-alignment: start;
+
+        SettingsRowLabel {
+            label: root.label;
+        }
+
+        @children
+    }
+
+    if root.tooltip-text != "": Tooltip {
+        text: @markdown("\{root.tooltip-text}");
+    }
+}
+
+// Stacked settings control: label on its own line, children full width below,
+// for grouped choices that need both columns.
+export component SettingsGroup {
+    in property <string> label;
+    in property <string> tooltip-text;
+
+    width: 100%;
+    min-height: Theme.control-height;
+
+    VerticalLayout {
+        spacing: 6px;
+        alignment: start;
+
+        SettingsRowLabel {
+            label: root.label;
+        }
+
+        @children
+    }
+
+    if root.tooltip-text != "": Tooltip {
+        text: @markdown("\{root.tooltip-text}");
+    }
+}
+
+// Read-only label/value row for the Database statistics block.
+export component StatRow {
+    in property <string> label;
+    in property <string> value;
+
+    width: 100%;
+    height: Theme.control-height-large;
+
+    HorizontalLayout {
+        spacing: 12px;
+        alignment: start;
+
+        SettingsRowLabel {
+            label: root.label;
+        }
+
+        FieldValueText {
+            text: root.value;
+            color: Theme.fg-secondary;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// Uppercase category heading that labels a group of options.
+export component SectionHeader {
+    in property <string> text;
+    in property <length> top-margin: 14px;
+
+    width: 100%;
+
+    VerticalLayout {
+        padding-top: root.top-margin;
+        padding-bottom: 4px;
+
+        Text {
+            text: root.text;
+            color: Theme.accent-primary;
+            font-size: Theme.font-size + 2px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            horizontal-alignment: left;
+        }
+    }
+}
+
+export component StepperButton inherits FocusButton {
+    in property <string> text;
+    in property <string> tooltip-text;
+    // Accessible name. The glyph alone ("−", "‹") is not descriptive.
+    in property <string> action-label: "";
+    // Optical nudge for glyphs whose ink sits below the line's optical center
+    // (guillemets ‹ ›); the math +/− glyphs need none.
+    in property <length> glyph-offset: 0px;
+
+    min-width: 24px;
+    // Fill the field's interior (28px field, minus 1px border top and bottom).
+    // The fill is inset so it cannot touch the field outline.
+    height: Theme.control-height-compact;
+    border-radius: Theme.radius-sm;
+    border-width: self.focused ? 1px : 0px;
+    border-color: Theme.accent-primary;
+    label: root.action-label != "" ? root.action-label : root.text;
+
+    Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        border-radius: 3px;
+        background: root.hovered
+            ? Theme.accent-fill.mix(Theme.bg-input, 0.45)
+            : root.focused
+            ? Theme.bg-row-hover
+            : transparent;
+        animate background { duration: Theme.anim-fast; }
+    }
+
+    Text {
+        text: root.text;
+        color: Theme.fg-primary;
+        font-size: 22px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        width: parent.width;
+        height: parent.height;
+        y: root.glyph-offset;
+    }
+
+    if root.tooltip-text != "": Tooltip {
+        text: @markdown("\{root.tooltip-text}");
+    }
+}
+
+// Shared body of the −/+ and ‹/› rows: two steppers around a value cell.
+export component StepperRowBody {
+    in property <string> leading-glyph: "−";
+    in property <string> trailing-glyph: "+";
+    // Accessible names for the two buttons.
+    in property <string> leading-label: @tr("Decrease");
+    in property <string> trailing-label: @tr("Increase");
+    in property <length> glyph-offset: 0px;
+    callback step-back();
+    callback step-forward();
+
+    out property <bool> prev-hover: prev.hovered;
+    out property <bool> next-hover: next.hovered;
+    out property <bool> prev-focused: prev.focused;
+    out property <bool> next-focused: next.focused;
+
+    HorizontalLayout {
+        padding-left: 1px;
+        padding-right: 1px;
+        spacing: 4px;
+        cross-axis-alignment: center;
+
+        prev := StepperButton {
+            text: root.leading-glyph;
+            action-label: root.leading-label;
+            glyph-offset: root.glyph-offset;
+            clicked => {
+                root.step-back();
+            }
+        }
+
+        @children
+
+        next := StepperButton {
+            text: root.trailing-glyph;
+            action-label: root.trailing-label;
+            glyph-offset: root.glyph-offset;
+            clicked => {
+                root.step-forward();
+            }
+        }
+    }
+}

@@ -25,16 +25,10 @@ pub fn strip_rtf(rtf: &str) -> String {
         match bytes[i] {
             b'{' => {
                 skip_stack.push(skip_group);
-                // Peek: if next non-space char is '\\', this is a control group.
-                let mut j = i + 1;
-                while j < bytes.len() && bytes[j] == b' ' {
-                    j += 1;
-                }
-                // Only groups *nested inside the root* count as control groups.
-                // The root `{\rtf...}` group itself starts with a backslash too;
-                // marking it as a control group would skip the whole document
-                // body and strip every real RTF payload to an empty string.
-                skip_group = depth > 0 && j < bytes.len() && bytes[j] == b'\\';
+                // Only groups *nested inside the root* that name a destination
+                // table or graphic carry no body text. Ordinary control groups
+                // such as `{\b bold}` wrap visible words and must pass through.
+                skip_group = skip_group || (depth > 0 && group_is_destination(rtf, i + 1));
                 depth += 1;
                 i += 1;
             }
@@ -132,11 +126,61 @@ pub fn strip_rtf(rtf: &str) -> String {
     // Decode once, now that every passthrough byte (including multi-byte
     // UTF-8 sequences) has been accumulated intact.
     let text = String::from_utf8_lossy(&out);
-    // Collapse runs of blank lines
-    text.lines()
-        .filter(|l| !l.trim().is_empty())
-        .collect::<Vec<_>>()
-        .join("\n")
+    super::collapse_blank_lines(&text)
+}
+
+/// Destinations (RTF control words) whose group body is metadata or binary
+/// data, not visible text. Other control-word groups hold formatted text.
+const DESTINATIONS: &[&str] = &[
+    "fonttbl",
+    "colortbl",
+    "stylesheet",
+    "info",
+    "pict",
+    "object",
+    "filetbl",
+    "revtbl",
+    "rsidtbl",
+    "listtable",
+    "listoverridetable",
+    "generator",
+    "themedata",
+    "colorschememapping",
+    "latentstyles",
+    "datastore",
+    "xmlnstbl",
+    "mmathPr",
+    "pgdsctbl",
+    "fldinst",
+    "shp",
+    "shpinst",
+    "shprslt",
+    "nonshppict",
+];
+
+/// True when the group starting at `after_open` (just past `{`) opens with a
+/// destination control word or `\*` (unknown destination).
+fn group_is_destination(rtf: &str, after_open: usize) -> bool {
+    let bytes = rtf.as_bytes();
+    let mut j = after_open;
+    while j < bytes.len() && bytes[j] == b' ' {
+        j += 1;
+    }
+    if bytes.get(j) != Some(&b'\\') {
+        return false;
+    }
+    j += 1;
+    if bytes.get(j) == Some(&b'*') {
+        return true;
+    }
+    let start = j;
+    while j < bytes.len() && bytes[j].is_ascii_alphabetic() {
+        j += 1;
+    }
+    let word = &rtf[start..j];
+    DESTINATIONS
+        .iter()
+        .any(|dest| word.eq_ignore_ascii_case(dest))
 }
 
 /// Number of bytes in the UTF-8 sequence starting with `b`.
@@ -260,5 +304,19 @@ mod tests {
     #[test]
     fn malformed_hex_escape_passes_through() {
         assert_eq!(strip_rtf(r"{\rtf1 \'zz}"), "'zz");
+    }
+
+    #[test]
+    fn keeps_text_in_formatting_groups() {
+        assert_eq!(strip_rtf(r"{\rtf1 a {\b bold} c}"), "a bold c");
+        assert_eq!(strip_rtf(r"{\rtf1 {\i italic}}"), "italic");
+    }
+
+    #[test]
+    fn skips_nested_groups_inside_destinations() {
+        assert_eq!(
+            strip_rtf(r"{\rtf1 {\info {\title Secret}}visible}"),
+            "visible"
+        );
     }
 }

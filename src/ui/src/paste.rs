@@ -3,18 +3,17 @@ use cliptoo_core::content::hash::{normalize_line_endings, sha256_u64};
 use cliptoo_core::db::models::ClipType;
 use evdev::uinput::VirtualDevice;
 use evdev::{AttributeSet, EventType, InputEvent, KeyCode};
-use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use wl_clipboard_rs::copy::{ClipboardType, MimeSource, MimeType, Options, Seat, Source};
 
-/// How long a paste-suppression hash stays valid after `insert`. Must
-/// comfortably exceed the clipboard listener's poll interval (500ms in
-/// `clipboard/listener.rs`): if the entry expires before the listener reads
-/// back our own paste, the content is re-ingested as a new clip. The multi-poll
-/// margin also covers the listener being mid-ingest of a large clip when the
-/// paste lands. A later `insert` of the same hash refreshes the deadline.
-const SUPPRESSION_TTL: Duration = Duration::from_secs(2);
+/// How long a paste-suppression group stays valid after `insert`. Must exceed
+/// the clipboard listener's 5 s `READ_TIMEOUT` (in `clipboard/listener.rs`)
+/// plus poll margin: a hung prior clipboard owner can delay the first read of
+/// our own write until that timeout fires. A later insert refreshes the
+/// deadline. Matching one hash consumes the whole group, so extra time does
+/// not keep a sibling rendition suppressed after our paste was seen.
+const SUPPRESSION_TTL: Duration = Duration::from_secs(8);
 
 /// How long to wait for the compositor to move keyboard focus off Cliptoo
 /// before injecting Ctrl+V, and the poll step used to check it.
@@ -30,42 +29,65 @@ const FOCUS_POLL_INTERVAL: Duration = Duration::from_millis(20);
 /// keeping the "don't paste into Cliptoo" check above.
 const FOCUS_SETTLE: Duration = Duration::from_millis(80);
 
+struct SuppressionGroup {
+    deadline: Instant,
+    hashes: Vec<u64>,
+}
+
 pub struct PasteSuppressionSet {
-    inner: Mutex<HashMap<u64, Instant>>,
+    inner: Mutex<Vec<SuppressionGroup>>,
 }
 
 impl PasteSuppressionSet {
     pub fn new() -> Self {
         Self {
-            inner: Mutex::new(HashMap::new()),
+            inner: Mutex::new(Vec::new()),
         }
     }
 
-    pub fn insert(&self, hash: u64) {
+    fn insert_group(&self, hashes: impl IntoIterator<Item = u64>) {
+        let hashes: Vec<u64> = hashes.into_iter().collect();
+        if hashes.is_empty() {
+            return;
+        }
         let mut guard = self.inner.lock().expect("PasteSuppressionSet lock");
         let now = Instant::now();
-        // Expired entries would otherwise only be dropped on a later lookup;
+        // Expired groups would otherwise only be dropped on a later lookup;
         // the set only ever holds the last couple of pastes.
-        guard.retain(|_, deadline| *deadline > now);
-        guard.insert(hash, now + SUPPRESSION_TTL);
+        guard.retain(|group| group.deadline > now);
+        guard.push(SuppressionGroup {
+            deadline: now + SUPPRESSION_TTL,
+            hashes,
+        });
     }
 
     pub fn check_and_remove(&self, hash: u64) -> bool {
         let mut guard = self.inner.lock().expect("PasteSuppressionSet lock");
-        guard
-            .remove(&hash)
-            .is_some_and(|deadline| deadline > Instant::now())
+        let now = Instant::now();
+        guard.retain(|group| group.deadline > now);
+        let Some(index) = guard.iter().position(|group| group.hashes.contains(&hash)) else {
+            return false;
+        };
+        guard.remove(index);
+        true
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn paste_content(
     content: &str,
     clip_type: &str,
     suppression: &PasteSuppressionSet,
     window: &slint::Weak<crate::AppWindow>,
     paste_as_plain_text: bool,
+    trim_whitespace: bool,
     keep_window_open: bool,
 ) -> Result<()> {
+    let content = if trim_whitespace {
+        content.trim()
+    } else {
+        content
+    };
     register_suppression(suppression, content, clip_type);
 
     write_content_to_clipboard(content, clip_type, !paste_as_plain_text).await?;
@@ -125,17 +147,18 @@ pub async fn paste_content(
 /// re-ingest it as a new clip. The listener polls text/rtf and text/html
 /// before text/plain, so after a rich write it re-reads the raw markup, while
 /// after a plain-text write it re-reads the stripped text. Register both
-/// hashes so either payload is recognised as our own. (For non-rich content
-/// the raw hash covers the single text/plain payload.)
+/// hashes in one group so whichever payload the listener sees consumes the
+/// whole paste. (For non-rich content the raw hash covers text/plain.)
 pub fn register_suppression(suppression: &PasteSuppressionSet, content: &str, clip_type: &str) {
-    suppression.insert(sha256_u64(&normalize_line_endings(content)));
+    let mut hashes = vec![sha256_u64(&normalize_line_endings(content))];
     if clip_type == "rtf" {
         let stripped = cliptoo_core::content::strip_rtf(content);
-        suppression.insert(sha256_u64(&normalize_line_endings(&stripped)));
+        hashes.push(sha256_u64(&normalize_line_endings(&stripped)));
     } else if clip_type == "html" {
         let stripped = cliptoo_core::content::strip_html(content);
-        suppression.insert(sha256_u64(&normalize_line_endings(&stripped)));
+        hashes.push(sha256_u64(&normalize_line_endings(&stripped)));
     }
+    suppression.insert_group(hashes);
 }
 
 /// Write a clip's payload to the regular Wayland clipboard without pasting it.
@@ -253,6 +276,7 @@ fn build_uri_list(decoded_paths: &str) -> String {
 /// the same mechanism ydotool uses, without an external binary.
 const DEVICE_NAME: &str = "cliptoo virtual keyboard";
 const VIRTUAL_DEVICE_SETTLE: Duration = Duration::from_millis(50);
+const UINPUT_RETRY_DELAY: Duration = Duration::from_secs(2);
 const KEY_STRESS_DELAY: Duration = Duration::from_millis(10);
 const PRESSED: i32 = 1;
 const RELEASED: i32 = 0;
@@ -271,16 +295,45 @@ static VIRTUAL_KEYBOARD: Mutex<Option<VirtualDevice>> = Mutex::new(None);
 /// adoption, both of which lag under load) the injected Ctrl+V is dropped and
 /// that paste fails silently — the next one succeeds, on the now-warm device.
 /// Building it at startup leaves it adopted long before any paste can happen.
-/// Failure is non-fatal: the paste path still builds it on demand.
+/// Failure is non-fatal: a background thread retries until the device is
+/// built, and a paste before then reports an error instead of injecting into
+/// a device the compositor has not adopted yet.
 pub fn init_virtual_keyboard() {
     let mut guard = VIRTUAL_KEYBOARD
         .lock()
         .expect("virtual keyboard mutex poisoned");
-    if guard.is_none() {
-        match create_virtual_keyboard() {
-            Ok(device) => *guard = Some(device),
-            Err(e) => tracing::warn!("uinput keyboard not ready ({e:#}); retrying on first paste"),
+    if guard.is_some() {
+        return;
+    }
+    match create_virtual_keyboard() {
+        Ok(device) => {
+            *guard = Some(device);
+            return;
         }
+        Err(e) => {
+            tracing::warn!("uinput keyboard not ready ({e:#}); retrying in the background");
+        }
+    }
+    drop(guard);
+    let spawned = std::thread::Builder::new()
+        .name(String::from("cliptoo-uinput-retry"))
+        .spawn(|| {
+            loop {
+                std::thread::sleep(UINPUT_RETRY_DELAY);
+                let Ok(device) = create_virtual_keyboard() else {
+                    continue;
+                };
+                let mut guard = VIRTUAL_KEYBOARD
+                    .lock()
+                    .expect("virtual keyboard mutex poisoned");
+                if guard.is_none() {
+                    *guard = Some(device);
+                }
+                break;
+            }
+        });
+    if let Err(e) = spawned {
+        tracing::warn!("failed to start uinput retry thread: {e}");
     }
 }
 
@@ -309,10 +362,9 @@ fn simulate_ctrl_v() -> Result<()> {
     let mut guard = VIRTUAL_KEYBOARD
         .lock()
         .expect("virtual keyboard mutex poisoned");
-    if guard.is_none() {
-        *guard = Some(create_virtual_keyboard()?);
-    }
-    let device = guard.as_mut().expect("just initialized above");
+    let Some(device) = guard.as_mut() else {
+        anyhow::bail!("virtual keyboard is not ready; try again");
+    };
 
     device
         .emit(&[
@@ -346,30 +398,41 @@ mod tests {
     #[test]
     fn suppression_hash_is_consumed_once() {
         let set = PasteSuppressionSet::new();
-        set.insert(7);
+        set.insert_group([7]);
         assert!(set.check_and_remove(7));
         assert!(!set.check_and_remove(7));
         assert!(!set.check_and_remove(8));
     }
 
     #[test]
-    fn html_registration_covers_raw_and_stripped_payloads() {
+    fn html_registration_consumes_both_renditions_together() {
         let raw = "<b>hello</b>";
+        let stripped = cliptoo_core::content::strip_html(raw);
+        let raw_hash = sha256_u64(&normalize_line_endings(raw));
+        let stripped_hash = sha256_u64(&normalize_line_endings(&stripped));
+
         let set = PasteSuppressionSet::new();
         register_suppression(&set, raw, "html");
-        assert!(set.check_and_remove(sha256_u64(&normalize_line_endings(raw))));
-        let stripped = cliptoo_core::content::strip_html(raw);
-        assert!(set.check_and_remove(sha256_u64(&normalize_line_endings(&stripped))));
+        assert!(set.check_and_remove(raw_hash));
+        assert!(!set.check_and_remove(stripped_hash));
+
+        let set = PasteSuppressionSet::new();
+        register_suppression(&set, raw, "html");
+        assert!(set.check_and_remove(stripped_hash));
+        assert!(!set.check_and_remove(raw_hash));
     }
 
     #[test]
-    fn rtf_registration_covers_raw_and_stripped_payloads() {
+    fn rtf_registration_consumes_both_renditions_together() {
         let raw = r"{\rtf1 hello}";
+        let stripped = cliptoo_core::content::strip_rtf(raw);
+        let raw_hash = sha256_u64(&normalize_line_endings(raw));
+        let stripped_hash = sha256_u64(&normalize_line_endings(&stripped));
+
         let set = PasteSuppressionSet::new();
         register_suppression(&set, raw, "rtf");
-        assert!(set.check_and_remove(sha256_u64(&normalize_line_endings(raw))));
-        let stripped = cliptoo_core::content::strip_rtf(raw);
-        assert!(set.check_and_remove(sha256_u64(&normalize_line_endings(&stripped))));
+        assert!(set.check_and_remove(raw_hash));
+        assert!(!set.check_and_remove(stripped_hash));
     }
 
     #[test]

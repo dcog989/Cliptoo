@@ -5,7 +5,10 @@ use std::time::Duration;
 
 use slint::ComponentHandle;
 
-use super::parse::{clean_hotkey_text, parse_blacklist, parse_send_to_apps};
+use super::parse::{
+    clamp_max_clips, clean_hotkey_text, parse_blacklist, parse_send_to_apps, parse_u32,
+    validate_hotkey,
+};
 use super::theme_apply::{apply_theme_to_windows, invalidate_image_previews, reapply_theme};
 
 /// Delay between the last edit and the settings write. Text fields commit on
@@ -43,6 +46,8 @@ pub(super) fn setup_setting_commit(
     let reapply_db = db.clone();
     let save_timer = std::rc::Rc::new(slint::Timer::default());
     let invalidate_timer = std::rc::Rc::new(slint::Timer::default());
+    let sync_send_to = std::rc::Rc::new(std::cell::Cell::new(false));
+    let sync_blacklist = std::rc::Rc::new(std::cell::Cell::new(false));
     settings_win.on_setting_changed(
         move |key: slint::SharedString, value: slint::SharedString| {
             let key = key.to_string();
@@ -50,6 +55,8 @@ pub(super) fn setup_setting_commit(
             let s_saved = s.clone();
             let p_saved = p.clone();
             let save_timer = save_timer.clone();
+            let sync_send_to = sync_send_to.clone();
+            let sync_blacklist = sync_blacklist.clone();
             let mut s = s.borrow_mut();
 
             match key.as_str() {
@@ -57,11 +64,29 @@ pub(super) fn setup_setting_commit(
                     // No trim: clean_hotkey_text keeps a trailing `+` as the
                     // plus key (Ctrl++ = Ctrl + the plus key) and drops a
                     // dangling separator itself.
-                    let cleaned = clean_hotkey_text(&value);
+                    let cleaned = match validate_hotkey(&value) {
+                        Ok(cleaned) => cleaned,
+                        Err(cleaned) => {
+                            tracing::warn!(
+                                "settings: hotkey '{cleaned}' has no bindable key; keeping the previous one"
+                            );
+                            if let Some(win) = sw.upgrade() {
+                                win.global::<crate::SettingsValues>()
+                                    .set_s_hotkey(clean_hotkey_text(s.hotkey.as_str()).into());
+                                let message = win
+                                    .global::<crate::Translations>()
+                                    .get_err_hotkey_invalid();
+                                super::show_toast_now(&win, message.as_str(), "error");
+                            }
+                            drop(s);
+                            return;
+                        }
+                    };
                     s.hotkey = cleaned.clone();
                     if let Some(win) = sw.upgrade() {
                         win.global::<crate::SettingsValues>()
                             .set_s_hotkey(cleaned.into());
+                        super::clear_hotkey_error(&win);
                     }
                     let _ = hotkey_tx.send(s.hotkey.clone());
                 }
@@ -101,7 +126,7 @@ pub(super) fn setup_setting_commit(
                     reapply_theme(
                         &settings_ui,
                         &sw,
-                        &s,
+                        &s_saved,
                         favicons_dir.clone(),
                         &reapply_db,
                         fillers.clone(),
@@ -119,19 +144,12 @@ pub(super) fn setup_setting_commit(
                         s.font_size = v;
                         apply_theme_to_windows(&settings_ui, &sw, |t| {
                             t.set_clip_list_font_size(v as f32);
+                            t.set_preview_font_size(v as f32);
                             // Rows must grow with the text or the larger font
                             // is clipped by the fixed padding mode.
                             t.set_row_height(
                                 crate::positioning::row_height(padding.as_str(), v) as f32
                             );
-                        });
-                    }
-                }
-                "preview_font_size" => {
-                    if let Ok(v) = value.parse::<f64>() {
-                        s.preview_font_size = v;
-                        apply_theme_to_windows(&settings_ui, &sw, |t| {
-                            t.set_preview_font_size(v as f32);
                         });
                     }
                 }
@@ -145,15 +163,33 @@ pub(super) fn setup_setting_commit(
                     });
                 }
                 "hover_preview_delay" => {
-                    if let Ok(ms) = value.parse::<u32>() {
+                    if let Some(ms) = parse_u32(&value) {
                         s.hover_preview_delay = ms;
                         apply_theme_to_windows(&settings_ui, &sw, |t| {
                             t.set_hover_preview_delay(ms as i64);
                         });
                     }
                 }
+                "hover_action_preview"
+                | "hover_action_paste_plain"
+                | "hover_action_bookmark"
+                | "hover_action_delete"
+                | "hover_action_open_default" => {
+                    let enabled = value == "true";
+                    match key.as_str() {
+                        "hover_action_preview" => s.hover_action_preview = enabled,
+                        "hover_action_paste_plain" => s.hover_action_paste_plain = enabled,
+                        "hover_action_bookmark" => s.hover_action_bookmark = enabled,
+                        "hover_action_delete" => s.hover_action_delete = enabled,
+                        "hover_action_open_default" => s.hover_action_open_default = enabled,
+                        _ => {}
+                    }
+                    if let Some(ui) = settings_ui.upgrade() {
+                        ui.set_hover_actions(super::hover_actions(&s));
+                    }
+                }
                 "hover_image_preview_size" => {
-                    if let Ok(v) = value.parse::<u32>() {
+                    if let Some(v) = parse_u32(&value) {
                         s.hover_image_preview_size = v;
                         // The clipboard listener reads this shared value per
                         // thumbnail generation, and the preview window's Theme
@@ -184,19 +220,34 @@ pub(super) fn setup_setting_commit(
                     });
                 }
                 "paste_as_plain_text" => s.paste_as_plain_text = value == "true",
+                "trim_whitespace_on_paste" => s.trim_whitespace_on_paste = value == "true",
                 "paste_moves_to_top" => s.paste_moves_clip_to_top = value == "true",
-                "compare_tool_path" => s.compare_tool_path = value.clone(),
+                "fetch_favicons" => {
+                    let enabled = value == "true";
+                    s.fetch_favicons = enabled;
+                    crate::favicon::set_fetch_enabled(enabled);
+                    if let Some(ui) = settings_ui.upgrade() {
+                        crate::thumbnail_cache::reload_favicons(&ui, &favicons_dir);
+                        if enabled {
+                            crate::favicon::check_pending_favicons(
+                                &ui,
+                                &reapply_db,
+                                &favicons_dir,
+                            );
+                        }
+                    }
+                }
                 "send_to_apps" => s.send_to_apps = parse_send_to_apps(&value),
                 "blacklisted_apps" => s.blacklisted_apps = parse_blacklist(&value),
                 "max_clips" => {
-                    if let Ok(v) = value.parse::<u32>() {
+                    if let Some(v) = clamp_max_clips(&value) {
                         // Retention ceiling the settings page offers; the clip
                         // list pages through whatever is kept.
-                        s.max_clips = v.min(cliptoo_core::db::queries::SEARCH_RESULT_LIMIT as u32);
+                        s.max_clips = v;
                     }
                 }
                 "max_age_days" => {
-                    if let Ok(v) = value.parse::<u32>() {
+                    if let Some(v) = parse_u32(&value) {
                         s.max_age_days = v;
                     }
                 }
@@ -210,6 +261,12 @@ pub(super) fn setup_setting_commit(
                     max_clips: s.max_clips,
                     max_age_days: s.max_age_days,
                 });
+            }
+            if key == "send_to_apps" {
+                sync_send_to.set(true);
+            }
+            if key == "blacklisted_apps" {
+                sync_blacklist.set(true);
             }
 
             // Coalesce text-field edits: a write per keystroke serialized the
@@ -227,7 +284,9 @@ pub(super) fn setup_setting_commit(
                     // Apply the text-field side effects only after the edits
                     // settle: per keystroke, a half-typed list was pushed to
                     // the context menu and the live app blacklist.
-                    if let Some(ui) = live_ui.upgrade() {
+                    if sync_send_to.replace(false)
+                        && let Some(ui) = live_ui.upgrade()
+                    {
                         let names: Vec<slint::SharedString> = snapshot
                             .send_to_apps
                             .iter()
@@ -237,10 +296,12 @@ pub(super) fn setup_setting_commit(
                             std::rc::Rc::new(slint::VecModel::from(names)).into(),
                         );
                     }
-                    *live_blacklist
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-                        snapshot.blacklisted_apps.clone();
+                    if sync_blacklist.replace(false) {
+                        *live_blacklist
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner()) =
+                            snapshot.blacklisted_apps.clone();
+                    }
                 },
             );
         },

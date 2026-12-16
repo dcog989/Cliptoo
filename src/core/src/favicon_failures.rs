@@ -32,8 +32,7 @@ pub fn path(favicons_dir: &Path) -> PathBuf {
         .join(FAVICON_FAILURES_FILE)
 }
 
-/// Read the per-clip failure counts, as `clip_id -> failures`.
-pub fn load(favicons_dir: &Path) -> HashMap<i64, u32> {
+fn load_unlocked(favicons_dir: &Path) -> HashMap<i64, u32> {
     let Ok(raw) = std::fs::read_to_string(path(favicons_dir)) else {
         return HashMap::new();
     };
@@ -43,6 +42,14 @@ pub fn load(favicons_dir: &Path) -> HashMap<i64, u32> {
         .collect()
 }
 
+/// Read the per-clip failure counts, as `clip_id -> failures`.
+pub fn load(favicons_dir: &Path) -> HashMap<i64, u32> {
+    let _guard = ledger_lock()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    load_unlocked(favicons_dir)
+}
+
 fn save(favicons_dir: &Path, failures: &HashMap<i64, u32>) {
     let mut ids: Vec<_> = failures.keys().copied().collect();
     ids.sort_unstable();
@@ -50,7 +57,13 @@ fn save(favicons_dir: &Path, failures: &HashMap<i64, u32>) {
     for id in ids {
         out.push_str(&format!("{id}:{}\n", failures[&id]));
     }
-    let _ = std::fs::write(path(favicons_dir), out);
+    let path = path(favicons_dir);
+    let tmp = path.with_extension("tmp");
+    if std::fs::write(&tmp, out).is_ok() {
+        let _ = std::fs::rename(&tmp, &path);
+    } else {
+        let _ = std::fs::remove_file(&tmp);
+    }
 }
 
 /// Record one batch of fetch outcomes: a success clears the clip's count, a
@@ -63,7 +76,7 @@ pub fn record(favicons_dir: &Path, outcomes: &[(i64, bool)]) {
     let _guard = ledger_lock()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let mut failures = load(favicons_dir);
+    let mut failures = load_unlocked(favicons_dir);
     for &(clip_id, fetched) in outcomes {
         if fetched {
             failures.remove(&clip_id);
@@ -86,7 +99,7 @@ pub fn prune(favicons_dir: &Path, live_ids: &HashSet<i64>) {
     let _guard = ledger_lock()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let mut failures = load(favicons_dir);
+    let mut failures = load_unlocked(favicons_dir);
     let before = failures.len();
     failures.retain(|id, _| live_ids.contains(id));
     if failures.len() != before {
@@ -97,6 +110,9 @@ pub fn prune(favicons_dir: &Path, live_ids: &HashSet<i64>) {
 /// Forget every count. Called by the "Clear caches" maintenance action so a
 /// cache clear also re-allows favicon retries.
 pub fn reset_all(favicons_dir: &Path) {
+    let _guard = ledger_lock()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let _ = std::fs::remove_file(path(favicons_dir));
 }
 
@@ -152,6 +168,10 @@ mod tests {
         let failures = load(&fav_dir);
         assert!(!failures.contains_key(&1), "success clears the count");
         assert_eq!(failures.get(&2), Some(&2));
+        assert!(
+            !dir.join("favicon_failures.tmp").exists(),
+            "atomic save removes its temp file"
+        );
 
         std::fs::remove_dir_all(&dir).unwrap();
     }

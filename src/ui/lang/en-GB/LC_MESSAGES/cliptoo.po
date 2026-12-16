@@ -1,0 +1,306 @@
+# English (United Kingdom) (en-GB) — Cliptoo
+# Regional spelling overrides for the international English baseline.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: cliptoo 2.24.4\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-15 00:00+0000\n"
+"PO-Revision-Date: 2026-12-15 00:00+0000\n"
+"Last-Translator: \n"
+"Language-Team: English (United Kingdom)\n"
+"Language: en-GB\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: src/ui/ui/AboutWindow.slint
+msgctxt "AboutWindow"
+msgid "Cliptoo © since 2025. GPL-3.0 License."
+msgstr "Cliptoo © since 2025. GPL-3.0 Licence."
+
+#: src/ui/ui/ClipTypes.slint
+msgctxt "ClipTypeMap"
+msgid "Color"
+msgstr "Colour"
+
+#: src/ui/ui/FormatMenu.slint
+msgctxt "FormatMenu"
+msgid "Capitalize words"
+msgstr "Capitalise words"
+
+#: src/ui/ui/FormatMenu.slint
+msgctxt "FormatMenu"
+msgid "Normalize line endings"
+msgstr "Normalise line endings"
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Accent color"
+msgstr "Accent colour"
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Color code clip types"
+msgstr "Colour code clip types"
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Color used for highlights, selections, and focus outlines"
+msgstr "Colour used for highlights, selections, and focus outlines"
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Colorise each clip type a different hue"
+msgstr "Colourise each clip type a different hue"
+
+#: src/ui/ui/Translations.slint
+msgctxt "Translations"
+msgid "Cliptoo accent color"
+msgstr "Cliptoo accent colour"
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Paste clip"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Preview clip"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Edit clip"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Copy clip"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Paste as plain text"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Paste as rich text"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Bookmark"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Delete clip"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Open in default app"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Move to top"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Move to bottom"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Move up one"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Move down one"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Merge selected clips"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Select all clips"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Decode QR"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "UPPER CASE"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "lower case"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Capitalize words"
+msgstr "Capitalise words"
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Sentence case"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "iNVERT cASE"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "kebab-case"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "snake_case"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "camelCase"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "De-slug"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Trim whitespace"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Remove line breaks"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Normalize line endings"
+msgstr "Normalise line endings"
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Add timestamp"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Open filter grid"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Open Settings"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Open clip menu"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Global"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Clip actions"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Format"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Window"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutActionRow"
+msgid "Press shortcut…"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutActionRow"
+msgid "Unassigned"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutActionRow"
+msgid "Clear"
+msgstr ""
+
+#: src/ui/ui/Translations.slint
+msgctxt "Translations"
+msgid "Could not use this shortcut. Use Ctrl, Alt, or Meta with a letter, or use a function key."
+msgstr ""
+
+#: src/ui/ui/Translations.slint
+msgctxt "Translations"
+msgid "Could not use this shortcut. It is already assigned to another action."
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Toggle selection"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Jump to first / last clip"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Select range"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Move through filter grid"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Clear search, then close"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Move search caret"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Type to search"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Cancel (press twice)"
+msgstr ""

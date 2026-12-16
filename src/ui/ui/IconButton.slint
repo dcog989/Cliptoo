@@ -1,0 +1,43 @@
+// IconButton.slint — 32px square icon button shared by the toolbar and
+// settings header. Inherits FocusButton's focus/activation contract and owns
+// the hover/focus surface and active accent fill.
+
+import { Theme } from "Theme.slint";
+import { FocusButton } from "FocusButton.slint";
+
+export component IconButton inherits FocusButton {
+    in property <image> icon;
+    // Selected/toggled state: accent fill and accent foreground.
+    in property <bool> active: false;
+    in property <length> icon-size: 20px;
+    // Flat toolbar buttons outline only on keyboard focus, not hover.
+    in property <bool> hover-feedback: true;
+    property <bool> hot: root.hover-feedback && self.hovered && !root.active;
+
+    horizontal-stretch: 0;
+    width: Theme.control-height-large;
+    height: Theme.control-height-large;
+    border-radius: Theme.radius-lg;
+    background: root.active
+        ? Theme.accent-fill
+        : root.hot || (root.hover-feedback && self.focused)
+        ? Theme.bg-row-hover
+        : Theme.bg-input;
+    border-width: 1px;
+    border-color: self.focused
+        ? Theme.accent-primary
+        : root.hot
+        ? Theme.border-subtle
+        : transparent;
+    animate background { duration: Theme.anim-fast; }
+    animate border-color { duration: Theme.anim-fast; }
+
+    Image {
+        source: root.icon;
+        width: root.icon-size;
+        height: root.icon-size;
+        x: (parent.width - root.icon-size) / 2;
+        y: (parent.height - root.icon-size) / 2;
+        colorize: root.active ? Theme.accent-fg : Theme.fg-secondary;
+    }
+}

@@ -20,8 +20,27 @@ pub fn strip_html(html: &str) -> String {
     let mut block_stack: Vec<bool> = Vec::new();
 
     while i < bytes.len() {
+        if let Some(open) = in_skipped_block {
+            // Look only for the closing tag: `<` inside a script/style body
+            // (e.g. `a<b`) is code, not markup.
+            match find_close_tag(html, i, open) {
+                Some(after) => {
+                    i = after;
+                    in_skipped_block = None;
+                    continue;
+                }
+                None => break,
+            }
+        }
         if is_tag_start_at(bytes, i) {
             let start = i;
+            // Comments end at `-->`, not the first `>`, and their content is
+            // not an element tag with attribute quotes.
+            if let Some(comment) = html[start..].strip_prefix("<!--") {
+                let end = comment.find("-->").map(|rel| start + 4 + rel + 3);
+                i = end.unwrap_or(bytes.len());
+                continue;
+            }
             let mut j = i + 1;
             // A `>` inside a quoted attribute value (e.g. `title="2 > 1"`) does
             // not end the tag; only an unquoted `>` does.
@@ -47,12 +66,7 @@ pub fn strip_html(html: &str) -> String {
             let name = tag_name(tag);
             let closing = tag.as_bytes().get(1) == Some(&b'/');
 
-            if let Some(open) = in_skipped_block {
-                if closing && name.eq_ignore_ascii_case(open) {
-                    in_skipped_block = None;
-                }
-                // Everything inside the block is dropped.
-            } else if !closing
+            if !closing
                 && (name.eq_ignore_ascii_case("script") || name.eq_ignore_ascii_case("style"))
             {
                 in_skipped_block = Some(name);
@@ -90,7 +104,7 @@ pub fn strip_html(html: &str) -> String {
         i += c.len_utf8();
     }
 
-    collapse_blank_lines(&decode_entities(&out))
+    super::collapse_blank_lines(&decode_entities(&out))
 }
 
 /// Block elements whose close tag ends the line. Nested block elements
@@ -209,6 +223,30 @@ fn is_tag_start_at(bytes: &[u8], i: usize) -> bool {
     bytes[i] == b'<' && bytes.get(i + 1).is_some_and(is_tag_lead)
 }
 
+/// Return the index just past the matching `</name...>` close tag, or `None`
+/// when the block is never closed.
+fn find_close_tag(html: &str, from: usize, name: &str) -> Option<usize> {
+    let bytes = html.as_bytes();
+    let name = name.as_bytes();
+    let mut i = from;
+    while i + 2 + name.len() <= bytes.len() {
+        if bytes[i] == b'<'
+            && bytes[i + 1] == b'/'
+            && bytes[i + 2..i + 2 + name.len()].eq_ignore_ascii_case(name)
+            && bytes
+                .get(i + 2 + name.len())
+                .is_some_and(|&b| b == b'>' || b == b'/' || b.is_ascii_whitespace())
+        {
+            return bytes[i..]
+                .iter()
+                .position(|&b| b == b'>')
+                .map(|rel| i + rel + 1);
+        }
+        i += 1;
+    }
+    None
+}
+
 fn is_tag_lead(b: &u8) -> bool {
     b.is_ascii_alphabetic() || *b == b'/' || *b == b'!' || *b == b'?'
 }
@@ -295,15 +333,6 @@ fn decode_entity(entity: &str) -> Option<char> {
     }
 }
 
-/// Collapse runs of blank lines, matching the RTF stripper's output shape so
-/// both rich formats produce the same preview style.
-fn collapse_blank_lines(s: &str) -> String {
-    s.lines()
-        .filter(|l| !l.trim().is_empty())
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 #[cfg(test)]
 mod tests {
     use super::{MAX_ENTITY_LEN, strip_html};
@@ -360,6 +389,17 @@ mod tests {
             strip_html("<p>a</p><script>if (a < b) { x(); }</script><style>.x { }</style><p>b</p>"),
             "a\nb"
         );
+    }
+
+    #[test]
+    fn comments_are_scanned_to_their_end_marker() {
+        assert_eq!(strip_html("<!-- a > b --><p>hi</p>"), "hi");
+        assert_eq!(strip_html("<!-- don't --><p>hi</p>"), "hi");
+    }
+
+    #[test]
+    fn script_body_less_than_does_not_swallow_close_tag() {
+        assert_eq!(strip_html("<script>if (a<b) x();</script><p>hi</p>"), "hi");
     }
 
     #[test]

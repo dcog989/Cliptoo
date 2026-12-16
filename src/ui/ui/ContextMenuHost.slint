@@ -8,15 +8,21 @@
 
 import { ContextMenu } from "ContextMenu.slint";
 import { FormatMenu } from "FormatMenu.slint";
+import { ListNav } from "ListNav.slint";
 import { MenuRow } from "MenuRow.slint";
+import { MenuSurface } from "MenuSurface.slint";
+import { PopupFocusScope } from "PopupFocusScope.slint";
 import { Theme } from "Theme.slint";
 
 export component ContextMenuHost {
     // Populated by Rust from settings.send_to_apps, and rebuilt when that
     // setting changes.
     in property <[string]> send-to-apps: [];
-    in property <length> window-width: 0px;
-    in property <length> window-height: 0px;
+    // Available screen area relative to the main window's top-left corner.
+    in property <length> screen-left: 0px;
+    in property <length> screen-top: 0px;
+    in property <length> screen-width: 0px;
+    in property <length> screen-height: 0px;
     // Set by AppWindow just before open-at: true when the right-click landed
     // inside the multi-selection.
     in property <bool> multi-selection: false;
@@ -24,8 +30,8 @@ export component ContextMenuHost {
     // Read-only for AppWindow: reflects whether the main menu is open.
     out property <bool> popup-open: main-popup.is-open;
 
-    callback preview-requested(int, float, float);  // id, x, y in logical px
-    callback edit-clip(int);
+    callback preview-edit(int);  // id (opens the Preview window)
+    callback open-in-default-app(int);
     callback decode-qr(int);
     callback transform-clip(int, string);
     callback paste-clip(int);              // default paste for plain text clips
@@ -35,7 +41,7 @@ export component ContextMenuHost {
     callback move-to-bottom(int);
     callback move-up-one(int);
     callback move-down-one(int);
-    callback send-to-clip(int, string);    // id, app name
+    callback send-to-clip(int, int);       // id, app index
     callback delete-clip(int);
     callback delete-selection();           // multi-selection: delete every selected clip
     callback merge-selection();            // multi-selection: merge into one clip
@@ -52,6 +58,8 @@ export component ContextMenuHost {
     // Main menu geometry mirrored out of the popup; the flyouts position
     // themselves from it.
     property <length> main-w: 0px;
+    property <length> main-x: 0px;
+    property <length> main-y: 0px;
     property <length> format-row-y: 0px;
     property <length> send-row-y: 0px;
     // The flyouts are separate native windows, so fractional display scaling
@@ -59,7 +67,8 @@ export component ContextMenuHost {
     // Overlap by the border width to hide the seam.
     property <length> flyout-overlap: 1px;
     // Armed by each show function just before its popup.show(); that popup's
-    // focus-timer consumes its own flag once its key-handling scope has focus.
+    // PopupFocusScope consumes its own flag once its key-handling scope has
+    // focus.
     in-out property <bool> main-focus-armed: false;
     in-out property <bool> format-focus-armed: false;
     in-out property <bool> send-focus-armed: false;
@@ -89,32 +98,56 @@ export component ContextMenuHost {
     }
 
     function send-move-selection(delta: int) {
-        if (root.send-row-count() == 0) {
-            return;
-        }
-        let next = root.send-selected + delta;
-        if (next < 0) {
-            root.send-selected = root.send-row-count() - 1;
-        } else if (next >= root.send-row-count()) {
-            root.send-selected = 0;
-        } else {
-            root.send-selected = next;
-        }
+        root.send-selected = ListNav.move(root.send-selected, delta, root.send-row-count());
     }
 
     function send-activate-selected() {
         if (root.send-selected >= 0 && root.send-selected < root.send-row-count()) {
-            root.send-to-clip(root.ctx-clip-id, root.send-to-apps[root.send-selected]);
+            root.send-to-clip(root.ctx-clip-id, root.send-selected);
             root.close-all();
         }
+    }
+
+    // Keep menus and flyouts inside the screen's available area, which can
+    // extend past the main window (and below it when the menu is taller).
+    property <length> edge-margin: 4px;
+
+    pure function clamp-x(anchor: length, width: length) -> length {
+        let min-x = root.screen-left + root.edge-margin;
+        let max-x = Math.max(min-x, root.screen-left + root.screen-width - width - root.edge-margin);
+        return Math.max(min-x, Math.min(anchor, max-x));
+    }
+
+    pure function clamp-y(anchor: length, height: length) -> length {
+        let min-y = root.screen-top + root.edge-margin;
+        let max-y = Math.max(min-y, root.screen-top + root.screen-height - height - root.edge-margin);
+        return Math.max(min-y, Math.min(anchor, max-y));
+    }
+
+    // Place a flyout beside the main menu, preferring the right side whenever
+    // the screen has room, otherwise flipping left, and clamping on screen.
+    pure function flyout-x(width: length) -> length {
+        let min-x = root.screen-left + root.edge-margin;
+        let max-x = Math.max(min-x, root.screen-left + root.screen-width - width - root.edge-margin);
+        let right = root.main-x + root.main-w - root.flyout-overlap;
+        let left = root.main-x - width + root.flyout-overlap;
+        let wanted = right <= max-x ? right : left;
+        return Math.max(min-x, Math.min(wanted, max-x)) - root.main-x;
+    }
+
+    pure function flyout-y(anchor-y: length, height: length) -> length {
+        let min-y = root.screen-top + root.edge-margin;
+        let max-y = Math.max(min-y, root.screen-top + root.screen-height - height - root.edge-margin);
+        let wanted = root.main-y + anchor-y - Theme.menu-padding;
+        return Math.max(min-y, Math.min(wanted, max-y)) - root.main-y;
     }
 
     main-popup := PopupWindow {
         // Inside clicks must not dismiss: Delete arms on the first one and
         // needs the second. Outside clicks and ESC still close.
         close-policy: PopupClosePolicy.close-on-click-outside;
-        x: Math.max(0px, Math.min(root.ctx-menu-x, root.window-width - (main-menu.menu-width + 4px)));
-        y: Math.max(0px, Math.min(root.ctx-menu-anchor-y, root.window-height - main-menu.menu-height));
+        x: root.clamp-x(root.ctx-menu-x, main-menu.menu-width);
+        y: root.clamp-y(root.ctx-menu-anchor-y, main-menu.menu-height);
         width: main-menu.menu-width;
         height: main-menu.menu-height;
 
@@ -129,42 +162,49 @@ export component ContextMenuHost {
             }
         }
 
-        esc-scope := FocusScope {
-            width: 100%;
-            height: 100%;
-            focus-on-click: false;
-            key-pressed(e) => {
-                if (e.text == Key.Escape) {
-                    root.close-all();
-                    return accept;
-                }
+        esc-scope := PopupFocusScope {
+            focus-armed <=> root.main-focus-armed;
+            escape-pressed => {
+                root.close-all();
+            }
+            armed => {
+                main-menu.selected = -1;
+                main-menu.delete-armed = false;
+                // Mirror the geometry the flyouts position themselves from.
+                root.main-w = main-menu.menu-width;
+                root.main-x = root.clamp-x(root.ctx-menu-x, main-menu.menu-width);
+                root.main-y = root.clamp-y(root.ctx-menu-anchor-y, main-menu.menu-height);
+                root.format-row-y = main-menu.format-anchor-y;
+                root.send-row-y = main-menu.send-anchor-y;
+            }
+            key-handled(e) => {
                 if (e.text == Key.RightArrow) {
                     if (main-menu.open-selected-submenu()) {
-                        return accept;
+                        return true;
                     }
-                    return reject;
+                    return false;
                 }
                 if (e.text == Key.UpArrow) {
                     main-menu.move-selection(-1);
-                    return accept;
+                    return true;
                 }
                 if (e.text == Key.DownArrow) {
                     main-menu.move-selection(1);
-                    return accept;
+                    return true;
                 }
                 if (e.text == Key.Home) {
                     main-menu.select-first();
-                    return accept;
+                    return true;
                 }
                 if (e.text == Key.End) {
                     main-menu.select-last();
-                    return accept;
+                    return true;
                 }
                 if (e.text == Key.Return) {
                     main-menu.activate-selected();
-                    return accept;
+                    return true;
                 }
-                reject
+                return false;
             }
 
             // Solid fill for the area under the menu; rounded so it cannot
@@ -185,15 +225,12 @@ export component ContextMenuHost {
                 send-to-apps: root.send-to-apps;
                 multi-selection: root.multi-selection;
 
-                preview => {
-                    // Anchor at the clip's row, not the menu: the menu is
-                    // clamped upward near the window bottom and would open the
-                    // preview away from the row that is being previewed.
-                    root.preview-requested(root.ctx-clip-id, root.ctx-menu-x / 1px, root.ctx-menu-anchor-y / 1px);
+                preview-edit => {
+                    root.preview-edit(root.ctx-clip-id);
                     root.close-all();
                 }
-                edit => {
-                    root.edit-clip(root.ctx-clip-id);
+                open-default => {
+                    root.open-in-default-app(root.ctx-clip-id);
                     root.close-all();
                 }
                 decode-qr => {
@@ -265,48 +302,48 @@ export component ContextMenuHost {
         // ── Format flyout ───────────────────────────────────────────────────
         format-flyout := PopupWindow {
             close-policy: PopupClosePolicy.close-on-click-outside;
-            x: root.main-w - root.flyout-overlap;
+            x: root.flyout-x(fmt-menu.menu-width);
             // The anchor is the row's offset inside the main menu; the flyout's
             // own top padding would otherwise push its first row that far down.
-            y: root.format-row-y - Theme.menu-padding;
+            y: root.flyout-y(root.format-row-y, fmt-menu.menu-height);
             width: fmt-menu.menu-width;
             height: fmt-menu.menu-height;
 
-            fmt-esc-scope := FocusScope {
-                width: 100%;
-                height: 100%;
-                focus-on-click: false;
-                key-pressed(e) => {
-                    if (e.text == Key.Escape) {
-                        root.close-all();
-                        return accept;
-                    }
+            fmt-esc-scope := PopupFocusScope {
+                focus-armed <=> root.format-focus-armed;
+                escape-pressed => {
+                    root.close-all();
+                }
+                armed => {
+                    fmt-menu.selected = -1;
+                }
+                key-handled(e) => {
                     if (e.text == Key.UpArrow) {
                         fmt-menu.move-selection(-1);
-                        return accept;
+                        return true;
                     }
                     if (e.text == Key.DownArrow) {
                         fmt-menu.move-selection(1);
-                        return accept;
+                        return true;
                     }
                     if (e.text == Key.Home) {
                         fmt-menu.select-first();
-                        return accept;
+                        return true;
                     }
                     if (e.text == Key.End) {
                         fmt-menu.select-last();
-                        return accept;
+                        return true;
                     }
                     if (e.text == Key.LeftArrow) {
                         format-flyout.close();
                         root.main-focus-armed = true;
-                        return accept;
+                        return true;
                     }
                     if (e.text == Key.Return) {
                         fmt-menu.activate-selected();
-                        return accept;
+                        return true;
                     }
-                    reject
+                    return false;
                 }
 
                 Rectangle {
@@ -326,63 +363,53 @@ export component ContextMenuHost {
                     }
                 }
             }
-
-            format-focus-timer := Timer {
-                interval: 1ms;
-                running: root.format-focus-armed;
-                triggered() => {
-                    fmt-esc-scope.focus();
-                    fmt-menu.selected = -1;
-                    root.format-focus-armed = false;
-                }
-            }
         }
 
         // ── Send To flyout ──────────────────────────────────────────────────
         send-flyout := PopupWindow {
             close-policy: PopupClosePolicy.close-on-click-outside;
-            x: root.main-w - root.flyout-overlap;
+            x: root.flyout-x(send-menu-root.preferred-width);
             // Same offset as the Format flyout: align the first row, not the
             // boxes' top edges.
-            y: root.send-row-y - Theme.menu-padding;
+            y: root.flyout-y(root.send-row-y, send-menu-root.preferred-height);
             width: send-menu-root.preferred-width;
             height: send-menu-root.preferred-height;
 
-            send-esc-scope := FocusScope {
-                width: 100%;
-                height: 100%;
-                focus-on-click: false;
-                key-pressed(e) => {
-                    if (e.text == Key.Escape) {
-                        root.close-all();
-                        return accept;
-                    }
+            send-esc-scope := PopupFocusScope {
+                focus-armed <=> root.send-focus-armed;
+                escape-pressed => {
+                    root.close-all();
+                }
+                armed => {
+                    root.send-selected = -1;
+                }
+                key-handled(e) => {
                     if (e.text == Key.UpArrow) {
                         root.send-move-selection(-1);
-                        return accept;
+                        return true;
                     }
                     if (e.text == Key.DownArrow) {
                         root.send-move-selection(1);
-                        return accept;
+                        return true;
                     }
                     if (e.text == Key.Home) {
                         root.send-selected = 0;
-                        return accept;
+                        return true;
                     }
                     if (e.text == Key.End) {
                         root.send-selected = root.send-row-count() - 1;
-                        return accept;
+                        return true;
                     }
                     if (e.text == Key.LeftArrow) {
                         send-flyout.close();
                         root.main-focus-armed = true;
-                        return accept;
+                        return true;
                     }
                     if (e.text == Key.Return) {
                         root.send-activate-selected();
-                        return accept;
+                        return true;
                     }
-                    reject
+                    return false;
                 }
 
                 Rectangle {
@@ -392,15 +419,7 @@ export component ContextMenuHost {
                     background: Theme.bg-header;
                 }
 
-                send-menu-root := Rectangle {
-                    border-radius: Theme.border-radius;
-                    background: Theme.bg-header;
-                    border-width: 1px;
-                    border-color: Theme.border-subtle;
-                    drop-shadow-blur: 12px;
-                    drop-shadow-color: Theme.shadow;
-                    drop-shadow-offset-y: 4px;
-
+                send-menu-root := MenuSurface {
                     VerticalLayout {
                         alignment: start;
                         padding: 4px;
@@ -410,35 +429,12 @@ export component ContextMenuHost {
                             label: app-name;
                             selected: root.send-selected == idx;
                             clicked => {
-                                root.send-to-clip(root.ctx-clip-id, app-name);
+                                root.send-to-clip(root.ctx-clip-id, idx);
                                 root.close-all();
                             }
                         }
                     }
                 }
-            }
-
-            send-focus-timer := Timer {
-                interval: 1ms;
-                running: root.send-focus-armed;
-                triggered() => {
-                    send-esc-scope.focus();
-                    root.send-selected = -1;
-                    root.send-focus-armed = false;
-                }
-            }
-        }
-
-        focus-timer := Timer {
-            interval: 1ms;
-            running: root.main-focus-armed;
-            triggered() => {
-                esc-scope.focus();
-                // Mirror the geometry the flyouts position themselves from.
-                root.main-w = main-menu.menu-width;
-                root.format-row-y = main-menu.format-anchor-y;
-                root.send-row-y = main-menu.send-anchor-y;
-                root.main-focus-armed = false;
             }
         }
     }

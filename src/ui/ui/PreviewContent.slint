@@ -1,0 +1,195 @@
+// PreviewContent.slint — rich preview content shown by the single
+// Preview window's Preview mode.
+import { Theme } from "Theme.slint";
+import { ScrollArea } from "ScrollArea.slint";
+
+// Base typography for every preview line so branches only override colour,
+// size, alignment, wrapping or overflow.
+component PreviewText inherits Text {
+    font-family: Theme.font-family;
+    font-size: Theme.preview-font-size;
+    color: Theme.fg-primary;
+}
+
+export component PreviewContent inherits Rectangle {
+    // Fills the available pane supplied by the Preview window. The caller
+    // passes the dimensions to avoid a parent-size binding loop.
+    in property <length> available-width: 0px;
+    in property <length> available-height: 0px;
+    in property <string> preview-clip-type: "text";
+    in property <string> preview-text: "";
+    in property <color> preview-color: #888888;
+    in property <color> preview-text-color: #ffffff;
+    in property <image> preview-image;
+    in property <int> preview-image-natural-width: 0;
+    in property <int> preview-image-natural-height: 0;
+    in property <image> preview-favicon;
+    in property <string> preview-web-title: "";
+    in property <string> preview-file-info: "";
+
+    // Clip types whose popup is the path line plus the size/last-modified
+    // line. Images and text documents have their own layouts; folders share
+    // this one, and it covers the copied files with no previewable content.
+    private property <bool> shows-file-info: root.preview-clip-type == "folder" || root.preview-clip-type == "file_generic" || root.preview-clip-type == "file_dev" || root.preview-clip-type == "file_archive" || root.preview-clip-type == "file_video" || root.preview-clip-type == "file_audio" || root.preview-clip-type == "file_danger" || root.preview-clip-type == "file_data";
+
+    // Cap on the content height; taller content is hard-clipped and signalled
+    // by the bottom fade-out gradient below.
+    private property <length> max-content-height: root.available-height;
+
+    width: root.available-width;
+    height: root.available-height;
+    clip: true;
+    border-radius: Theme.border-radius;
+    background: Theme.bg-header;
+    border-width: 1px;
+    border-color: Theme.border-preview;
+
+    preview-scroll := ScrollArea {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        // Images shrink to fit the pane, so only non-image previews keep the
+        // scrollbar persistently visible.
+        always-show-scrollbar: root.preview-clip-type != "file_image";
+        content-width: preview-scroll.visible-width;
+        content-height: max(preview-scroll.visible-height, content-layout.preferred-height);
+
+        content-layout := VerticalLayout {
+            width: preview-scroll.visible-width;
+            // Images are full-bleed; every other preview keeps the text inset.
+            padding: root.preview-clip-type == "file_image" ? 0px : 12px;
+
+            // ── Image preview ─────────────────────────────────────────────────
+            // The path and size/date render below the content area in the
+            // Preview window footer. All image types share the same full-pane
+            // contain box, so none carries extra internal padding.
+        if root.preview-clip-type == "file_image": Rectangle {
+                height: max(0px, preview-scroll.visible-height);
+                background: transparent;
+
+                Image {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: Math.min(parent.width, root.preview-image-natural-width > 0
+                        ? root.preview-image-natural-width * 1px
+                        : root.preview-image.width * 1px);
+                    height: Math.min(parent.height, root.preview-image-natural-height > 0
+                        ? root.preview-image-natural-height * 1px
+                        : root.preview-image.height * 1px);
+                    source: root.preview-image;
+                    image-fit: contain;
+                }
+            }
+
+            // ── Web link preview ──────────────────────────────────────────────
+        if root.preview-clip-type == "link": VerticalLayout {
+                spacing: 6px;
+
+                if root.preview-web-title != "": HorizontalLayout {
+                    spacing: 8px;
+
+                    if root.preview-favicon.width != 0: Image {
+                        source: root.preview-favicon;
+                        width: 16px;
+                        height: 16px;
+                    }
+
+                    if root.preview-favicon.width == 0: Image {
+                        source: @image-url("icons/link.svg");
+                        colorize: Theme.fg-secondary;
+                        width: 16px;
+                        height: 16px;
+                    }
+
+                    PreviewText {
+                        text: root.preview-web-title;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                }
+
+                PreviewText {
+                    text: root.preview-text;
+                    color: Theme.accent-primary;
+                    font-size: Theme.preview-font-size-small;
+                    overflow: elide;
+                }
+            }
+
+            // ── Code snippet preview ─────────────────────────────────────────
+        // Show the text with the same height cap and truncation fade as other
+        // text previews; Edit mode exposes the full content.
+        if root.preview-clip-type == "code_snippet": PreviewText {
+                width: parent.width - 24px;
+                text: root.preview-text;
+                font-family: "monospace";
+                wrap: word-wrap;
+            }
+
+            // ── File / folder preview ────────────────────────────────────────
+        if root.shows-file-info: VerticalLayout {
+                spacing: 4px;
+
+                PreviewText {
+                    text: root.preview-text;
+                    overflow: elide;
+                }
+
+                PreviewText {
+                    text: root.preview-file-info;
+                    color: Theme.fg-secondary;
+                    font-size: Theme.preview-font-size-small;
+                }
+            }
+
+            // ── Text preview (default) ───────────────────────────────────────
+        // Falls through for: text, rtf, html, file_text, file_document,
+        // file_path, and any future unknown types. These show plain text
+        // since the favicon/title pipeline doesn't run for them. If that
+        // changes, add an explicit branch above.
+        //
+        // Content beyond the height cap is hard-clipped (root height cap); the
+        // gradient below signals truncation. Tracked as a future polish item.
+        if root.preview-clip-type != "color" && root.preview-clip-type != "file_image" && root.preview-clip-type != "link" && root.preview-clip-type != "code_snippet" && !root.shows-file-info:
+        PreviewText {
+            // parent.width is the content box; subtract padding (2 × 12px) for
+            // the wrap budget.
+            width: parent.width - 24px;
+                text: root.preview-text;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    // ── Color preview ─────────────────────────────────────────────────────
+    // Outside the padded content layout so the swatch fills the whole popup;
+    // the colour string is overlaid in black or white, picked by APCA in Rust.
+    if root.preview-clip-type == "color": Rectangle {
+        // Inset by the border width so the 1px frame stays visible.
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        background: root.preview-color;
+
+        PreviewText {
+            width: 100%;
+            height: 100%;
+            text: root.preview-text;
+            color: root.preview-text-color;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    // Gradient fade at the bottom to signal truncation when content exceeds
+    // the height cap. Visible for every capped text-type branch.
+    if root.preview-clip-type != "color" && root.preview-clip-type != "file_image" && content-layout.preferred-height > root.max-content-height: Rectangle {
+        x: 0;
+        y: root.height - 32px;
+        width: 100%;
+        height: 32px;
+        background: @linear-gradient(180deg, transparent 0%, Theme.bg-header 100%);
+    }
+}

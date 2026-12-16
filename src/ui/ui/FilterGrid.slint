@@ -1,5 +1,6 @@
 import { Theme } from "Theme.slint";
 import { ClipTypeMap } from "ClipTypes.slint";
+import { ListNav } from "ListNav.slint";
 
 export component FilterGrid {
     in property <string> active-filter: "all";
@@ -13,17 +14,7 @@ export component FilterGrid {
 
     // Wrap around so Left/Down at the last cell lands on the first.
     public function move-selection(delta: int) {
-        let count = ClipTypeMap.filter-keys.length;
-        if (count > 0) {
-            let next = root.selected + delta;
-            if (next < 0) {
-                root.selected = count - 1;
-            } else if (next >= count) {
-                root.selected = 0;
-            } else {
-                root.selected = next;
-            }
-        }
+        root.selected = ListNav.move(root.selected, delta, ClipTypeMap.filter-keys.length);
     }
 
     public function activate-selected() {
@@ -55,7 +46,7 @@ export component FilterGrid {
                 col: Math.mod(idx, root.columns);
                 width: root.cell-size;
                 height: root.cell-size;
-                border-radius: 5px;
+                border-radius: Theme.radius-md;
                 border-width: root.selected == idx ? 1px : 0px;
                 border-color: Theme.accent-primary;
                 background: root.active-filter == key ? Theme.accent-fill : cell-touch.has-hover ? Theme.bg-row-hover : transparent;
@@ -98,6 +89,7 @@ export component FilterGrid {
 
                 cell-touch := TouchArea {
                     mouse-cursor: pointer;
+
                     Tooltip {
                         text: @markdown("\{ClipTypeMap.label-for(key)}");
                     }

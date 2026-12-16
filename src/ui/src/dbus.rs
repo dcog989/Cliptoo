@@ -9,31 +9,24 @@
 //! repeatedly. The active-window tracker owns its own connection instead:
 //! it needs a well-known name and an object server.
 
-use std::sync::Mutex;
+use tokio::sync::Mutex;
 use zbus::Connection;
 
-static SESSION_CONNECTION: Mutex<Option<Connection>> = Mutex::new(None);
+static SESSION_CONNECTION: Mutex<Option<Connection>> = Mutex::const_new(None);
 
 /// The shared session-bus connection, connecting on first use only, and
 /// reconnecting after the bus it was connected to has gone away (a
 /// dbus-broker restart would otherwise leave every later call on a dead
 /// socket).
 pub async fn session() -> zbus::Result<Connection> {
-    // Blocking lock is fine: it is only held for a field check or a clone,
-    // never across an await.
-    let cached = SESSION_CONNECTION
-        .lock()
-        .expect("dbus connection mutex poisoned")
-        .as_ref()
-        .filter(|conn| !conn.is_closed())
-        .cloned();
-    if let Some(conn) = cached {
-        return Ok(conn);
+    // The async lock is held across the connect so concurrent first callers
+    // wait for one connection instead of each opening their own.
+    let mut guard = SESSION_CONNECTION.lock().await;
+    if let Some(conn) = guard.as_ref().filter(|conn| !conn.is_closed()) {
+        return Ok(conn.clone());
     }
 
     let conn = Connection::session().await?;
-    *SESSION_CONNECTION
-        .lock()
-        .expect("dbus connection mutex poisoned") = Some(conn.clone());
+    *guard = Some(conn.clone());
     Ok(conn)
 }

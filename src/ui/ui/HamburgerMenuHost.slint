@@ -2,6 +2,7 @@
 // Settings), positioned just above the hamburger button.
 
 import { HamburgerMenu } from "HamburgerMenu.slint";
+import { PopupFocusScope } from "PopupFocusScope.slint";
 
 export component HamburgerMenuHost {
     // Window-space top-right corner of the hamburger button, from Toolbar.
@@ -57,38 +58,38 @@ export component HamburgerMenuHost {
         height: hamburger.menu-height;
 
         // Key handling scope: receives the keys the popup's focused window
-        // delivers, so ESC closes the menu. The focus-timer below gives it
-        // focus as soon as the popup is shown.
-        esc-scope := FocusScope {
-            width: 100%;
-            height: 100%;
-            focus-on-click: false;
-            key-pressed(e) => {
-                if (e.text == Key.Escape) {
-                    root.close-all();
-                    return accept;
-                }
+        // delivers, so ESC closes the menu. The scope focuses itself as soon
+        // as the popup is shown.
+        esc-scope := PopupFocusScope {
+            focus-armed <=> root.focus-armed;
+            escape-pressed => {
+                root.close-all();
+            }
+            armed => {
+                hamburger.selected = -1;
+            }
+            key-handled(e) => {
                 if (e.text == Key.UpArrow) {
                     hamburger.move-selection(-1);
-                    return accept;
+                    return true;
                 }
                 if (e.text == Key.DownArrow) {
                     hamburger.move-selection(1);
-                    return accept;
+                    return true;
                 }
                 if (e.text == Key.Home) {
                     hamburger.select-first();
-                    return accept;
+                    return true;
                 }
                 if (e.text == Key.End) {
                     hamburger.select-last();
-                    return accept;
+                    return true;
                 }
                 if (e.text == Key.Return) {
                     hamburger.activate-selected();
-                    return accept;
+                    return true;
                 }
-                reject
+                return false;
             }
 
             hamburger := HamburgerMenu {
@@ -102,16 +103,6 @@ export component HamburgerMenuHost {
                     root.popup-just-closed = true;
                     popup.close();
                 }
-            }
-        }
-
-        focus-timer := Timer {
-            interval: 1ms;
-            running: root.focus-armed;
-            triggered() => {
-                esc-scope.focus();
-                hamburger.selected = -1;
-                root.focus-armed = false;
             }
         }
     }

@@ -1,0 +1,70 @@
+// NeutralButton.slint — label button on the neutral field surface with the
+// shared hover/focus outline. Supports the two-step destructive state used by
+// Database maintenance buttons.
+
+import { Theme } from "Theme.slint";
+import { FocusButton } from "FocusButton.slint";
+
+export component NeutralButton inherits FocusButton {
+    in property <length> font-size: Theme.font-size;
+    in property <bool> danger: false;
+    in property <bool> confirming: false;
+    // Primary action: filled with the accent and its contrast foreground.
+    in property <bool> primary: false;
+    // Flat outlined action: transparent surface, coloured text and border.
+    // `ghost-color` supplies the accent or toast severity colour.
+    in property <bool> ghost: false;
+    in property <color> ghost-color: Theme.accent-primary;
+    in property <int> font-weight: 400;
+    // Optional visible text when the accessible `label` differs (e.g. a glyph
+    // or a longer confirmation wording).
+    in property <string> display-text: "";
+    in property <color> text-color: root.confirming
+        ? Theme.warn-fg
+        : root.danger
+        ? Theme.danger-on-bg
+        : root.ghost
+        ? root.ghost-color
+        : root.primary
+        ? Theme.accent-fg
+        : Theme.fg-primary;
+    out property <length> label-width: label-text.preferred-width;
+
+    height: Theme.control-height;
+    border-radius: Theme.border-radius;
+    border-width: root.ghost && root.focused ? 2px : 1px;
+    border-color: root.focused
+        ? (root.primary ? Theme.fg-primary : root.ghost ? root.ghost-color : Theme.accent-primary)
+        : root.confirming
+        ? Theme.warn-base
+        : root.ghost
+        ? root.ghost-color
+        : root.hovered
+        ? (root.danger ? Theme.danger-on-bg : root.primary ? transparent : Theme.border-subtle)
+        : transparent;
+    background: root.confirming
+        ? Theme.warn-base.mix(Theme.bg-primary, 0.85)
+        : root.danger
+        ? Theme.danger-bg
+        : root.primary
+        ? Theme.accent-fill
+        : root.ghost
+        ? transparent
+        : root.hovered || root.focused
+        ? Theme.bg-row-hover
+        : Theme.bg-input;
+    animate background { duration: Theme.anim-fast; }
+    animate border-color { duration: Theme.anim-fast; }
+
+    label-text := Text {
+        text: root.display-text != "" ? root.display-text : root.label;
+        color: root.text-color;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        width: 100%;
+        height: 100%;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}

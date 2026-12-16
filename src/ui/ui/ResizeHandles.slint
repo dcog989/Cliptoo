@@ -5,11 +5,12 @@
 import { Theme } from "Theme.slint";
 
 export component ResizeHandles {
-    in property <length> handle-width: 5px;
+    in property <length> handle-width: Theme.resize-handle-width;
 
     callback resize-start();
     callback resize-delta(float, float);
     callback resize-ended();
+    callback focus-requested;
 
     x: 0px;
     y: 0px;
@@ -28,10 +29,12 @@ export component ResizeHandles {
         y: 0px;
         width: root.handle-width;
         height: root.height;
+
         right-touch := TouchArea {
             mouse-cursor: MouseCursor.e-resize;
             pointer-event(e) => {
-                if e.kind == PointerEventKind.down {
+                if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                    root.focus-requested();
                     press-abs-x = resize-right.x + right-touch.mouse-x;
                     root.resize-start();
                 }
@@ -52,10 +55,12 @@ export component ResizeHandles {
         y: root.height - root.handle-width;
         width: root.width;
         height: root.handle-width;
+
         bottom-touch := TouchArea {
             mouse-cursor: MouseCursor.s-resize;
             pointer-event(e) => {
-                if e.kind == PointerEventKind.down {
+                if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                    root.focus-requested();
                     press-abs-y = resize-bottom.y + bottom-touch.mouse-y;
                     root.resize-start();
                 }
@@ -63,6 +68,35 @@ export component ResizeHandles {
                     root.resize-delta(
                         0,
                         ((resize-bottom.y + bottom-touch.mouse-y - press-abs-y) / 1px));
+                }
+                if e.kind == PointerEventKind.up {
+                    root.resize-ended();
+                }
+            }
+        }
+    }
+    // Bottom-right corner resize — both axes at once. Declared after the edge
+    // handles so it owns the shared corner instead of the bottom edge winning
+    // and emitting only dy.
+    resize-corner := Rectangle {
+        x: root.width - root.handle-width;
+        y: root.height - root.handle-width;
+        width: root.handle-width;
+        height: root.handle-width;
+
+        corner-touch := TouchArea {
+            mouse-cursor: MouseCursor.se-resize;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                    root.focus-requested();
+                    press-abs-x = resize-corner.x + corner-touch.mouse-x;
+                    press-abs-y = resize-corner.y + corner-touch.mouse-y;
+                    root.resize-start();
+                }
+                if e.kind == PointerEventKind.move && corner-touch.pressed {
+                    root.resize-delta(
+                        ((resize-corner.x + corner-touch.mouse-x - press-abs-x) / 1px),
+                        ((resize-corner.y + corner-touch.mouse-y - press-abs-y) / 1px));
                 }
                 if e.kind == PointerEventKind.up {
                     root.resize-ended();

@@ -18,6 +18,7 @@
 
 use std::sync::Arc;
 use std::sync::RwLock;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use futures::StreamExt;
@@ -37,10 +38,11 @@ const SCRIPT_MEMBER: &str = "ActiveWindow";
 // Interface serving `SCRIPT_MEMBER` on the tracker connection. The script must
 // name it explicitly: zbus rejects a call that carries no interface field.
 const TRACKER_IFACE: &str = "org.cliptoo.Tracker";
-// Prefix for the per-process script name (see `install_tracker`). The suffix
-// must differ on every start: KWin only runs a script under a name it has not
-// loaded before.
+// Prefix for the per-attempt script name (see `install_tracker`). The suffix
+// must differ on every attempt: KWin only runs a script under a name it has
+// not loaded before.
 const SCRIPT_NAME_PREFIX: &str = "cliptoo-activewindow";
+static SCRIPT_GENERATION: AtomicU64 = AtomicU64::new(0);
 // Bus name the script calls back on. Fixed, unlike the connection's unique
 // name: KWin does not reliably replace the resident script on restart, so the
 // loaded script may still be the previous process's — a fixed name makes it
@@ -110,8 +112,15 @@ async fn install_tracker(cache: &ActiveWindowCache) -> anyhow::Result<()> {
     // changes on every restart). Serve the callback interface before owning
     // the name: zbus warns that calls can be lost otherwise.
     let conn = zbus::connection::Builder::session().build().await?;
+    let reported = Arc::new(AtomicBool::new(false));
     conn.object_server()
-        .at("/", Tracker(cache.clone()))
+        .at(
+            "/",
+            Tracker {
+                cache: cache.clone(),
+                reported: reported.clone(),
+            },
+        )
         .await
         .map_err(|e| anyhow::anyhow!("failed to serve the tracker interface: {e}"))?;
     conn.request_name(TRACKER_SERVICE)
@@ -128,16 +137,18 @@ async fn install_tracker(cache: &ActiveWindowCache) -> anyhow::Result<()> {
     let mut stream = MessageStream::for_match_rule(rule, &conn, None)
         .await
         .map_err(|e| anyhow::anyhow!("failed to subscribe to KWin callbacks: {e}"))?;
+    let mut kwin_owners = kwin_owner_changes(&conn).await?;
 
-    // per-process script name: KWin only executes a script the first time a
-    // given name is loaded in its session. Reusing one name makes every start
-    // after the first a silent no-op (the old handler keeps running), which is
-    // exactly what killed tracking across restarts. Leftover scripts from
-    // earlier processes keep reporting to the same fixed TRACKER_SERVICE, so
-    // they are harmless duplicates until the next start unloads them.
+    // per-attempt script name: KWin only executes a script the first time a
+    // given name is loaded in its session. Reusing one name makes every retry
+    // a silent no-op (the old handler keeps running), which is exactly what
+    // killed tracking across restarts. Leftover scripts from earlier processes
+    // keep reporting to the same fixed TRACKER_SERVICE, so they are harmless
+    // duplicates until the next start unloads them.
     // shortcut: a crash before the name is recorded below leaks one inert
     // script until KWin restarts.
-    let script_name = format!("{SCRIPT_NAME_PREFIX}-{}", std::process::id());
+    let generation = SCRIPT_GENERATION.fetch_add(1, Ordering::Relaxed);
+    let script_name = format!("{SCRIPT_NAME_PREFIX}-{}-{generation}", std::process::id());
     let runtime_dir = cliptoo_core::temp::ensure_runtime_dir().await?;
     let script_path = runtime_dir.join(format!("{script_name}.js"));
 
@@ -167,7 +178,7 @@ async fn install_tracker(cache: &ActiveWindowCache) -> anyhow::Result<()> {
     }
 
     let script = format!(
-        "function report() {{ var w = workspace.activeWindow; if (w) {{ callDBus(\"{TRACKER_SERVICE}\", \"/\", \"{TRACKER_IFACE}\", \"{SCRIPT_MEMBER}\", w.resourceClass || w.resourceName || \"\"); }} }}\n\
+        "function report() {{ var w = workspace.activeWindow; var app = \"\"; if (w) {{ app = w.resourceClass || w.resourceName || \"\"; }} callDBus(\"{TRACKER_SERVICE}\", \"/\", \"{TRACKER_IFACE}\", \"{SCRIPT_MEMBER}\", app); }}\n\
          workspace.windowActivated.connect(report);\n\
          report();"
     );
@@ -214,7 +225,7 @@ async fn install_tracker(cache: &ActiveWindowCache) -> anyhow::Result<()> {
     // awaiting it guarantees the initial `report()` was already issued. A hung
     // KWin must not stall the tracker, so every scripting call is bounded by
     // the same timeout.
-    let _ = tokio::time::timeout(
+    let run_result = tokio::time::timeout(
         SCRIPT_TIMEOUT,
         conn.call_method(
             Some(KW_SCRIPTING_SERVICE),
@@ -225,6 +236,17 @@ async fn install_tracker(cache: &ActiveWindowCache) -> anyhow::Result<()> {
         ),
     )
     .await;
+    match run_result {
+        Ok(Ok(_)) => {}
+        Ok(Err(e)) => {
+            let _ = std::fs::remove_file(&script_path);
+            return Err(anyhow::anyhow!("script run failed: {e}"));
+        }
+        Err(_) => {
+            let _ = std::fs::remove_file(&script_path);
+            return Err(anyhow::anyhow!("script run timed out"));
+        }
+    }
 
     // KWin opens the script file at `run` time, not load time — deleting it
     // any earlier fails `run` with "Could not open …", leaving the resident
@@ -233,43 +255,93 @@ async fn install_tracker(cache: &ActiveWindowCache) -> anyhow::Result<()> {
     // engine once `run` completes, so the file is safe to clean up only now.
     let _ = std::fs::remove_file(&script_path);
 
-    // A never-used script name runs immediately and its opening `report()`
-    // arrives (verified with a probe script), so the cache already holds the
-    // current app before the first copy.
+    // A never-used script name runs immediately, but still require the opening
+    // `report()` before treating the tracker as live: a script that loaded but
+    // never executed would otherwise hang here forever with every clip
+    // attributed to no app.
+    let report_timeout = tokio::time::timeout(SCRIPT_TIMEOUT, async {
+        while !reported.load(Ordering::Acquire) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    if report_timeout.is_err() {
+        return Err(anyhow::anyhow!(
+            "tracker script loaded but never reported the active window"
+        ));
+    }
+
     debug!("active-window tracker installed");
 
-    // Block on the stream until it dies. There is no timeout here: an idle
-    // session legitimately produces no callbacks for a long stretch.
+    // Block on callbacks until the stream or KWin's bus owner goes away. An
+    // idle KWin session legitimately produces no callbacks for a long stretch,
+    // but a KWin restart emits NameOwnerChanged and drops the resident script,
+    // so reconnect and reinstall it instead of waiting forever on stale state.
     loop {
-        match stream.next().await {
-            Some(Ok(_)) => {}
-            Some(Err(e)) => {
-                return Err(anyhow::anyhow!("tracker stream error: {e}"));
-            }
-            // The stream closed (e.g. session bus restarted): re-install from
-            // scratch so the script is reloaded and the cache keeps tracking.
-            None => return Ok(()),
+        tokio::select! {
+            msg = stream.next() => match msg {
+                Some(Ok(_)) => {}
+                Some(Err(e)) => {
+                    return Err(anyhow::anyhow!("tracker stream error: {e}"));
+                }
+                // The stream closed (e.g. session bus restarted): re-install
+                // from scratch so the script is reloaded.
+                None => return Ok(()),
+            },
+            owner = kwin_owners.next() => match owner {
+                Some(Ok(_)) => {
+                    debug!("KWin owner changed; re-installing active-window tracker");
+                    if let Ok(mut guard) = cache.write() {
+                        *guard = None;
+                    }
+                    return Ok(());
+                }
+                Some(Err(e)) => {
+                    return Err(anyhow::anyhow!("KWin owner watch failed: {e}"));
+                }
+                None => return Ok(()),
+            },
         }
     }
 }
 
+/// Stream with one item per owner change of `org.kde.KWin` — a restart or a
+/// crash that leaves the resident tracker script gone.
+async fn kwin_owner_changes(conn: &zbus::Connection) -> anyhow::Result<MessageStream> {
+    let rule = MatchRule::builder()
+        .msg_type(Type::Signal)
+        .sender("org.freedesktop.DBus")
+        .path("/org/freedesktop/DBus")
+        .interface("org.freedesktop.DBus")
+        .member("NameOwnerChanged")
+        .add_arg(KW_SCRIPTING_SERVICE)
+        .build()?;
+    Ok(MessageStream::for_match_rule(rule, conn, None).await?)
+}
+
 /// Callback target for the KWin tracker script. The script calls
 /// [`SCRIPT_MEMBER`] on this interface for every focus change.
-struct Tracker(ActiveWindowCache);
+struct Tracker {
+    cache: ActiveWindowCache,
+    reported: Arc<AtomicBool>,
+}
 
 #[zbus::interface(name = "org.cliptoo.Tracker")]
 impl Tracker {
     fn active_window(&self, app: String) {
         let app = (!app.is_empty()).then_some(app);
-        if let Ok(mut guard) = self.0.write() {
+        if let Ok(mut guard) = self.cache.write() {
             *guard = app;
         }
+        self.reported.store(true, Ordering::Release);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{ActiveWindowCache, SCRIPT_MEMBER, TRACKER_IFACE, Tracker};
+    use super::{SCRIPT_MEMBER, TRACKER_IFACE, Tracker};
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
     use zbus::object_server::Interface;
 
     /// The script spells the interface name out as a literal; keep it in sync
@@ -283,9 +355,12 @@ mod tests {
     /// callback whose member does not match the method name exactly.
     #[test]
     fn tracker_member_matches_the_script() {
-        let cache: ActiveWindowCache = Default::default();
+        let tracker = Tracker {
+            cache: Default::default(),
+            reported: Arc::new(AtomicBool::new(false)),
+        };
         let mut xml = String::new();
-        Tracker(cache).introspect_to_writer(&mut xml, 0);
+        tracker.introspect_to_writer(&mut xml, 0);
         assert!(xml.contains(&format!(r#"name="{SCRIPT_MEMBER}""#)), "{xml}");
     }
 }
