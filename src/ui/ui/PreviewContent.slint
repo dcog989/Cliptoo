@@ -49,6 +49,9 @@ export component PreviewContent inherits Rectangle {
         y: 1px;
         width: parent.width - 2px;
         height: parent.height - 2px;
+        // Images shrink to fit the pane, so only non-image previews keep the
+        // scrollbar persistently visible.
+        always-show-scrollbar: root.preview-clip-type != "file_image";
         content-width: preview-scroll.visible-width;
         content-height: max(preview-scroll.visible-height, content-layout.preferred-height);
 

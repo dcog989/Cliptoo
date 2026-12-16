@@ -200,6 +200,7 @@ export component PreviewWindow inherits Window {
 
                             edit-scroll := ScrollArea {
                                 vertical-stretch: 1;
+                                always-show-scrollbar: true;
                                 content-width: edit-scroll.visible-width;
                                 content-height: max(edit-scroll.visible-height, content-edit.preferred-height);
 
@@ -228,6 +229,7 @@ export component PreviewWindow inherits Window {
 
                             preview-scroll := ScrollArea {
                                 vertical-stretch: 1;
+                                always-show-scrollbar: true;
                                 content-width: max(preview-scroll.visible-width, preview-text.preferred-width);
                                 content-height: max(preview-scroll.visible-height, preview-text.preferred-height);
 

@@ -14,6 +14,8 @@ export component ScrollArea inherits Rectangle {
     out property <length> visible-width: view.visible-width;
     out property <length> visible-height: view.visible-height;
     in property <ScrollBarPolicy> horizontal-scrollbar-policy: ScrollBarPolicy.as-needed;
+    // Keep the vertical scrollbar always visible when content overflows.
+    in property <bool> always-show-scrollbar: false;
 
     private property <length> scrollbar-width: 10px;
 
@@ -37,6 +39,7 @@ export component ScrollArea inherits Rectangle {
         height: root.height;
         content-height: root.content-height;
         visible-height: root.visible-height;
+        always-visible: root.always-show-scrollbar;
         position: -view.content-y;
         position-changed(p) => {
             view.content-y = -p;

@@ -19,6 +19,8 @@ export component ScrollBar {
     in property <length> visible-height: 0px;
     // Scroll offset in logical px, 0 = top, max-position = bottom.
     in property <length> position: 0px;
+    // Keep the track and thumb opaque instead of revealing them on hover.
+    in property <bool> always-visible: false;
     out property <length> max-position: max(0px, root.content-height - root.visible-height);
     out property <bool> hovering: track-touch.has-hover || thumb-touch.has-hover || root.dragging || root.auto-scroll;
 
@@ -131,7 +133,7 @@ export component ScrollBar {
     Rectangle {
         border-radius: 3px;
         background: root.hovering ? Theme.bg-input : Theme.bg-row-alt;
-        opacity: root.hovering ? 1.0 : 0.0;
+        opacity: root.hovering || root.always-visible ? 1.0 : 0.0;
         animate opacity { duration: Theme.anim-fast; }
     }
 
@@ -142,7 +144,7 @@ export component ScrollBar {
         height: root.thumb-height;
         border-radius: 2px;
         background: root.dragging || root.hovering ? Theme.fg-secondary : Theme.fg-muted;
-        opacity: root.hovering ? 1.0 : 0.0;
+        opacity: root.hovering || root.always-visible ? 1.0 : 0.0;
         animate opacity { duration: Theme.anim-fast; }
     }
 }
