@@ -20,6 +20,9 @@ component RowActionButton inherits FocusButton {
     in property <length> button-size: 20px;
     in property <bool> active: false;
     in property <bool> danger: false;
+    // Destructive action in its confirm state: the second activation runs it,
+    // so the button switches to the warning palette instead of the danger one.
+    in property <bool> armed: false;
     callback hover-changed(bool);
 
     changed hovered => {
@@ -30,9 +33,13 @@ component RowActionButton inherits FocusButton {
     width: root.button-size;
     height: root.button-size;
     border-radius: Theme.radius-sm;
-    background: (root.hovered || root.focused) ? Theme.bg-input : transparent;
-    border-width: root.focused ? 1px : 0px;
-    border-color: Theme.accent-primary;
+    background: root.armed
+        ? Theme.warn-base.mix(Theme.bg-primary, 0.85)
+        : (root.hovered || root.focused)
+        ? Theme.bg-input
+        : transparent;
+    border-width: (root.focused || root.armed) ? 1px : 0px;
+    border-color: root.armed ? Theme.warn-base : Theme.accent-primary;
 
     Image {
         source: root.icon;
@@ -40,7 +47,9 @@ component RowActionButton inherits FocusButton {
         height: root.button-size - 8px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        colorize: root.active
+        colorize: root.armed
+            ? Theme.warn-fg
+            : root.active
             ? Theme.fg-bookmarked
             : root.danger && (root.hovered || root.focused)
             ? Theme.danger-fg
@@ -80,10 +89,15 @@ export component ClipItem {
     // Prevents the Timer from re-firing every delay while the hover continues.
     property <bool> preview-triggered: false;
 
+    // Row overlay Delete arms on the first click and deletes on the second,
+    // matching the context menu's two-step guard.
+    private property <bool> delete-armed: false;
+
     // The row instance can be rebound to a different clip after an in-place
     // model edit; dismiss the old clip's preview and re-arm the hover latch.
     private property <int> shown-clip-id: clip-data.id;
     changed shown-clip-id => {
+        root.delete-armed = false;
         if (root.preview-triggered) {
             root.preview-triggered = false;
             root.hover-exited();
@@ -110,6 +124,11 @@ export component ClipItem {
         || (root.hover-actions.delete && root.delete-action-hovered)
         || (root.hover-actions.open-default && root.open-default-action-hovered);
     private property <bool> row-hovered: touch.has-hover || root.actions-hovered;
+    changed row-hovered => {
+        if (!root.row-hovered) {
+            root.delete-armed = false;
+        }
+    }
 
     // Base body-text colour, before the deadhead/match overrides below. When
     // clip-type color coding is on, each type uses its own colour; plain text
@@ -522,14 +541,20 @@ export component ClipItem {
 
                 if root.hover-actions.delete: RowActionButton {
                     button-size: root.action-button-size;
-                    label: @tr("Delete");
+                    label: root.delete-armed ? @tr("Delete clip?") : @tr("Delete");
                     icon: @image-url("icons/trash-2.svg");
                     danger: true;
+                    armed: root.delete-armed;
                     hover-changed(h) => {
                         root.delete-action-hovered = h;
                     }
                     clicked => {
-                        root.delete-clip(root.clip-data.id);
+                        if (root.delete-armed) {
+                            root.delete-armed = false;
+                            root.delete-clip(root.clip-data.id);
+                        } else {
+                            root.delete-armed = true;
+                        }
                     }
                 }
             }
