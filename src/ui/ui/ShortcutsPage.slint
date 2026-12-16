@@ -237,7 +237,7 @@ export component ShortcutsPage inherits ScrollArea {
     pure function ledger-copy-text() -> string {
         return @tr("Keyboard shortcuts") + "\n\n" +
             @tr("Global") + "\n" +
-            @tr("Launch hotkey") + " — " + SettingsValues.s-hotkey + "\n" +
+            @tr("Open main window") + " — " + SettingsValues.s-hotkey + "\n" +
             "\n" + @tr("Clip actions") + "\n" +
             root.copy-line(root.action-label("clip.toggle-bookmark"), SettingsValues.action-shortcuts[0].trigger) +
             root.copy-line(root.action-label("clip.copy"), SettingsValues.action-shortcuts[1].trigger) +
@@ -342,7 +342,7 @@ export component ShortcutsPage inherits ScrollArea {
         }
 
         HotkeyRow {
-            label: @tr("Launch hotkey");
+            label: @tr("Open main window");
             tooltip-text: @tr("Global hotkey to toggle the Cliptoo window");
             value <=> SettingsValues.s-hotkey;
             committed(v) => {

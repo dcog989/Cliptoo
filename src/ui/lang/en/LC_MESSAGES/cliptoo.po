@@ -816,7 +816,7 @@ msgstr ""
 
 #: src/ui/ui/ShortcutsPage.slint:66
 msgctxt "ShortcutsPage"
-msgid "Launch hotkey"
+msgid "Open main window"
 msgstr ""
 
 #: src/ui/ui/ShortcutsPage.slint:67
