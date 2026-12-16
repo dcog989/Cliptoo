@@ -169,11 +169,11 @@ pub fn repair_activation_clicks() {
     unsafe { cliptoo_repair_activation_clicks() }
 }
 
-/// Install an application-wide Qt event filter that clears Slint hover state
-/// when a mouse button is pressed, a window deactivates, or a window hides,
-/// dismissing tooltips whose native Qt::ToolTip window would otherwise stay
-/// stuck above other windows. Must run on the Qt GUI thread after the backend
-/// has created `qApp`; call once at startup.
+/// Install an application-wide Qt event filter that hides the native tooltip
+/// popup on a mouse press and clears Slint hover state when a window
+/// deactivates or hides, so tooltips whose Qt::ToolTip window would otherwise
+/// stay stuck above other windows are dismissed. Must run on the Qt GUI thread
+/// after the backend has created `qApp`; call once at startup.
 pub fn install_tooltip_dismiss_filter() {
     unsafe { cliptoo_install_tooltip_dismiss_filter() }
 }

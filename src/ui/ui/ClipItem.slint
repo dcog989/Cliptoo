@@ -508,6 +508,18 @@ export component ClipItem {
                     }
                 }
 
+                if root.hover-actions.open-default: RowActionButton {
+                    button-size: root.action-button-size;
+                    label: @tr("Open in default app");
+                    icon: @image-url("icons/external-link.svg");
+                    hover-changed(h) => {
+                        root.open-default-action-hovered = h;
+                    }
+                    clicked => {
+                        root.open-in-default-app(root.clip-data.id);
+                    }
+                }
+
                 if root.hover-actions.delete: RowActionButton {
                     button-size: root.action-button-size;
                     label: @tr("Delete");
@@ -518,18 +530,6 @@ export component ClipItem {
                     }
                     clicked => {
                         root.delete-clip(root.clip-data.id);
-                    }
-                }
-
-                if root.hover-actions.open-default: RowActionButton {
-                    button-size: root.action-button-size;
-                    label: @tr("Open in default app");
-                    icon: @image-url("icons/external-link.svg");
-                    hover-changed(h) => {
-                        root.open-default-action-hovered = h;
-                    }
-                    clicked => {
-                        root.open-in-default-app(root.clip-data.id);
                     }
                 }
             }

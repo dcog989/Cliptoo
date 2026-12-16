@@ -224,18 +224,18 @@ export component SettingsPage inherits ScrollArea {
                     }
 
                     CheckItem {
-                        label: @tr("Delete");
-                        value <=> SettingsValues.s-hover-action-delete;
-                        committed(v) => {
-                            root.setting-changed("hover_action_delete", v ? "true" : "false");
-                        }
-                    }
-
-                    CheckItem {
                         label: @tr("Open in default app");
                         value <=> SettingsValues.s-hover-action-open-default;
                         committed(v) => {
                             root.setting-changed("hover_action_open_default", v ? "true" : "false");
+                        }
+                    }
+
+                    CheckItem {
+                        label: @tr("Delete");
+                        value <=> SettingsValues.s-hover-action-delete;
+                        committed(v) => {
+                            root.setting-changed("hover_action_delete", v ? "true" : "false");
                         }
                     }
                 }
