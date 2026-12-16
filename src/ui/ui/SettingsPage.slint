@@ -131,6 +131,15 @@ export component SettingsPage inherits ScrollArea {
             }
 
             ToggleRow {
+                label: @tr("Trim whitespace");
+                tooltip-text: @tr("Remove leading and trailing whitespace when pasting text");
+                value <=> SettingsValues.s-trim-whitespace-on-paste;
+                committed(v) => {
+                    root.setting-changed("trim_whitespace_on_paste", v ? "true" : "false");
+                }
+            }
+
+            ToggleRow {
                 label: @tr("Paste moves clip to top");
                 tooltip-text: @tr("Move a clip to the top of the list when you paste it");
                 value <=> SettingsValues.s-paste-moves-to-top;

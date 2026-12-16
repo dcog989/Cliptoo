@@ -153,6 +153,7 @@ pub(super) fn setup_handlers(
         ui.on_transform_clip(move |id: i32, key: slint::SharedString| {
             let deps = transform_deps.clone();
             let key = key.to_string();
+            let trim_whitespace = transform_settings.borrow().trim_whitespace_on_paste;
             let keep_open =
                 !transform_settings.borrow().always_close_to_tray || !transform_tray.get();
             tokio::spawn(async move {
@@ -172,6 +173,7 @@ pub(super) fn setup_handlers(
                             &deps.suppression,
                             &deps.ui,
                             false,
+                            trim_whitespace,
                             keep_open,
                         )
                         .await

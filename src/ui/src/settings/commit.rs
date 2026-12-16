@@ -220,6 +220,7 @@ pub(super) fn setup_setting_commit(
                     });
                 }
                 "paste_as_plain_text" => s.paste_as_plain_text = value == "true",
+                "trim_whitespace_on_paste" => s.trim_whitespace_on_paste = value == "true",
                 "paste_moves_to_top" => s.paste_moves_clip_to_top = value == "true",
                 "fetch_favicons" => {
                     let enabled = value == "true";

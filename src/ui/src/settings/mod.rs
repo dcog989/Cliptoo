@@ -186,6 +186,7 @@ fn init_settings_properties(
     v.set_s_image_preview_size(s.hover_image_preview_size as i32);
     v.set_s_color_code_clip_types(s.color_code_clip_types);
     v.set_s_paste_as_plain_text(s.paste_as_plain_text);
+    v.set_s_trim_whitespace_on_paste(s.trim_whitespace_on_paste);
     v.set_s_paste_moves_to_top(s.paste_moves_clip_to_top);
     v.set_s_fetch_favicons(s.fetch_favicons);
     v.set_s_send_to_apps(format_send_to_apps(&s.send_to_apps).into());

@@ -674,6 +674,16 @@ msgctxt "SettingsPage"
 msgid "Strip formatting when pasting text, and paste file paths as text instead of attaching the file"
 msgstr ""
 
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Trim whitespace"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Remove leading and trailing whitespace when pasting text"
+msgstr ""
+
 #: src/ui/ui/SettingsPage.slint:86 src/ui/ui/SettingsPage.slint:81
 msgctxt "SettingsPage"
 msgid "Paste moves clip to top"
@@ -1565,11 +1575,6 @@ msgstr ""
 #: src/ui/ui/ContextMenu.slint
 msgctxt "ContextMenu"
 msgid "Delete clip?"
-msgstr ""
-
-#: src/ui/ui/ContextMenu.slint
-msgctxt "ContextMenu"
-msgid "Trim whitespace"
 msgstr ""
 
 #: src/ui/ui/ContextMenu.slint

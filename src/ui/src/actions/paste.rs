@@ -14,6 +14,7 @@ async fn paste_selection_clips(
     view: helpers::ViewState,
     ids: Vec<i32>,
     paste_plain: bool,
+    trim_whitespace: bool,
     moves_top: bool,
     keep_open: bool,
 ) {
@@ -78,6 +79,7 @@ async fn paste_selection_clips(
         &deps.suppression,
         &deps.ui,
         paste_plain,
+        trim_whitespace,
         keep_open,
     )
     .await
@@ -98,6 +100,7 @@ pub(super) async fn paste_clip(
     view: helpers::ViewState,
     id: i32,
     paste_plain: bool,
+    trim_whitespace: bool,
     moves_top: bool,
     keep_open: bool,
 ) {
@@ -117,6 +120,7 @@ pub(super) async fn paste_clip(
                 &deps.suppression,
                 &deps.ui,
                 paste_plain,
+                trim_whitespace,
                 keep_open,
             )
             .await
@@ -174,6 +178,7 @@ pub(super) fn setup_handlers(
             // activation so a setting change applies without a restart.
             let moves_top = settings.borrow().paste_moves_clip_to_top;
             let paste_plain = settings.borrow().paste_as_plain_text;
+            let trim_whitespace = settings.borrow().trim_whitespace_on_paste;
             let keep_open = !settings.borrow().always_close_to_tray || !paste_tray.get();
             let view = helpers::current_view_state(&deps.ui);
             tokio::spawn(paste_clip(
@@ -181,6 +186,7 @@ pub(super) fn setup_handlers(
                 view,
                 id,
                 paste_plain,
+                trim_whitespace,
                 moves_top,
                 keep_open,
             ));
@@ -209,6 +215,7 @@ pub(super) fn setup_handlers(
                     mode.as_str() == "plain"
                 };
                 let moves_top = ps_settings.borrow().paste_moves_clip_to_top;
+                let trim_whitespace = ps_settings.borrow().trim_whitespace_on_paste;
                 let keep_open = !ps_settings.borrow().always_close_to_tray || !ps_tray.get();
                 let view = helpers::current_view_state(&deps.ui);
                 if ids.len() == 1 {
@@ -217,6 +224,7 @@ pub(super) fn setup_handlers(
                         view,
                         ids[0],
                         paste_plain,
+                        trim_whitespace,
                         moves_top,
                         keep_open,
                     ));
@@ -226,6 +234,7 @@ pub(super) fn setup_handlers(
                         view,
                         ids,
                         paste_plain,
+                        trim_whitespace,
                         moves_top,
                         keep_open,
                     ));
@@ -248,6 +257,7 @@ pub(super) fn setup_handlers(
             // Same bookkeeping as a normal paste: always count it, and reorder
             // the list when the "paste moves clip to top" setting is on.
             let moves_top = pas_settings.borrow().paste_moves_clip_to_top;
+            let trim_whitespace = pas_settings.borrow().trim_whitespace_on_paste;
             let keep_open = !pas_settings.borrow().always_close_to_tray || !pas_tray.get();
             let paste_plain = mode == "plain";
             let view = helpers::current_view_state(&deps.ui);
@@ -256,6 +266,7 @@ pub(super) fn setup_handlers(
                 view,
                 id,
                 paste_plain,
+                trim_whitespace,
                 moves_top,
                 keep_open,
             ));

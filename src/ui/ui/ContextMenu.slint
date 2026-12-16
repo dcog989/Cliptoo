@@ -26,7 +26,6 @@ export component ContextMenu {
     callback paste();               // default paste for plain text clips
     callback paste-as(string);      // "rich" | "plain"
     callback delete();
-    callback trim-whitespace();      // paste the clip with surrounding whitespace trimmed
     callback delete-selection();    // multi-selection only
     callback merge-selection();     // multi-selection only
     callback toggle-bookmark(int, bool);  // id, current is-bookmarked
@@ -65,7 +64,7 @@ export component ContextMenu {
         + (root.show-rich-paste ? 1 : 0)
         + (root.show-plain-paste ? 1 : 0);
     property <int> send-to-row: root.send-to-apps.length > 0 ? 1 : 0;
-    property <int> row-count: 8 + root.paste-count + (root.is-text-type ? 2 : 0) + root.send-to-row + (root.show-qr ? 1 : 0) + (root.multi-selection ? 1 : 0);
+    property <int> row-count: 8 + root.paste-count + (root.is-text-type ? 1 : 0) + root.send-to-row + (root.show-qr ? 1 : 0) + (root.multi-selection ? 1 : 0);
 
     // Row indices, in menu order. Conditional rows share an index with the row
     // that follows them when hidden, so activation always guards on the same
@@ -76,8 +75,7 @@ export component ContextMenu {
     property <int> idx-paste: root.multi-selection ? 1 : 0;
     property <int> idx-rich: root.idx-paste + (root.show-paste ? 1 : 0);
     property <int> idx-plain: root.idx-rich + (root.show-rich-paste ? 1 : 0);
-    property <int> idx-trim: root.idx-paste + root.paste-count;
-    property <int> idx-format: root.idx-trim + (root.is-text-type ? 1 : 0);
+    property <int> idx-format: root.idx-paste + root.paste-count;
     property <int> idx-preview: root.idx-format + (root.is-text-type ? 1 : 0);
     property <int> idx-open-default: root.idx-preview + 1;
     property <int> idx-send: root.idx-open-default + 1;
@@ -151,8 +149,6 @@ export component ContextMenu {
             root.paste-as("rich");
         } else if (root.show-plain-paste && i == root.idx-plain) {
             root.paste-as("plain");
-        } else if (root.is-text-type && i == root.idx-trim) {
-            root.trim-whitespace();
         } else if (root.is-text-type && i == root.idx-format) {
             root.submenu-requested("format");
         } else if (i == root.idx-preview) {
@@ -239,15 +235,6 @@ export component ContextMenu {
                 hovered => { root.submenu-requested(""); }
                 clicked => {
                     root.paste-as("plain");
-                }
-            }
-            if root.is-text-type: MenuRow {
-                label: @tr("Trim whitespace");
-                icon: @image-url("icons/scissors.svg");
-                selected: root.selected == root.idx-trim;
-                hovered => { root.submenu-requested(""); }
-                clicked => {
-                    root.trim-whitespace();
                 }
             }
             if root.is-text-type: MenuRow {

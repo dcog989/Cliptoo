@@ -60,6 +60,8 @@ pub struct Settings {
     // When true, rich clips paste as stripped text and file clips paste as
     // their path text instead of offering `text/rtf`/`text/html`/`text/uri-list`.
     pub paste_as_plain_text: bool,
+    // When true, remove leading and trailing whitespace from every paste.
+    pub trim_whitespace_on_paste: bool,
     // When true, pasting a clip bumps it to the top of the list.
     pub paste_moves_clip_to_top: bool,
     // When true, link clips fetch and show site favicons; otherwise they show
@@ -115,6 +117,7 @@ impl Default for Settings {
             hover_action_delete: false,
             hover_action_open_default: false,
             paste_as_plain_text: false,
+            trim_whitespace_on_paste: false,
             paste_moves_clip_to_top: true,
             fetch_favicons: true,
             quick_paste_modifier: "Right Alt".to_string(),

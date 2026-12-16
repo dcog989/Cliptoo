@@ -73,14 +73,21 @@ impl PasteSuppressionSet {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn paste_content(
     content: &str,
     clip_type: &str,
     suppression: &PasteSuppressionSet,
     window: &slint::Weak<crate::AppWindow>,
     paste_as_plain_text: bool,
+    trim_whitespace: bool,
     keep_window_open: bool,
 ) -> Result<()> {
+    let content = if trim_whitespace {
+        content.trim()
+    } else {
+        content
+    };
     register_suppression(suppression, content, clip_type);
 
     write_content_to_clipboard(content, clip_type, !paste_as_plain_text).await?;
