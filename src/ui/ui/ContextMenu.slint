@@ -69,28 +69,34 @@ export component ContextMenu {
     // Row indices, in menu order. Conditional rows share an index with the row
     // that follows them when hidden, so activation always guards on the same
     // boolean that decided the row was rendered.
-    property <int> idx-open-default: 1;
-    property <int> idx-send: 2;
-    property <int> idx-qr: root.idx-send + root.send-to-row;
-    property <int> idx-paste: root.idx-qr + (root.show-qr ? 1 : 0);
+    // Merge selected leads in multi-selection; the paste block and Format sit
+    // next, as the actions most used on a clip.
+    property <int> idx-merge: 0;
+    property <int> idx-paste: root.multi-selection ? 1 : 0;
     property <int> idx-rich: root.idx-paste + (root.show-paste ? 1 : 0);
     property <int> idx-plain: root.idx-rich + (root.show-rich-paste ? 1 : 0);
     property <int> idx-format: root.idx-paste + root.paste-count;
-    property <int> idx-bookmark: root.idx-format + (root.is-text-type ? 1 : 0);
+    property <int> idx-preview: root.idx-format + (root.is-text-type ? 1 : 0);
+    property <int> idx-open-default: root.idx-preview + 1;
+    property <int> idx-send: root.idx-open-default + 1;
+    property <int> idx-qr: root.idx-send + root.send-to-row;
+    property <int> idx-bookmark: root.idx-qr + (root.show-qr ? 1 : 0);
     property <int> idx-move-top: root.idx-bookmark + 1;
-    property <int> idx-merge: root.idx-move-top + 4;
-    property <int> idx-delete: root.idx-merge + (root.multi-selection ? 1 : 0);
+    property <int> idx-delete: root.idx-move-top + 4;
 
     // Offset of the Format / Send To row from the popup's top edge, so the
-    // flyouts open level with the row that opened them. Send To is in the
-    // top block; Format follows the separator before the paste block.
+    // flyouts open level with the row that opened them. Format is in the top
+    // paste block; Send To follows the separator after Preview/Edit.
     out property <length> format-anchor-y:
         Theme.menu-padding
         + root.idx-format * Theme.menu-row-height
-        + (root.has-paste-format ? Theme.menu-separator-height : 0px);
+        + (root.multi-selection ? Theme.menu-separator-height : 0px);
     out property <length> send-anchor-y:
         Theme.menu-padding
-        + root.idx-send * Theme.menu-row-height;
+        + root.idx-send * Theme.menu-row-height
+        + Theme.menu-separator-height
+        + (root.multi-selection ? Theme.menu-separator-height : 0px)
+        + (root.has-paste-format ? Theme.menu-separator-height : 0px);
 
     // Wrap around so Down at the last row lands on the first.
     public function move-selection(delta: int) {
@@ -137,15 +143,7 @@ export component ContextMenu {
     // Enter: run the highlighted row's action.
     public function activate-selected() {
         let i = root.selected;
-        if (i == 0) {
-            root.preview-edit();
-        } else if (i == root.idx-open-default) {
-            root.open-default();
-        } else if (root.send-to-row == 1 && i == root.idx-send) {
-            root.submenu-requested("send");
-        } else if (root.show-qr && i == root.idx-qr) {
-            root.decode-qr();
-        } else if (root.show-paste && i == root.idx-paste) {
+        if (root.show-paste && i == root.idx-paste) {
             root.paste();
         } else if (root.show-rich-paste && i == root.idx-rich) {
             root.paste-as("rich");
@@ -153,6 +151,14 @@ export component ContextMenu {
             root.paste-as("plain");
         } else if (root.is-text-type && i == root.idx-format) {
             root.submenu-requested("format");
+        } else if (i == root.idx-preview) {
+            root.preview-edit();
+        } else if (i == root.idx-open-default) {
+            root.open-default();
+        } else if (root.send-to-row == 1 && i == root.idx-send) {
+            root.submenu-requested("send");
+        } else if (root.show-qr && i == root.idx-qr) {
+            root.decode-qr();
         } else if (i == root.idx-bookmark) {
             root.toggle-bookmark(root.clip-id, root.clip-is-bookmarked);
         } else if (i == root.idx-move-top) {
@@ -178,9 +184,12 @@ export component ContextMenu {
         // Row and separator counts are computed rather than measured because
         // Slint resolves the preferred size of conditional rows to 0; rows use
         // the shared menu metrics so this stays in step with MenuRow.
-        // Separators: always before Bookmark, Move and Delete, plus one before
-        // the paste/Format block when it is present.
-        let seps = 3 + (root.has-paste-format ? 1 : 0);
+        // Separators: always below Preview/Edit, before Bookmark, Move and
+        // Delete, plus one after the top merge and top paste/Format blocks
+        // when each is present.
+        let seps = 4
+            + (root.multi-selection ? 1 : 0)
+            + (root.has-paste-format ? 1 : 0);
         return root.row-count * Theme.menu-row-height + seps * Theme.menu-separator-height + Theme.menu-padding * 2;
     }
 
@@ -190,50 +199,17 @@ export component ContextMenu {
             padding: 4px;
             spacing: 0px;
 
-            MenuRow {
-                label: @tr("Preview/Edit");
-                icon: @image-url("icons/eye.svg");
-                selected: root.selected == 0;
+            if root.multi-selection: MenuRow {
+                label: @tr("Merge selected");
+                icon: @image-url("icons/merge.svg");
+                selected: root.selected == root.idx-merge;
                 hovered => { root.submenu-requested(""); }
                 clicked => {
-                    root.preview-edit();
+                    root.merge-selection();
                 }
             }
+            if root.multi-selection: MenuSeparator { }
 
-            MenuRow {
-                label: @tr("Open in default app");
-                icon: @image-url("icons/external-link.svg");
-                selected: root.selected == root.idx-open-default;
-                hovered => { root.submenu-requested(""); }
-                clicked => {
-                    root.open-default();
-                }
-            }
-
-            if root.send-to-apps.length > 0: MenuRow {
-                label: @tr("Send to");
-                icon: @image-url("icons/send.svg");
-                has-arrow: true;
-                selected: root.selected == root.idx-send;
-                hovered => {
-                    root.submenu-requested("send");
-                }
-                clicked => {
-                    root.submenu-requested("send");
-                }
-            }
-
-            if root.show-qr: MenuRow {
-                label: @tr("Decode QR");
-                icon: @image-url("icons/file-image.svg");
-                selected: root.selected == root.idx-qr;
-                hovered => { root.submenu-requested(""); }
-                clicked => {
-                    root.decode-qr();
-                }
-            }
-
-            if root.has-paste-format: MenuSeparator { }
             if root.show-paste: MenuRow {
                 label: @tr("Paste as plain text");
                 icon: @image-url("icons/text-t.svg");
@@ -273,6 +249,53 @@ export component ContextMenu {
                     root.submenu-requested("format");
                 }
             }
+            if root.has-paste-format: MenuSeparator { }
+
+            MenuRow {
+                label: @tr("Preview/Edit");
+                icon: @image-url("icons/eye.svg");
+                selected: root.selected == root.idx-preview;
+                hovered => { root.submenu-requested(""); }
+                clicked => {
+                    root.preview-edit();
+                }
+            }
+
+            MenuSeparator { }
+
+            MenuRow {
+                label: @tr("Open in default app");
+                icon: @image-url("icons/external-link.svg");
+                selected: root.selected == root.idx-open-default;
+                hovered => { root.submenu-requested(""); }
+                clicked => {
+                    root.open-default();
+                }
+            }
+
+            if root.send-to-apps.length > 0: MenuRow {
+                label: @tr("Send to");
+                icon: @image-url("icons/send.svg");
+                has-arrow: true;
+                selected: root.selected == root.idx-send;
+                hovered => {
+                    root.submenu-requested("send");
+                }
+                clicked => {
+                    root.submenu-requested("send");
+                }
+            }
+
+            if root.show-qr: MenuRow {
+                label: @tr("Decode QR");
+                icon: @image-url("icons/file-image.svg");
+                selected: root.selected == root.idx-qr;
+                hovered => { root.submenu-requested(""); }
+                clicked => {
+                    root.decode-qr();
+                }
+            }
+
             MenuSeparator { }
 
             MenuRow {
@@ -328,16 +351,6 @@ export component ContextMenu {
             }
 
             MenuSeparator { }
-
-            if root.multi-selection: MenuRow {
-                label: @tr("Merge selected");
-                icon: @image-url("icons/merge.svg");
-                selected: root.selected == root.idx-merge;
-                hovered => { root.submenu-requested(""); }
-                clicked => {
-                    root.merge-selection();
-                }
-            }
 
             MenuRow {
                 label: root.multi-selection
