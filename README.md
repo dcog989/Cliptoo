@@ -98,13 +98,13 @@ Data lives in `~/.local/share/Cliptoo/` (DB, images), config in `~/.config/Clipt
 
 Wayland with KDE Plasma; `xdg-desktop-portal-kde` provides the global hotkey portal.
 
-Building needs [just](https://github.com/casey/just) and Rust stable (2024 edition, [rustup](https://rustup.rs)) plus the Qt 6, Wayland, xkbcommon, and fontconfig development headers, `clang`, and `mold`:
+Building needs [just](https://github.com/casey/just) and Rust stable (2024 edition, [rustup](https://rustup.rs)) plus the Qt 6, Wayland, xkbcommon, fontconfig, and dav1d development headers, `clang`, and `mold`:
 
-| Distro        | Command                                                                                                                     |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Debian/Ubuntu | `sudo apt install qt6-base-dev qt6-wayland libwayland-dev libxkbcommon-dev libfontconfig1-dev pkg-config clang mold`        |
-| Fedora        | `sudo dnf install qt6-qtbase-devel qt6-qtwayland libwayland-devel libxkbcommon-devel fontconfig-devel clang mold pkgconfig` |
-| Arch          | `sudo pacman -S qt6-base qt6-wayland wayland wayland-protocols libxkbcommon fontconfig clang mold pkgconf`                  |
+| Distro        | Command                                                                                                                                 |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Debian/Ubuntu | `sudo apt install qt6-base-dev qt6-wayland libwayland-dev libxkbcommon-dev libfontconfig1-dev libdav1d-dev pkg-config clang mold`       |
+| Fedora        | `sudo dnf install qt6-qtbase-devel qt6-qtwayland libwayland-devel libxkbcommon-devel fontconfig-devel dav1d-devel clang mold pkgconfig` |
+| Arch          | `sudo pacman -S qt6-base qt6-wayland wayland wayland-protocols libxkbcommon fontconfig dav1d clang mold pkgconf`                        |
 
 Local builds must use those linkers: set `linker = "clang"` and `rustflags = ["-C", "link-arg=-fuse-ld=mold"]` under `[target.x86_64-unknown-linux-gnu]` in `~/.cargo/config.toml`. CI passes the same values through `CARGO_TARGET_*`.
 
