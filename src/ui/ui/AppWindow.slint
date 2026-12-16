@@ -13,6 +13,7 @@ import { Theme } from "Theme.slint";
 import { SettingsValues } from "SettingsValues.slint";
 import { ClipData } from "ClipData.slint";
 import { HoverActions } from "HoverActions.slint";
+import { ScreenBounds } from "ScreenBounds.slint";
 import { SettingsWindow } from "SettingsWindow.slint";
 import { AboutWindow } from "AboutWindow.slint";
 import { QrWindow, QrResult } from "QrWindow.slint";
@@ -89,6 +90,7 @@ export component AppWindow inherits Window {
     callback edit-clip(int);                   // open edit window for clip
     callback decode-qr(int);                   // image clip: decode its QR code
     callback paste-as(int, string);            // paste clip as "rich" | "plain" text
+    callback screen-bounds() -> ScreenBounds;  // available screen rect relative to this window
 
     // ── Properties set from Rust ──────────────────────────────────────────────
     // Theme tokens are set directly via ui.global::<Theme>() in Rust.
@@ -339,6 +341,11 @@ export component AppWindow inherits Window {
                 main-clip-area.selection-hi(),
                 main-clip-area.selection-added(),
                 main-clip-area.selection-removed());
+            let bounds = root.screen-bounds();
+            ctx-menu-host.screen-left = bounds.left * 1px;
+            ctx-menu-host.screen-top = bounds.top * 1px;
+            ctx-menu-host.screen-width = bounds.width * 1px;
+            ctx-menu-host.screen-height = bounds.height * 1px;
             ctx-menu-host.multi-selection = main-clip-area.has-multi-selection();
             ctx-menu-host.open-at(id, x, y, bookmarked, ctype);
             root.popup-opening = false;
@@ -364,8 +371,6 @@ export component AppWindow inherits Window {
     ctx-menu-host := ContextMenuHost {
         x: 0px;
         y: 0px;
-        window-width: root.width;
-        window-height: root.height;
         send-to-apps: root.ctx-send-to-apps;
 
         preview-edit(id) => {

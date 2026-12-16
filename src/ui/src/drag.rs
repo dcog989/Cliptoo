@@ -20,6 +20,13 @@ use i_slint_backend_qt::QtWidgetAccessor;
 unsafe extern "C" {
     fn cliptoo_activate_window(widget: *mut std::ffi::c_void);
     fn cliptoo_minimize_window(widget: *mut std::ffi::c_void);
+    fn cliptoo_available_screen_geometry(
+        widget: *mut std::ffi::c_void,
+        left: *mut i32,
+        top: *mut i32,
+        width: *mut i32,
+        height: *mut i32,
+    );
     fn cliptoo_make_settings_dialog(dialog: *mut std::ffi::c_void, parent: *mut std::ffi::c_void);
     fn cliptoo_make_preview_window(
         child: *mut std::ffi::c_void,
@@ -43,6 +50,30 @@ pub fn activate_window<C: slint::ComponentHandle>(ui: &C) {
             cliptoo_activate_window(ptr.as_ptr() as *mut std::ffi::c_void);
         }
     }
+}
+
+/// Available screen rectangle in logical px relative to the window's
+/// top-left corner, matching PopupWindow coordinates. Falls back to the
+/// window bounds when the screen query is unavailable.
+pub fn available_screen_bounds<C: slint::ComponentHandle>(window: &C) -> (f32, f32, f32, f32) {
+    let win = slint::ComponentHandle::window(window);
+    let (mut left, mut top, mut width, mut height) = (0, 0, 0, 0);
+    if let Some(ptr) = win.qt_widget_ptr() {
+        unsafe {
+            cliptoo_available_screen_geometry(
+                ptr.as_ptr() as *mut std::ffi::c_void,
+                &mut left,
+                &mut top,
+                &mut width,
+                &mut height,
+            );
+        }
+    }
+    if width <= 0 || height <= 0 {
+        let size = win.size();
+        return (0.0, 0.0, size.width as f32, size.height as f32);
+    }
+    (left as f32, top as f32, width as f32, height as f32)
 }
 
 /// Minimize the window on the QWidget (see cliptoo_minimize_window in

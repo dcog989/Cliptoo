@@ -180,6 +180,7 @@ async fn main() -> Result<()> {
     window::setup_resize(&ui);
     window::setup_close_handlers(&ui, &settings, &dirs, &tray_available);
     window::setup_focus_regained(&ui);
+    window::setup_screen_bounds(&ui);
     // Keep the timer alive for the app's lifetime.
     let _window_active_poll = window::setup_window_active_poll(&ui);
 

@@ -18,8 +18,11 @@ export component ContextMenuHost {
     // Populated by Rust from settings.send_to_apps, and rebuilt when that
     // setting changes.
     in property <[string]> send-to-apps: [];
-    in property <length> window-width: 0px;
-    in property <length> window-height: 0px;
+    // Available screen area relative to the main window's top-left corner.
+    in property <length> screen-left: 0px;
+    in property <length> screen-top: 0px;
+    in property <length> screen-width: 0px;
+    in property <length> screen-height: 0px;
     // Set by AppWindow just before open-at: true when the right-click landed
     // inside the multi-selection.
     in property <bool> multi-selection: false;
@@ -105,28 +108,46 @@ export component ContextMenuHost {
         }
     }
 
-    // Place a flyout beside the main menu, flipping left when the right side
-    // has no room and clamping it inside the app window.
+    // Keep menus and flyouts inside the screen's available area, which can
+    // extend past the main window (and below it when the menu is taller).
+    property <length> edge-margin: 4px;
+
+    pure function clamp-x(anchor: length, width: length) -> length {
+        let min-x = root.screen-left + root.edge-margin;
+        let max-x = Math.max(min-x, root.screen-left + root.screen-width - width - root.edge-margin);
+        return Math.max(min-x, Math.min(anchor, max-x));
+    }
+
+    pure function clamp-y(anchor: length, height: length) -> length {
+        let min-y = root.screen-top + root.edge-margin;
+        let max-y = Math.max(min-y, root.screen-top + root.screen-height - height - root.edge-margin);
+        return Math.max(min-y, Math.min(anchor, max-y));
+    }
+
+    // Place a flyout beside the main menu, preferring the right side whenever
+    // the screen has room, otherwise flipping left, and clamping on screen.
     pure function flyout-x(width: length) -> length {
+        let min-x = root.screen-left + root.edge-margin;
+        let max-x = Math.max(min-x, root.screen-left + root.screen-width - width - root.edge-margin);
         let right = root.main-x + root.main-w - root.flyout-overlap;
         let left = root.main-x - width + root.flyout-overlap;
-        let wanted = right + width <= root.window-width ? right : left;
-        let max-x = Math.max(0px, root.window-width - width);
-        return Math.max(0px, Math.min(wanted, max-x)) - root.main-x;
+        let wanted = right <= max-x ? right : left;
+        return Math.max(min-x, Math.min(wanted, max-x)) - root.main-x;
     }
 
     pure function flyout-y(anchor-y: length, height: length) -> length {
+        let min-y = root.screen-top + root.edge-margin;
+        let max-y = Math.max(min-y, root.screen-top + root.screen-height - height - root.edge-margin);
         let wanted = root.main-y + anchor-y - Theme.menu-padding;
-        let max-y = Math.max(0px, root.window-height - height);
-        return Math.max(0px, Math.min(wanted, max-y)) - root.main-y;
+        return Math.max(min-y, Math.min(wanted, max-y)) - root.main-y;
     }
 
     main-popup := PopupWindow {
         // Inside clicks must not dismiss: Delete arms on the first one and
         // needs the second. Outside clicks and ESC still close.
         close-policy: PopupClosePolicy.close-on-click-outside;
-        x: Math.max(0px, Math.min(root.ctx-menu-x, root.window-width - (main-menu.menu-width + 4px)));
-        y: Math.max(0px, Math.min(root.ctx-menu-anchor-y, root.window-height - main-menu.menu-height));
+        x: root.clamp-x(root.ctx-menu-x, main-menu.menu-width);
+        y: root.clamp-y(root.ctx-menu-anchor-y, main-menu.menu-height);
         width: main-menu.menu-width;
         height: main-menu.menu-height;
 
@@ -151,8 +172,8 @@ export component ContextMenuHost {
                 main-menu.delete-armed = false;
                 // Mirror the geometry the flyouts position themselves from.
                 root.main-w = main-menu.menu-width;
-                root.main-x = Math.max(0px, Math.min(root.ctx-menu-x, root.window-width - (main-menu.menu-width + 4px)));
-                root.main-y = Math.max(0px, Math.min(root.ctx-menu-anchor-y, root.window-height - main-menu.menu-height));
+                root.main-x = root.clamp-x(root.ctx-menu-x, main-menu.menu-width);
+                root.main-y = root.clamp-y(root.ctx-menu-anchor-y, main-menu.menu-height);
                 root.format-row-y = main-menu.format-anchor-y;
                 root.send-row-y = main-menu.send-anchor-y;
             }

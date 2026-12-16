@@ -69,6 +69,28 @@ private:
 
 } // namespace
 
+// Available screen area in logical pixels relative to the window's top-left,
+// so Slint popup coordinates can clamp to the monitor instead of the window.
+extern "C" void cliptoo_available_screen_geometry(void* widget_ptr, int* left,
+                                                   int* top, int* width,
+                                                   int* height) {
+    auto* widget = static_cast<QWidget*>(widget_ptr);
+    QScreen* screen = widget != nullptr ? widget->screen() : nullptr;
+    if (screen == nullptr) {
+        *left = 0;
+        *top = 0;
+        *width = 0;
+        *height = 0;
+        return;
+    }
+    const QRect avail = screen->availableGeometry();
+    const QPoint origin = widget->mapToGlobal(QPoint(0, 0));
+    *left = avail.left() - origin.x();
+    *top = avail.top() - origin.y();
+    *width = avail.width();
+    *height = avail.height();
+}
+
 // Parent Settings to the main window as a modal dialog. The transient parent
 // keeps it above main when main is clicked, and WindowModal makes Qt block
 // interactions with main until Settings closes. Called before the first show.

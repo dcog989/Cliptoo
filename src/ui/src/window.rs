@@ -332,6 +332,29 @@ pub fn setup_window_active_poll(ui: &crate::AppWindow) -> slint::Timer {
     timer
 }
 
+/// Expose the monitor's available area relative to the main window so Slint
+/// popups clamp to the screen rather than the window bounds.
+pub fn setup_screen_bounds(ui: &crate::AppWindow) {
+    let weak = ui.as_weak();
+    ui.on_screen_bounds(move || {
+        let Some(ui) = weak.upgrade() else {
+            return crate::ScreenBounds {
+                left: 0.0,
+                top: 0.0,
+                width: 0.0,
+                height: 0.0,
+            };
+        };
+        let (left, top, width, height) = crate::drag::available_screen_bounds(&ui);
+        crate::ScreenBounds {
+            left,
+            top,
+            width,
+            height,
+        }
+    });
+}
+
 /// When "always close to tray" is off, the window stays open but unfocused
 /// after losing focus (see `on_blur_closed`), so switching back to it (e.g.
 /// Alt+Tab, taskbar) never goes through `show_window()`'s `activate_window()`
