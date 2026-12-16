@@ -52,6 +52,7 @@ export component ContextMenu {
     property <bool> show-rich-paste: root.is-rich-type;
     property <bool> show-plain-paste: root.is-rich-type || root.is-file-type;
     property <bool> has-paste-block: root.show-paste || root.show-rich-paste || root.show-plain-paste;
+    property <bool> has-paste-format: root.has-paste-block || root.is-text-type;
 
     // Keyboard selection: index of the highlighted row, -1 until the first
     // arrow key. Separators are not counted; row-count is the actionable count.
@@ -69,31 +70,27 @@ export component ContextMenu {
     // that follows them when hidden, so activation always guards on the same
     // boolean that decided the row was rendered.
     property <int> idx-open-default: 1;
-    property <int> idx-qr: 2;
+    property <int> idx-send: 2;
+    property <int> idx-qr: root.idx-send + root.send-to-row;
     property <int> idx-paste: root.idx-qr + (root.show-qr ? 1 : 0);
     property <int> idx-rich: root.idx-paste + (root.show-paste ? 1 : 0);
     property <int> idx-plain: root.idx-rich + (root.show-rich-paste ? 1 : 0);
     property <int> idx-format: root.idx-paste + root.paste-count;
-    property <int> idx-delete: root.idx-format + (root.is-text-type ? 1 : 0);
-    // Merge sits right after Delete; the move rows shift down when it is shown.
-    property <int> idx-merge: root.idx-delete + 1;
-    property <int> idx-move-top: root.idx-delete + (root.multi-selection ? 2 : 1);
-    property <int> idx-bookmark: root.row-count - 1 - root.send-to-row;
-    property <int> idx-send: root.idx-bookmark + 1;
+    property <int> idx-bookmark: root.idx-format + (root.is-text-type ? 1 : 0);
+    property <int> idx-move-top: root.idx-bookmark + 1;
+    property <int> idx-merge: root.idx-move-top + 4;
+    property <int> idx-delete: root.idx-merge + (root.multi-selection ? 1 : 0);
 
     // Offset of the Format / Send To row from the popup's top edge, so the
-    // flyouts open level with the row that opened them. Separators before
-    // Format: the paste-block one. Before Send To: that plus the three
-    // unconditional ones.
+    // flyouts open level with the row that opened them. Send To is in the
+    // top block; Format follows the separator before the paste block.
     out property <length> format-anchor-y:
         Theme.menu-padding
         + root.idx-format * Theme.menu-row-height
-        + (root.has-paste-block ? Theme.menu-separator-height : 0px);
+        + (root.has-paste-format ? Theme.menu-separator-height : 0px);
     out property <length> send-anchor-y:
         Theme.menu-padding
-        + root.idx-send * Theme.menu-row-height
-        + (root.has-paste-block ? Theme.menu-separator-height : 0px)
-        + 4 * Theme.menu-separator-height;
+        + root.idx-send * Theme.menu-row-height;
 
     // Wrap around so Down at the last row lands on the first.
     public function move-selection(delta: int) {
@@ -144,6 +141,8 @@ export component ContextMenu {
             root.preview-edit();
         } else if (i == root.idx-open-default) {
             root.open-default();
+        } else if (root.send-to-row == 1 && i == root.idx-send) {
+            root.submenu-requested("send");
         } else if (root.show-qr && i == root.idx-qr) {
             root.decode-qr();
         } else if (root.show-paste && i == root.idx-paste) {
@@ -154,10 +153,8 @@ export component ContextMenu {
             root.paste-as("plain");
         } else if (root.is-text-type && i == root.idx-format) {
             root.submenu-requested("format");
-        } else if (i == root.idx-delete) {
-            root.request-delete();
-        } else if (root.multi-selection && i == root.idx-merge) {
-            root.merge-selection();
+        } else if (i == root.idx-bookmark) {
+            root.toggle-bookmark(root.clip-id, root.clip-is-bookmarked);
         } else if (i == root.idx-move-top) {
             root.move-to-top();
         } else if (i == root.idx-move-top + 1) {
@@ -166,10 +163,10 @@ export component ContextMenu {
             root.move-up-one();
         } else if (i == root.idx-move-top + 3) {
             root.move-down-one();
-        } else if (i == root.idx-bookmark) {
-            root.toggle-bookmark(root.clip-id, root.clip-is-bookmarked);
-        } else if (root.send-to-row == 1 && i == root.idx-send) {
-            root.submenu-requested("send");
+        } else if (root.multi-selection && i == root.idx-merge) {
+            root.merge-selection();
+        } else if (i == root.idx-delete) {
+            root.request-delete();
         }
     }
 
@@ -181,11 +178,9 @@ export component ContextMenu {
         // Row and separator counts are computed rather than measured because
         // Slint resolves the preferred size of conditional rows to 0; rows use
         // the shared menu metrics so this stays in step with MenuRow.
-        // Separators: the three unconditional (above Delete, above Move to
-        // Top, above Bookmark), plus one each for the paste block and Send To.
-        let seps = 3
-            + (root.has-paste-block ? 1 : 0)
-            + root.send-to-row;
+        // Separators: always before Bookmark, Move and Delete, plus one before
+        // the paste/Format block when it is present.
+        let seps = 3 + (root.has-paste-format ? 1 : 0);
         return root.row-count * Theme.menu-row-height + seps * Theme.menu-separator-height + Theme.menu-padding * 2;
     }
 
@@ -215,6 +210,19 @@ export component ContextMenu {
                 }
             }
 
+            if root.send-to-apps.length > 0: MenuRow {
+                label: @tr("Send to");
+                icon: @image-url("icons/send.svg");
+                has-arrow: true;
+                selected: root.selected == root.idx-send;
+                hovered => {
+                    root.submenu-requested("send");
+                }
+                clicked => {
+                    root.submenu-requested("send");
+                }
+            }
+
             if root.show-qr: MenuRow {
                 label: @tr("Decode QR");
                 icon: @image-url("icons/file-image.svg");
@@ -225,7 +233,7 @@ export component ContextMenu {
                 }
             }
 
-            if root.has-paste-block: MenuSeparator { }
+            if root.has-paste-format: MenuSeparator { }
             if root.show-paste: MenuRow {
                 label: @tr("Paste as plain text");
                 icon: @image-url("icons/text-t.svg");
@@ -268,28 +276,12 @@ export component ContextMenu {
             MenuSeparator { }
 
             MenuRow {
-                label: root.multi-selection
-                    ? (root.delete-armed ? @tr("Delete selection?") : @tr("Delete selection"))
-                    : root.delete-armed
-                    ? @tr("Delete clip?")
-                    : @tr("Delete");
-                icon: @image-url("icons/trash-2.svg");
-                is-danger: true;
-                armed: root.delete-armed;
-                selected: root.selected == root.idx-delete;
+                label: root.clip-is-bookmarked ? @tr("Remove bookmark") : @tr("Bookmark");
+                icon: root.clip-is-bookmarked ? @image-url("icons/bookmark-x.svg") : @image-url("icons/bookmark-plus.svg");
+                selected: root.selected == root.idx-bookmark;
                 hovered => { root.submenu-requested(""); }
                 clicked => {
-                    root.request-delete();
-                }
-            }
-
-            if root.multi-selection: MenuRow {
-                label: @tr("Merge selected");
-                icon: @image-url("icons/merge.svg");
-                selected: root.selected == root.idx-merge;
-                hovered => { root.submenu-requested(""); }
-                clicked => {
-                    root.merge-selection();
+                    root.toggle-bookmark(root.clip-id, root.clip-is-bookmarked);
                 }
             }
 
@@ -337,27 +329,29 @@ export component ContextMenu {
 
             MenuSeparator { }
 
-            MenuRow {
-                label: root.clip-is-bookmarked ? @tr("Remove bookmark") : @tr("Bookmark");
-                icon: root.clip-is-bookmarked ? @image-url("icons/bookmark-x.svg") : @image-url("icons/bookmark-plus.svg");
-                selected: root.selected == root.idx-bookmark;
+            if root.multi-selection: MenuRow {
+                label: @tr("Merge selected");
+                icon: @image-url("icons/merge.svg");
+                selected: root.selected == root.idx-merge;
                 hovered => { root.submenu-requested(""); }
                 clicked => {
-                    root.toggle-bookmark(root.clip-id, root.clip-is-bookmarked);
+                    root.merge-selection();
                 }
             }
 
-            if root.send-to-apps.length > 0: MenuSeparator { }
-            if root.send-to-apps.length > 0: MenuRow {
-                label: @tr("Send to");
-                icon: @image-url("icons/send.svg");
-                has-arrow: true;
-                selected: root.selected == root.idx-send;
-                hovered => {
-                    root.submenu-requested("send");
-                }
+            MenuRow {
+                label: root.multi-selection
+                    ? (root.delete-armed ? @tr("Delete selection?") : @tr("Delete selection"))
+                    : root.delete-armed
+                    ? @tr("Delete clip?")
+                    : @tr("Delete");
+                icon: @image-url("icons/trash-2.svg");
+                is-danger: true;
+                armed: root.delete-armed;
+                selected: root.selected == root.idx-delete;
+                hovered => { root.submenu-requested(""); }
                 clicked => {
-                    root.submenu-requested("send");
+                    root.request-delete();
                 }
             }
         }
