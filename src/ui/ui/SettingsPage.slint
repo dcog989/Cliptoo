@@ -105,7 +105,7 @@ export component SettingsPage inherits ScrollArea {
 
             ToggleRow {
                 label: @tr("Hide when focus is lost");
-                tooltip-text: @tr("Hide the window instead of leaving it open when it loses focus");
+                tooltip-text: @tr("Close the window to tray on focus loss instead of leaving it open");
                 value <=> SettingsValues.s-always-close-to-tray;
                 committed(v) => {
                     root.setting-changed("always_close_to_tray", v ? "true" : "false");

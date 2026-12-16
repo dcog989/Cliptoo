@@ -1444,7 +1444,7 @@ msgstr ""
 
 #: src/ui/ui/SettingsPage.slint
 msgctxt "SettingsPage"
-msgid "Hide the window instead of leaving it open when it loses focus"
+msgid "Close the window to tray on focus loss instead of leaving it open"
 msgstr ""
 
 #: src/ui/ui/SettingsPage.slint
