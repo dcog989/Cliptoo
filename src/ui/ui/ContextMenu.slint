@@ -212,7 +212,7 @@ export component ContextMenu {
 
             if root.show-paste: MenuRow {
                 label: @tr("Paste as plain text");
-                icon: @image-url("icons/text-t.svg");
+                icon: @image-url("icons/text.svg");
                 selected: root.selected == root.idx-paste;
                 hovered => { root.submenu-requested(""); }
                 clicked => {
@@ -221,7 +221,7 @@ export component ContextMenu {
             }
             if root.show-rich-paste: MenuRow {
                 label: @tr("Paste as rich text");
-                icon: @image-url("icons/text-initial.svg");
+                icon: @image-url("icons/rich-text.svg");
                 selected: root.selected == root.idx-rich;
                 hovered => { root.submenu-requested(""); }
                 clicked => {
@@ -230,7 +230,7 @@ export component ContextMenu {
             }
             if root.show-plain-paste: MenuRow {
                 label: @tr("Paste as plain text");
-                icon: @image-url("icons/text-t.svg");
+                icon: @image-url("icons/text.svg");
                 selected: root.selected == root.idx-plain;
                 hovered => { root.submenu-requested(""); }
                 clicked => {
