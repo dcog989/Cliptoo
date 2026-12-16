@@ -69,6 +69,16 @@ private:
 
 } // namespace
 
+// Parent Settings to the main window as a modal dialog. The transient parent
+// keeps it above main when main is clicked, and WindowModal makes Qt block
+// interactions with main until Settings closes. Called before the first show.
+extern "C" void cliptoo_make_settings_dialog(void* dialog_ptr, void* parent_ptr) {
+    auto* dialog = static_cast<QWidget*>(dialog_ptr);
+    auto* parent = static_cast<QWidget*>(parent_ptr);
+    dialog->setParent(parent, Qt::Dialog);
+    dialog->setWindowModality(Qt::WindowModal);
+}
+
 // Anchor the one Preview window to the main window as a tool window (not a
 // tooltip, which is always on top). It stays clickable and focusable (no mouse
 // transparency or WindowDoesNotAcceptFocus), but showing it does not activate

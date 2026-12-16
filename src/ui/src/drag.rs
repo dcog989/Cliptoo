@@ -20,6 +20,7 @@ use i_slint_backend_qt::QtWidgetAccessor;
 unsafe extern "C" {
     fn cliptoo_activate_window(widget: *mut std::ffi::c_void);
     fn cliptoo_minimize_window(widget: *mut std::ffi::c_void);
+    fn cliptoo_make_settings_dialog(dialog: *mut std::ffi::c_void, parent: *mut std::ffi::c_void);
     fn cliptoo_make_preview_window(
         child: *mut std::ffi::c_void,
         parent: *mut std::ffi::c_void,
@@ -51,6 +52,24 @@ pub fn minimize_window<C: slint::ComponentHandle>(ui: &C) {
     if let Some(ptr) = win.qt_widget_ptr() {
         unsafe {
             cliptoo_minimize_window(ptr.as_ptr() as *mut std::ffi::c_void);
+        }
+    }
+}
+
+/// Parent the Settings window to the main window as a modal dialog so the
+/// main window cannot be focused or raised over it. Must run before first show.
+pub fn make_settings_dialog<C: slint::ComponentHandle, P: slint::ComponentHandle>(
+    dialog: &C,
+    parent: &P,
+) {
+    let dialog = slint::ComponentHandle::window(dialog).qt_widget_ptr();
+    let parent = slint::ComponentHandle::window(parent).qt_widget_ptr();
+    if let (Some(dialog), Some(parent)) = (dialog, parent) {
+        unsafe {
+            cliptoo_make_settings_dialog(
+                dialog.as_ptr() as *mut std::ffi::c_void,
+                parent.as_ptr() as *mut std::ffi::c_void,
+            );
         }
     }
 }

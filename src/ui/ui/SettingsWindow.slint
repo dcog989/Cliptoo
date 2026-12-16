@@ -15,6 +15,9 @@ import { WindowFocusScope } from "WindowFocusScope.slint";
 
 export component SettingsWindow inherits Window {
     title: @tr("Settings");
+    // Stay above the main window and other desktop windows while open; the
+    // Qt shim also parents it to the main window as a modal dialog.
+    always-on-top: true;
     // Resizable via the WM frame; the size is persisted in Settings
     // (settings_window_width/height) and restored here on open. The height
     // defaults to the main window's height until the user resizes it.

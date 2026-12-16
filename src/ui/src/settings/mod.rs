@@ -421,6 +421,8 @@ fn create_settings_window(
 ) -> crate::SettingsWindow {
     let settings_win = crate::SettingsWindow::new().expect("SettingsWindow creation");
 
+    // Lock Settings above the main window and block main until it closes.
+    crate::drag::make_settings_dialog(&settings_win, ui);
     // A lazily created window missed the startup theme fill; fill it before any
     // handler reads a token.
     crate::theme::fill_cached_theme(&settings_win.global::<crate::Theme>(), &settings.borrow());
