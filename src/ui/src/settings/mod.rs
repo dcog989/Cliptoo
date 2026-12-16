@@ -310,7 +310,7 @@ fn present_settings(
     // Qt's show() doesn't raise a freshly-shown window; after a popup
     // (context/filter menu) closes it can restart under the main window.
     // Raise+activate so Settings always opens on top.
-    crate::drag::activate_window(win);
+    crate::drag::lock_settings_above(win, main_ui);
     // forward-focus only seeds the scope on the first activation; clear any
     // control focus (e.g. a tab clicked before closing) left from last time.
     win.invoke_reset_focus();

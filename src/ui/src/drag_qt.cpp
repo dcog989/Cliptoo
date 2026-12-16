@@ -6,6 +6,7 @@
 #include <QPointingDevice>
 #include <QScreen>
 #include <QSet>
+#include <QWindow>
 #include <QWheelEvent>
 #include <QWidget>
 
@@ -99,6 +100,24 @@ extern "C" void cliptoo_make_settings_dialog(void* dialog_ptr, void* parent_ptr)
     auto* parent = static_cast<QWidget*>(parent_ptr);
     dialog->setParent(parent, Qt::Dialog);
     dialog->setWindowModality(Qt::WindowModal);
+}
+
+// Slint applies window flags during show(), which recreates the Qt window and
+// drops the transient parent set before show. Re-attach it so Wayland (where
+// WindowStaysOnTopHint is not honoured) keeps Settings above main.
+extern "C" void cliptoo_lock_settings_above(void* dialog_ptr, void* parent_ptr) {
+    auto* dialog = static_cast<QWidget*>(dialog_ptr);
+    auto* parent = static_cast<QWidget*>(parent_ptr);
+    if (dialog == nullptr || parent == nullptr) {
+        return;
+    }
+    if (QWindow* dialog_window = dialog->windowHandle()) {
+        if (QWindow* parent_window = parent->windowHandle()) {
+            dialog_window->setTransientParent(parent_window);
+        }
+    }
+    dialog->raise();
+    dialog->activateWindow();
 }
 
 // Anchor the one Preview window to the main window as a tool window (not a

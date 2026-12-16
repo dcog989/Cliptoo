@@ -28,6 +28,7 @@ unsafe extern "C" {
         height: *mut i32,
     );
     fn cliptoo_make_settings_dialog(dialog: *mut std::ffi::c_void, parent: *mut std::ffi::c_void);
+    fn cliptoo_lock_settings_above(dialog: *mut std::ffi::c_void, parent: *mut std::ffi::c_void);
     fn cliptoo_make_preview_window(
         child: *mut std::ffi::c_void,
         parent: *mut std::ffi::c_void,
@@ -99,6 +100,24 @@ pub fn make_settings_dialog<C: slint::ComponentHandle, P: slint::ComponentHandle
     if let (Some(dialog), Some(parent)) = (dialog, parent) {
         unsafe {
             cliptoo_make_settings_dialog(
+                dialog.as_ptr() as *mut std::ffi::c_void,
+                parent.as_ptr() as *mut std::ffi::c_void,
+            );
+        }
+    }
+}
+
+/// Re-attach Settings' transient parent after show() recreates its Qt window,
+/// then raise and activate it above `main`.
+pub fn lock_settings_above<C: slint::ComponentHandle, P: slint::ComponentHandle>(
+    dialog: &C,
+    parent: &P,
+) {
+    let dialog = slint::ComponentHandle::window(dialog).qt_widget_ptr();
+    let parent = slint::ComponentHandle::window(parent).qt_widget_ptr();
+    if let (Some(dialog), Some(parent)) = (dialog, parent) {
+        unsafe {
+            cliptoo_lock_settings_above(
                 dialog.as_ptr() as *mut std::ffi::c_void,
                 parent.as_ptr() as *mut std::ffi::c_void,
             );
