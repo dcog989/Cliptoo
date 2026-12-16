@@ -140,7 +140,7 @@ async fn main() -> Result<()> {
     ui.set_stored_width(settings.window_width as f32);
     ui.set_stored_height(settings.window_height as f32);
     ui.set_quick_paste_mod(settings.quick_paste_modifier.clone().into());
-    ui.set_hover_actions(settings.hover_action_buttons);
+    ui.set_hover_actions(settings::hover_actions(&settings));
 
     let settings = std::rc::Rc::new(std::cell::RefCell::new(settings));
     let tag_prefix = settings.borrow().tag_prefix.clone();

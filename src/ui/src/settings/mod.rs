@@ -19,6 +19,17 @@ pub(crate) mod theme_apply;
 /// user resize when the window closes.
 const MIN_SETTINGS_HEIGHT: f32 = 400.0;
 
+/// Build the hover-overlay action flags pushed to the main window.
+pub(crate) fn hover_actions(s: &cliptoo_core::Settings) -> crate::HoverActions {
+    crate::HoverActions {
+        preview: s.hover_action_preview,
+        paste_plain: s.hover_action_paste_plain,
+        bookmark: s.hover_action_bookmark,
+        delete: s.hover_action_delete,
+        open_default: s.hover_action_open_default,
+    }
+}
+
 /// Show a toast on the settings window (its bottom overlay). Severity is
 /// "info" | "warn" | "error". Shared so every action reports failures the
 /// same way.
@@ -168,7 +179,11 @@ fn init_settings_properties(
     v.set_s_preview_font_size_hundredths((s.preview_font_size * 100.0) as i32);
     v.set_s_row_padding_idx(idx_of(&s.clip_item_padding, &ROW_PADDINGS));
     v.set_hover_delay(s.hover_preview_delay as i32);
-    v.set_s_hover_action_buttons(s.hover_action_buttons);
+    v.set_s_hover_action_preview(s.hover_action_preview);
+    v.set_s_hover_action_paste_plain(s.hover_action_paste_plain);
+    v.set_s_hover_action_bookmark(s.hover_action_bookmark);
+    v.set_s_hover_action_delete(s.hover_action_delete);
+    v.set_s_hover_action_open_default(s.hover_action_open_default);
     v.set_s_image_preview_size(s.hover_image_preview_size as i32);
     v.set_s_color_code_clip_types(s.color_code_clip_types);
     v.set_s_paste_as_plain_text(s.paste_as_plain_text);

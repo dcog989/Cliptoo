@@ -6,6 +6,7 @@ import { ClipList } from "ClipList.slint";
 import { Toolbar } from "Toolbar.slint";
 import { Theme } from "Theme.slint";
 import { ClipData } from "ClipData.slint";
+import { HoverActions } from "HoverActions.slint";
 import { WindowFocusScope } from "WindowFocusScope.slint";
 
 export component MainClipArea inherits Rectangle {
@@ -56,7 +57,7 @@ export component MainClipArea inherits Rectangle {
     // main window's keyboard focus, so item focus is no blur signal there.
     in property <bool> window-active: true;
     in-out property <bool> popup-just-closed: false;
-    in property <bool> hover-actions: false;
+    in property <HoverActions> hover-actions;
 
     in-out property <int> selected-index: 0;  // reset by Rust on search/filter change
     in-out property <string> search-text: "";
@@ -81,6 +82,8 @@ export component MainClipArea inherits Rectangle {
     callback preview-clip(int);        // open the Preview window pinned
     callback paste-as(int, string);    // row overlay: paste as "rich" | "plain"
     callback toggle-bookmark(int, bool);
+    callback delete-clip(int);
+    callback open-in-default-app(int);
     callback load-more();              // list neared its end: append the next page
     callback close-window();           // ESC pressed
     callback blur-closed();            // window lost focus
@@ -425,6 +428,12 @@ export component MainClipArea inherits Rectangle {
                 }
                 toggle-bookmark(id, current) => {
                     root.toggle-bookmark(id, current);
+                }
+                delete-clip(id) => {
+                    root.delete-clip(id);
+                }
+                open-in-default-app(id) => {
+                    root.open-in-default-app(id);
                 }
                 load-more => {
                     root.load-more();

@@ -12,6 +12,7 @@ import { ResizeHandles } from "ResizeHandles.slint";
 import { Theme } from "Theme.slint";
 import { SettingsValues } from "SettingsValues.slint";
 import { ClipData } from "ClipData.slint";
+import { HoverActions } from "HoverActions.slint";
 import { SettingsWindow } from "SettingsWindow.slint";
 import { AboutWindow } from "AboutWindow.slint";
 import { QrWindow, QrResult } from "QrWindow.slint";
@@ -70,7 +71,7 @@ export component AppWindow inherits Window {
     callback transform-clip(int, string);       // id, transform key
     callback send-to-clip(int, int);            // id, app index
     callback maintenance-action(string);        // "clear-history" | "clear-caches" | "deadhead" | "reclassify" | "compact" | "export" | "export-bookmarks" | "import"
-    callback delete-clip(int);                 // delete clip by id (context menu)
+    callback delete-clip(int);                 // delete clip by id (context menu or hover overlay)
     callback undo-delete();                    // restore a just-deleted clip
     callback snapshot-selection(int, int, string, string) -> string;  // live selection range + added/removed -> id list
     callback delete-selection(string);         // bulk delete from the context menu: snapshot id list
@@ -114,9 +115,9 @@ export component AppWindow inherits Window {
     property <string> quick-paste-mod-text:
         root.quick-paste-mod == "Right Alt" ? "\u{0013}" : root.quick-paste-mod == "Left Alt" ? "\u{0012}" : "\u{0011}";
     in-out property <bool> popup-just-closed: false;
-    // True when hovering rows reveals the overlay action buttons
+    // Which overlay action buttons hovering a row reveals
     // (Settings → Show actions on hover). Set from Rust.
-    in property <bool> hover-actions: false;
+    in property <HoverActions> hover-actions;
     // True while the Preview window is shown by hover (unpinned). Drives the
     // scrim without guarding main-window blur/close.
     in property <bool> hover-preview-visible: false;
@@ -311,6 +312,12 @@ export component AppWindow inherits Window {
         }
         toggle-bookmark(id, current) => {
             root.toggle-bookmark(id, current);
+        }
+        delete-clip(id) => {
+            root.delete-clip(id);
+        }
+        open-in-default-app(id) => {
+            root.open-in-default-app(id);
         }
         load-more() => {
             root.load-more();

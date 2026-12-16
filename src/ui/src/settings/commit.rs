@@ -177,11 +177,22 @@ pub(super) fn setup_setting_commit(
                         });
                     }
                 }
-                "hover_action_buttons" => {
+                "hover_action_preview"
+                | "hover_action_paste_plain"
+                | "hover_action_bookmark"
+                | "hover_action_delete"
+                | "hover_action_open_default" => {
                     let enabled = value == "true";
-                    s.hover_action_buttons = enabled;
+                    match key.as_str() {
+                        "hover_action_preview" => s.hover_action_preview = enabled,
+                        "hover_action_paste_plain" => s.hover_action_paste_plain = enabled,
+                        "hover_action_bookmark" => s.hover_action_bookmark = enabled,
+                        "hover_action_delete" => s.hover_action_delete = enabled,
+                        "hover_action_open_default" => s.hover_action_open_default = enabled,
+                        _ => {}
+                    }
                     if let Some(ui) = settings_ui.upgrade() {
-                        ui.set_hover_actions(enabled);
+                        ui.set_hover_actions(super::hover_actions(&s));
                     }
                 }
                 "hover_image_preview_size" => {

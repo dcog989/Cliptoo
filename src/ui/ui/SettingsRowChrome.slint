@@ -58,6 +58,31 @@ export component SettingsRow {
     }
 }
 
+// Stacked settings control: label on its own line, children full width below,
+// for grouped choices that need both columns.
+export component SettingsGroup {
+    in property <string> label;
+    in property <string> tooltip-text;
+
+    width: 100%;
+    min-height: Theme.control-height;
+
+    VerticalLayout {
+        spacing: 6px;
+        alignment: start;
+
+        SettingsRowLabel {
+            label: root.label;
+        }
+
+        @children
+    }
+
+    if root.tooltip-text != "": Tooltip {
+        text: @markdown("\{root.tooltip-text}");
+    }
+}
+
 // Read-only label/value row for the Database statistics block.
 export component StatRow {
     in property <string> label;

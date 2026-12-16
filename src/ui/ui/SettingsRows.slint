@@ -233,6 +233,75 @@ export component DropRow {
     }
 }
 
+// Standalone checkbox with an inline label, for grouped choices (e.g. the
+// hover-overlay actions). Mirrors ToggleRow's focus/accessibility contract.
+export component CheckItem inherits FocusButton {
+    in-out property <bool> value: false;
+    callback committed(bool);
+
+    // Clicking to check must not leave the keyboard focus ring behind; Tab
+    // and Enter still focus and show it.
+    focus-on-pointer: false;
+    checkable: true;
+    checked: root.value;
+    accessible-role: checkbox;
+    min-height: 24px;
+
+    background: root.hovered ? Theme.bg-row-hover : transparent;
+    border-radius: Theme.radius-sm;
+    border-width: root.focused ? 1px : 0px;
+    border-color: Theme.accent-primary;
+    animate background { duration: Theme.anim-fast; }
+
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        padding-top: 4px;
+        padding-bottom: 4px;
+        spacing: 8px;
+        cross-axis-alignment: center;
+
+        Rectangle {
+            width: 16px;
+            height: 16px;
+            border-radius: 3px;
+            border-width: 1px;
+            border-color: root.value
+                ? Theme.accent-primary
+                : root.hovered
+                ? Theme.fg-muted
+                : Theme.border-subtle;
+            background: root.value ? Theme.accent-fill : Theme.bg-input;
+            animate background { duration: Theme.anim-fast; }
+            animate border-color { duration: Theme.anim-fast; }
+
+            Text {
+                visible: root.value;
+                text: "✓";
+                color: Theme.accent-fg;
+                font-size: 12px;
+                font-weight: 700;
+                width: 100%;
+                height: 100%;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: Theme.fg-primary;
+            font-size: Theme.font-size;
+            vertical-alignment: center;
+        }
+    }
+
+    clicked => {
+        root.value = !root.value;
+        root.committed(root.value);
+    }
+}
+
 export component ToggleRow {
     in property <string> label;
     in-out property <bool> value;

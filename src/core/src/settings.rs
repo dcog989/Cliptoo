@@ -47,8 +47,14 @@ pub struct Settings {
     // Behaviour
     pub hover_preview_delay: u32,
     pub hover_image_preview_size: u32,
-    // When true, hovering a clip row reveals the overlay action buttons.
-    pub hover_action_buttons: bool,
+    // Per-action buttons shown in the row overlay while hovering a clip.
+    // The first three preserve the old overlay; delete and open-default are
+    // opt-in because an accidental click is more consequential.
+    pub hover_action_preview: bool,
+    pub hover_action_paste_plain: bool,
+    pub hover_action_bookmark: bool,
+    pub hover_action_delete: bool,
+    pub hover_action_open_default: bool,
     // When true, rich clips paste as stripped text and file clips paste as
     // their path text instead of offering `text/rtf`/`text/html`/`text/uri-list`.
     pub paste_as_plain_text: bool,
@@ -101,7 +107,11 @@ impl Default for Settings {
             color_code_clip_types: false,
             hover_preview_delay: 400,
             hover_image_preview_size: 300,
-            hover_action_buttons: true,
+            hover_action_preview: true,
+            hover_action_paste_plain: true,
+            hover_action_bookmark: true,
+            hover_action_delete: false,
+            hover_action_open_default: false,
             paste_as_plain_text: false,
             paste_moves_clip_to_top: true,
             fetch_favicons: true,
@@ -171,7 +181,9 @@ impl Settings {
             }
         };
 
-        match serde_json::from_str::<Self>(&raw) {
+        let parsed = serde_json::from_str::<serde_json::Value>(&raw)
+            .and_then(|v| serde_json::from_value::<Self>(migrate_legacy_hover_actions(v)));
+        match parsed {
             Ok(s) => (s, warnings),
             Err(e) => {
                 warnings.push(format!(
@@ -202,6 +214,33 @@ impl Settings {
         }
         Ok(())
     }
+}
+
+/// Split the pre-checkbox `hover_action_buttons` master toggle into the five
+/// per-action flags when loading an older settings file. A disabled master
+/// leaves every action off; an enabled one keeps the three actions it used to
+/// show. Existing per-action keys are left untouched.
+fn migrate_legacy_hover_actions(mut value: serde_json::Value) -> serde_json::Value {
+    const LEGACY_KEY: &str = "hover_action_buttons";
+    let Some(obj) = value.as_object_mut() else {
+        return value;
+    };
+    let Some(legacy) = obj.remove(LEGACY_KEY) else {
+        return value;
+    };
+    let legacy = legacy.as_bool().unwrap_or(true);
+    for (key, default) in [
+        ("hover_action_preview", legacy),
+        ("hover_action_paste_plain", legacy),
+        ("hover_action_bookmark", legacy),
+        ("hover_action_delete", false),
+        ("hover_action_open_default", false),
+    ] {
+        if !obj.contains_key(key) {
+            obj.insert(key.to_string(), serde_json::Value::Bool(default));
+        }
+    }
+    value
 }
 
 /// Fixed-name backup for a settings file that cannot be read or parsed. One
@@ -349,10 +388,15 @@ mod tests {
             .as_object_mut()
             .unwrap()
             .remove("color_code_clip_types");
-        value
-            .as_object_mut()
-            .unwrap()
-            .remove("hover_action_buttons");
+        for key in [
+            "hover_action_preview",
+            "hover_action_paste_plain",
+            "hover_action_bookmark",
+            "hover_action_delete",
+            "hover_action_open_default",
+        ] {
+            value.as_object_mut().unwrap().remove(key);
+        }
         value.as_object_mut().unwrap().remove("fetch_favicons");
         let s: Settings = serde_json::from_value(value).unwrap();
         assert!(s.paste_moves_clip_to_top);
@@ -364,6 +408,33 @@ mod tests {
         assert_eq!(s.settings_window_height, None);
         assert!(!s.settings_window_height_custom);
         assert!(!s.color_code_clip_types);
-        assert!(s.hover_action_buttons);
+        assert!(s.hover_action_preview);
+        assert!(s.hover_action_paste_plain);
+        assert!(s.hover_action_bookmark);
+        assert!(!s.hover_action_delete);
+        assert!(!s.hover_action_open_default);
+    }
+
+    #[test]
+    fn legacy_hover_action_buttons_migrates_to_per_action_flags() {
+        let off: Settings = serde_json::from_value(migrate_legacy_hover_actions(
+            serde_json::json!({ "hover_action_buttons": false }),
+        ))
+        .unwrap();
+        assert!(!off.hover_action_preview);
+        assert!(!off.hover_action_paste_plain);
+        assert!(!off.hover_action_bookmark);
+        assert!(!off.hover_action_delete);
+        assert!(!off.hover_action_open_default);
+
+        let on: Settings = serde_json::from_value(migrate_legacy_hover_actions(
+            serde_json::json!({ "hover_action_buttons": true }),
+        ))
+        .unwrap();
+        assert!(on.hover_action_preview);
+        assert!(on.hover_action_paste_plain);
+        assert!(on.hover_action_bookmark);
+        assert!(!on.hover_action_delete);
+        assert!(!on.hover_action_open_default);
     }
 }

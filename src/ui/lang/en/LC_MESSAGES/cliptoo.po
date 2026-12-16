@@ -1711,3 +1711,33 @@ msgstr ""
 msgctxt "SettingsPage"
 msgid "Function"
 msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Preview"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Bookmark"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Delete"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Open in default app"
+msgstr ""
+
+#: src/ui/ui/ClipItem.slint
+msgctxt "ClipItem"
+msgid "Delete"
+msgstr ""
+
+#: src/ui/ui/ClipItem.slint
+msgctxt "ClipItem"
+msgid "Open in default app"
+msgstr ""

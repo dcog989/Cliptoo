@@ -9,10 +9,12 @@ import {
     TextRow,
     IntRow,
     FloatRow,
+    CheckItem,
     DropRow,
     ToggleRow,
     SliderRow,
     SectionHeader,
+    SettingsGroup,
     SettingsRow,
 } from "SettingsComponents.slint";
 import { FocusButton } from "FocusButton.slint";
@@ -160,12 +162,57 @@ export component SettingsPage inherits ScrollArea {
                 }
             }
 
-            ToggleRow {
+            SettingsGroup {
                 label: @tr("Show actions on hover");
                 tooltip-text: @tr("Show action buttons when hovering a clip row");
-                value <=> SettingsValues.s-hover-action-buttons;
-                committed(v) => {
-                    root.setting-changed("hover_action_buttons", v ? "true" : "false");
+
+                FlexboxLayout {
+                    width: 100%;
+                    padding-left: 8px;
+                    spacing-horizontal: 16px;
+                    spacing-vertical: 2px;
+                    alignment: start;
+                    cross-axis-alignment: center;
+
+                    CheckItem {
+                        label: @tr("Preview");
+                        value <=> SettingsValues.s-hover-action-preview;
+                        committed(v) => {
+                            root.setting-changed("hover_action_preview", v ? "true" : "false");
+                        }
+                    }
+
+                    CheckItem {
+                        label: @tr("Paste as plain text");
+                        value <=> SettingsValues.s-hover-action-paste-plain;
+                        committed(v) => {
+                            root.setting-changed("hover_action_paste_plain", v ? "true" : "false");
+                        }
+                    }
+
+                    CheckItem {
+                        label: @tr("Bookmark");
+                        value <=> SettingsValues.s-hover-action-bookmark;
+                        committed(v) => {
+                            root.setting-changed("hover_action_bookmark", v ? "true" : "false");
+                        }
+                    }
+
+                    CheckItem {
+                        label: @tr("Delete");
+                        value <=> SettingsValues.s-hover-action-delete;
+                        committed(v) => {
+                            root.setting-changed("hover_action_delete", v ? "true" : "false");
+                        }
+                    }
+
+                    CheckItem {
+                        label: @tr("Open in default app");
+                        value <=> SettingsValues.s-hover-action-open-default;
+                        committed(v) => {
+                            root.setting-changed("hover_action_open_default", v ? "true" : "false");
+                        }
+                    }
                 }
             }
 
