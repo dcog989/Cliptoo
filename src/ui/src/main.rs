@@ -140,6 +140,9 @@ async fn main() -> Result<()> {
     // App-wide: complete a click whose press the compositor consumed while
     // activating the inactive window, so the first click registers.
     drag::repair_activation_clicks();
+    // App-wide: clear Slint hover state on press/deactivate/hide so tooltips
+    // cannot strand their always-on-top Qt::ToolTip window.
+    drag::install_tooltip_dismiss_filter();
 
     ui.set_clips(std::rc::Rc::new(VecModel::<ClipData>::from(vec![])).into());
     theme::apply_theme(&ui, &settings).await;

@@ -10,9 +10,28 @@ const SUMMON_REMAP_DELAY: Duration = Duration::from_millis(50);
 /// so the popup has time to recede before activation.
 const CHILD_RAISE_DELAY: Duration = Duration::from_millis(100);
 
+/// Clear hover and tooltip state on `ui` by dispatching a pointer exit. Slint's
+/// `TooltipArea` hides only on `PointerExited`; opening a modal or child window
+/// hides that event from the parent, leaving a pending tooltip timer to fire
+/// or an already-shown always-on-top tooltip window stuck over the desktop.
+pub fn dismiss_tooltips<C: ComponentHandle + 'static>(ui: &C) {
+    // Defer past the current input dispatch: window event delivery takes the
+    // mouse state out of the window for the whole call, so a reentrant pointer
+    // exit from inside a click handler would see an empty state and not clear
+    // the hovered TooltipArea.
+    let weak = ui.as_weak();
+    slint::Timer::single_shot(Duration::ZERO, move || {
+        if let Some(ui) = weak.upgrade() {
+            ComponentHandle::window(&ui)
+                .dispatch_event(slint::platform::WindowEvent::PointerExited);
+        }
+    });
+}
+
 /// Hide the main window. Also clears `window-visible`, which stops the
 /// blur-detection poll (AppWindow.slint `focus-poll` is gated on it).
 pub fn hide_window(ui: &crate::AppWindow) {
+    dismiss_tooltips(ui);
     crate::actions::close_preview();
     ui.set_window_visible(false);
     // Closing to tray clears any active search so the next show() reopens the

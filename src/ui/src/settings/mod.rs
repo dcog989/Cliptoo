@@ -108,6 +108,7 @@ fn close_settings(
     path: &std::path::Path,
 ) {
     if let Some(win) = win.upgrade() {
+        crate::window::dismiss_tooltips(&win);
         persist_window_size(&win, settings, path);
         let _ = win.hide();
     }
@@ -199,7 +200,11 @@ fn init_settings_properties(
 /// About window.
 fn setup_about_forwarding(settings_win: &crate::SettingsWindow, main_ui: &crate::AppWindow) {
     let main_ui = main_ui.as_weak();
+    let settings_win_weak = settings_win.as_weak();
     settings_win.on_about_clicked(move || {
+        if let Some(settings_win) = settings_win_weak.upgrade() {
+            crate::window::dismiss_tooltips(&settings_win);
+        }
         if let Some(ui) = main_ui.upgrade() {
             ui.invoke_open_about();
         }
@@ -276,6 +281,7 @@ fn present_settings(
 ) {
     // Guard blur-to-tray while the settings window is visible; cleared when the
     // settings window closes.
+    crate::window::dismiss_tooltips(main_ui);
     main_ui.set_settings_open(true);
     let main_height = main_ui.get_stored_height();
     // Always reopen on the Function page, regardless of where the user left

@@ -37,6 +37,7 @@ unsafe extern "C" {
     fn cliptoo_app_has_focus() -> bool;
     fn cliptoo_normalize_wheel_delta();
     fn cliptoo_repair_activation_clicks();
+    fn cliptoo_install_tooltip_dismiss_filter();
 }
 
 /// Raise and activate the window so the first click on a freshly-shown window
@@ -166,4 +167,13 @@ pub fn normalize_wheel_delta() {
 /// thread after the backend has created `qApp`; call once at startup.
 pub fn repair_activation_clicks() {
     unsafe { cliptoo_repair_activation_clicks() }
+}
+
+/// Install an application-wide Qt event filter that clears Slint hover state
+/// when a mouse button is pressed, a window deactivates, or a window hides,
+/// dismissing tooltips whose native Qt::ToolTip window would otherwise stay
+/// stuck above other windows. Must run on the Qt GUI thread after the backend
+/// has created `qApp`; call once at startup.
+pub fn install_tooltip_dismiss_filter() {
+    unsafe { cliptoo_install_tooltip_dismiss_filter() }
 }

@@ -237,6 +237,37 @@ private:
     bool replaying = false;
 };
 
+// Slint's TooltipArea hides only on a pointer-exit event. A click that opens a
+// window, window deactivation, or hiding the parent suppresses that event, so
+// the tooltip's Qt::ToolTip window (always above other windows) stays visible.
+// Synthesize the leave before those events so Slint clears hover/tooltip state
+// and cancels any pending tooltip delay timer.
+class TooltipDismissFilter : public QObject {
+public:
+    explicit TooltipDismissFilter(QObject* parent) : QObject(parent) {}
+
+protected:
+    bool eventFilter(QObject* receiver, QEvent* event) override {
+        const QEvent::Type type = event->type();
+        if (type != QEvent::MouseButtonPress
+            && type != QEvent::WindowDeactivate
+            && type != QEvent::Hide) {
+            return false;
+        }
+        auto* widget = qobject_cast<QWidget*>(receiver);
+        if (widget == nullptr || widget->windowType() == Qt::ToolTip) {
+            return false;
+        }
+        QWidget* window = widget->window();
+        if (window == nullptr) {
+            return false;
+        }
+        QEvent leave(QEvent::Leave);
+        QCoreApplication::sendEvent(window, &leave);
+        return false;
+    }
+};
+
 } // namespace
 
 // Install the wheel-delta filter for the whole application. Called once from
@@ -253,5 +284,13 @@ extern "C" void cliptoo_normalize_wheel_delta() {
 extern "C" void cliptoo_repair_activation_clicks() {
     if (qApp != nullptr) {
         qApp->installEventFilter(new ActivationClickFilter(qApp));
+    }
+}
+
+// Install the tooltip-dismiss filter for the whole application. See
+// drag.rs install_tooltip_dismiss_filter and the filter's comment above.
+extern "C" void cliptoo_install_tooltip_dismiss_filter() {
+    if (qApp != nullptr) {
+        qApp->installEventFilter(new TooltipDismissFilter(qApp));
     }
 }
