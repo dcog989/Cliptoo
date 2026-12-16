@@ -3,10 +3,9 @@
 
 use slint::ComponentHandle;
 
-pub(crate) use self::parse::{LOG_LEVELS, idx_of};
+pub(crate) use self::parse::{LOG_LEVELS, clean_hotkey_text, idx_of};
 use self::parse::{
-    QUICK_PASTE_MODIFIERS, ROW_PADDINGS, THEMES, clean_hotkey_text, format_send_to_apps,
-    normalize_choice,
+    QUICK_PASTE_MODIFIERS, ROW_PADDINGS, THEMES, format_send_to_apps, normalize_choice,
 };
 
 mod commit;
@@ -192,6 +191,7 @@ fn init_settings_properties(
     v.set_s_blacklist_apps(s.blacklisted_apps.join(", ").into());
     v.set_s_max_clips(s.max_clips as i32);
     v.set_s_max_age_days(s.max_age_days as i32);
+    crate::shortcuts::publish_settings_model(settings_win, &s);
     rewritten
 }
 
@@ -445,6 +445,7 @@ fn create_settings_window(
     setup_maintenance_forwarding(&settings_win, ui);
     setup_about_forwarding(&settings_win, ui);
     setup_shortcut_copy(&settings_win, &suppression);
+    crate::shortcuts::setup_commit(&settings_win, settings, &dirs.settings_path);
     pickers::setup_clear_accent(
         &settings_win,
         ui,

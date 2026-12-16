@@ -5,7 +5,7 @@ mod runner;
 mod trigger;
 
 pub use runner::run_hotkey_loop;
-pub(crate) use trigger::has_bindable_key;
+pub(crate) use trigger::{has_bindable_key, split_trigger};
 
 pub(super) const PORTAL_DEST: &str = "org.freedesktop.portal.Desktop";
 pub(super) const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";

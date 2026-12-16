@@ -49,6 +49,7 @@ export component SettingsWindow inherits Window {
     callback maintenance-action(string);
     callback undo-maintenance();
     callback copy-shortcuts(string);
+    callback shortcut-changed(string, string);
 
     callback clear-accent-color();
     callback accent-picker();
@@ -175,6 +176,9 @@ export component SettingsWindow inherits Window {
                     }
                     copy-shortcuts(text) => {
                         root.copy-shortcuts(text);
+                    }
+                    shortcut-changed(action, trigger) => {
+                        root.shortcut-changed(action, trigger);
                     }
                 }
 

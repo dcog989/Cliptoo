@@ -3,6 +3,7 @@
 // poll. AppWindow keeps the window-level state and delegates focus here.
 
 import { ClipList } from "ClipList.slint";
+import { ClipTypeMap } from "ClipTypes.slint";
 import { Toolbar } from "Toolbar.slint";
 import { Theme } from "Theme.slint";
 import { ClipData } from "ClipData.slint";
@@ -84,6 +85,15 @@ export component MainClipArea inherits Rectangle {
     callback toggle-bookmark(int, bool);
     callback delete-clip(int);
     callback open-in-default-app(int);
+    callback move-to-top(int);
+    callback move-to-bottom(int);
+    callback move-up-one(int);
+    callback move-down-one(int);
+    callback transform-clip(int, string);
+    callback decode-qr(int);
+    // Rust looks up the configured in-app shortcut for a key event and
+    // returns its action id ("" when the event matches no assigned action).
+    callback shortcut-action(string, bool, bool, bool, bool) -> string;
     callback load-more();              // list neared its end: append the next page
     callback close-window();           // ESC pressed
     callback blur-closed();            // window lost focus
@@ -120,6 +130,108 @@ export component MainClipArea inherits Rectangle {
         return root.selected-index >= 0 && root.selected-index < root.clips.length;
     }
 
+    // Map a transform action id to its transform key ("" when not a transform).
+    function transform-key(action: string) -> string {
+        if (action == "transform.upper") { return "upper"; }
+        if (action == "transform.lower") { return "lower"; }
+        if (action == "transform.capitalize") { return "capitalize"; }
+        if (action == "transform.sentence") { return "sentence"; }
+        if (action == "transform.invert") { return "invert"; }
+        if (action == "transform.kebab") { return "kebab"; }
+        if (action == "transform.snake") { return "snake"; }
+        if (action == "transform.camel") { return "camel"; }
+        if (action == "transform.deslug") { return "deslug"; }
+        if (action == "transform.trim") { return "trim"; }
+        if (action == "transform.remove_lf") { return "remove_lf"; }
+        if (action == "transform.lf1") { return "lf1"; }
+        if (action == "transform.timestamp") { return "timestamp"; }
+        return "";
+    }
+
+    // Run one configured action against the current selection.
+    function run-shortcut(action: string) -> bool {
+        if (action == "window.filter-grid") {
+            root.open-filter-popup();
+            return true;
+        }
+        if (action == "window.settings") {
+            root.open-settings();
+            return true;
+        }
+        if (action == "window.context-menu") {
+            if (root.has-selection()) {
+                root.open-context-menu(
+                    root.clips[root.selected-index].id,
+                    8,
+                    clip-list.selected-row-y(),
+                    root.clips[root.selected-index].is-bookmarked,
+                    root.clips[root.selected-index].clip-type);
+            }
+            return true;
+        }
+        if (action == "clip.select-all") {
+            clip-list.select-all();
+            return true;
+        }
+        if (!root.has-selection()) {
+            return true;
+        }
+        let id = root.clips[root.selected-index].id;
+        if (action == "clip.paste") {
+            clip-list.activate();
+        } else if (action == "clip.preview") {
+            root.preview-clip(id);
+        } else if (action == "clip.edit") {
+            root.edit-clip(id);
+        } else if (action == "clip.copy") {
+            root.copy-clip(id);
+        } else if (action == "clip.paste-plain") {
+            root.paste-as(id, "plain");
+        } else if (action == "clip.paste-rich") {
+            root.paste-as(id, "rich");
+        } else if (action == "clip.toggle-bookmark") {
+            root.toggle-bookmark(id, root.clips[root.selected-index].is-bookmarked);
+        } else if (action == "clip.delete") {
+            if (clip-list.has-multi-selection()) {
+                root.request-delete-selection(
+                    clip-list.selection-lo(),
+                    clip-list.selection-hi(),
+                    clip-list.selection-added(),
+                    clip-list.selection-removed());
+            } else {
+                root.request-delete(id);
+            }
+        } else if (action == "clip.open-default") {
+            root.open-in-default-app(id);
+        } else if (action == "clip.move-top") {
+            root.move-to-top(id);
+        } else if (action == "clip.move-bottom") {
+            root.move-to-bottom(id);
+        } else if (action == "clip.move-up") {
+            root.move-up-one(id);
+        } else if (action == "clip.move-down") {
+            root.move-down-one(id);
+        } else if (action == "clip.merge") {
+            if (clip-list.has-multi-selection()) {
+                root.merge-selection(
+                    clip-list.selection-lo(),
+                    clip-list.selection-hi(),
+                    clip-list.selection-added(),
+                    clip-list.selection-removed());
+            }
+        } else if (action == "clip.decode-qr") {
+            if (root.clips[root.selected-index].clip-type == "file_image") {
+                root.decode-qr(id);
+            }
+        } else {
+            let tkey = root.transform-key(action);
+            if (tkey != "" && ClipTypeMap.is-text-type(root.clips[root.selected-index].clip-type)) {
+                root.transform-clip(id, tkey);
+            }
+        }
+        return true;
+    }
+
     // Multi-selection spec, read by AppWindow when the context menu opens and
     // when its bulk actions run.
     public pure function has-multi-selection() -> bool {
@@ -135,9 +247,9 @@ export component MainClipArea inherits Rectangle {
         // Captured before the search field sees them, so menus and navigation
         // still work while the field has focus.
         capture-key-pressed-event(e) => {
-            // Context menu without a pointer: the Menu key, plus Shift+F10
-            // which is the conventional keyboard binding on X11/Wayland.
-            if (e.text == Key.Menu || (e.text == Key.F10 && e.modifiers.shift)) {
+            // Context menu without a pointer: the Menu key. Shift+F10 is the
+            // default for the assignable window.context-menu action below.
+            if (e.text == Key.Menu) {
                 if (root.has-selection()) {
                     root.open-context-menu(
                         root.clips[root.selected-index].id,
@@ -146,16 +258,6 @@ export component MainClipArea inherits Rectangle {
                         root.clips[root.selected-index].is-bookmarked,
                         root.clips[root.selected-index].clip-type);
                 }
-                return true;
-            }
-            if (e.modifiers.control && e.modifiers.shift && e.text.to-lowercase() == "f") {
-                root.open-filter-popup();
-                return true;
-            }
-            // KDE convention: Ctrl+, opens Settings, also while the search
-            // field has focus.
-            if (e.modifiers.control && e.text == ",") {
-                root.open-settings();
                 return true;
             }
             // ── Navigation ──
@@ -210,6 +312,21 @@ export component MainClipArea inherits Rectangle {
                 }
                 return true;
             }
+            // Configurable action shortcuts run here, before the focused child
+            // sees the key. Window actions still work while search has focus;
+            // clip/format actions defer to typing in that case.
+            let action = root.shortcut-action(
+                e.text,
+                e.modifiers.control,
+                e.modifiers.alt,
+                e.modifiers.shift,
+                e.modifiers.meta);
+            if (action != "" && (!toolbar.search-focused || action.starts-with("window."))) {
+                if (action == "clip.delete" && e.repeat) {
+                    return true;
+                }
+                return root.run-shortcut(action);
+            }
             return false;
         }
         capture-key-released-event(e) => {
@@ -240,51 +357,6 @@ export component MainClipArea inherits Rectangle {
 
             // ── Text input — only handled when the search field is NOT focused ──
             if (!toolbar.search-focused) {
-                if (e.modifiers.control && e.text.to-lowercase() == "a") {
-                    clip-list.select-all();
-                    return true;
-                }
-                // Merge selected clips into one new clip.
-                if (e.modifiers.control && e.text.to-lowercase() == "m") {
-                    if (clip-list.has-multi-selection()) {
-                        root.merge-selection(
-                            clip-list.selection-lo(),
-                            clip-list.selection-hi(),
-                            clip-list.selection-added(),
-                            clip-list.selection-removed());
-                    }
-                    return true;
-                }
-                // Held Delete would remove one clip per repeat, so it is
-                // restricted to discrete presses. The Rust side asks for a
-                // second press: Delete is one key away from Backspace and the
-                // delete cannot be undone.
-                if (e.text == Key.Delete && !e.repeat && root.has-selection()) {
-                    if (clip-list.has-multi-selection()) {
-                        root.request-delete-selection(
-                            clip-list.selection-lo(),
-                            clip-list.selection-hi(),
-                            clip-list.selection-added(),
-                            clip-list.selection-removed());
-                    } else {
-                        root.request-delete(root.clips[root.selected-index].id);
-                    }
-                    return true;
-                }
-                if (e.modifiers.control && root.has-selection()) {
-                    if (e.text.to-lowercase() == "c") {
-                        root.copy-clip(root.clips[root.selected-index].id);
-                        return true;
-                    }
-                    if (e.text.to-lowercase() == "e") {
-                        root.edit-clip(root.clips[root.selected-index].id);
-                        return true;
-                    }
-                }
-                if (e.text == Key.Return) {
-                    clip-list.activate();
-                    return true;
-                }
                 if (e.text == Key.Backspace && e.modifiers.control) {
                     root.search-word-backspace();
                     return true;

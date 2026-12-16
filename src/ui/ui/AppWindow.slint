@@ -91,6 +91,7 @@ export component AppWindow inherits Window {
     callback decode-qr(int);                   // image clip: decode its QR code
     callback paste-as(int, string);            // paste clip as "rich" | "plain" text
     callback screen-bounds() -> ScreenBounds;  // available screen rect relative to this window
+    callback shortcut-action(string, bool, bool, bool, bool) -> string;  // key event -> configured action id
 
     // ── Properties set from Rust ──────────────────────────────────────────────
     // Theme tokens are set directly via ui.global::<Theme>() in Rust.
@@ -364,6 +365,27 @@ export component AppWindow inherits Window {
         }
         open-settings() => {
             root.open-settings();
+        }
+        move-to-top(id) => {
+            root.move-to-top(id);
+        }
+        move-to-bottom(id) => {
+            root.move-to-bottom(id);
+        }
+        move-up-one(id) => {
+            root.move-up-one(id);
+        }
+        move-down-one(id) => {
+            root.move-down-one(id);
+        }
+        transform-clip(id, key) => {
+            root.transform-clip(id, key);
+        }
+        decode-qr(id) => {
+            root.decode-qr(id);
+        }
+        shortcut-action(text, ctrl, alt, shift, meta) => {
+            root.shortcut-action(text, ctrl, alt, shift, meta)
         }
     }
 

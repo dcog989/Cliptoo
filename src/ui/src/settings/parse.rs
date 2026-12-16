@@ -214,7 +214,7 @@ fn display_key(key: &str) -> String {
 /// A trailing `+` is the plus key itself (`Ctrl++` = Ctrl + the plus key)
 /// when a `+` precedes it; a lone trailing `+` is a dangling separator from
 /// capturing a modifier without a key and is dropped.
-pub(super) fn clean_hotkey_text(raw: &str) -> String {
+pub(crate) fn clean_hotkey_text(raw: &str) -> String {
     let cleaned: String = raw
         .chars()
         .map(|c| match decode_slint_key(c) {

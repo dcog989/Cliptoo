@@ -67,7 +67,7 @@ fn to_xdg_key(key: &str) -> &str {
 
 /// Split a hotkey into its modifier part and its key token. A trailing `+` is
 /// the plus key itself, not a separator.
-fn split_trigger(trigger: &str) -> (&str, &str) {
+pub(crate) fn split_trigger(trigger: &str) -> (&str, &str) {
     match trigger.strip_suffix('+') {
         Some(before) => (before, "+"),
         None => match trigger.rsplit_once('+') {

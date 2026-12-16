@@ -5,9 +5,16 @@
 // Rust seeds them from `Settings` before the window is first shown; the values
 // have no defaults here so `Settings::default()` stays the single source.
 
+// One assignable in-app action and its current key trigger ("": unassigned).
+export struct ShortcutBinding {
+    action: string,
+    trigger: string,
+}
+
 export global SettingsValues {
     // General
     in-out property <string> s-hotkey;
+    in-out property <[ShortcutBinding]> action-shortcuts;
     in-out property <bool> s-start-with-system;
     in-out property <bool> s-show-tray-icon;
     in-out property <bool> s-always-close-to-tray;

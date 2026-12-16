@@ -1,5 +1,6 @@
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// Prefix that marks a tag search (`##work`). Not user-configurable; background
@@ -17,6 +18,8 @@ pub struct SendToApp {
 pub struct Settings {
     // Hotkeys
     pub hotkey: String,
+    // User-assignable in-app action shortcuts: action id -> key trigger.
+    pub shortcuts: BTreeMap<String, String>,
 
     // Window
     pub window_width: f64,
@@ -89,6 +92,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             hotkey: "Ctrl+Alt+Q".to_string(),
+            shortcuts: BTreeMap::new(),
             window_width: 460.0,
             window_height: 600.0,
             editor_window_width: 520.0,

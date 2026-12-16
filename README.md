@@ -18,6 +18,7 @@
 - **Capture:** text, rich text, HTML, images, and file paths.
 - **Paste:** Enter pastes via an `evdev` virtual keyboard; optional plain-text mode.
 - **Global Hotkey:** toggle the window via keyboard shortcut (default `Ctrl+Alt+Q`).
+- **Action Shortcuts:** assign in-app keys to clip actions and Format transforms in Settings → Shortcuts.
 - **Quick Paste:** hold Right Alt and press `1`–`9`.
 
 ### Content

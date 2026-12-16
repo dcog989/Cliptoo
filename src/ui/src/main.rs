@@ -31,6 +31,7 @@ mod preview;
 mod qr;
 mod search;
 mod settings;
+mod shortcuts;
 mod source_app;
 mod stats_ui;
 mod system_info;
@@ -49,7 +50,7 @@ async fn main() -> Result<()> {
     // Checked before load(): load() writes a default settings file on first
     // launch, so afterwards every launch looks like a returning one.
     let first_run = !dirs.settings_path.exists();
-    let (settings, settings_warnings) =
+    let (mut settings, settings_warnings) =
         cliptoo_core::Settings::load_with_warnings(&dirs.settings_path);
     // Mirror the preview size for list-driven thumbnail generation (see
     // `thumbnail_cache::check_pending_thumbnails`).
@@ -58,6 +59,11 @@ async fn main() -> Result<()> {
     let _log_guard = cliptoo_core::logger::init(&dirs.logs_dir, settings.log_level_filter());
     for warning in settings_warnings {
         tracing::warn!("{warning}");
+    }
+    if shortcuts::normalize_settings(&mut settings)
+        && let Err(e) = settings.save(&dirs.settings_path)
+    {
+        tracing::warn!("settings: could not save normalized shortcuts: {e}");
     }
 
     // reqwest is built with `rustls-no-provider`, so it reads the process-wide
@@ -111,7 +117,7 @@ async fn main() -> Result<()> {
     // Newly decodable AVIF/TIFF clips may still have placeholder thumbnails
     // cached; drop only those files once so the real images regenerate.
     let stale: Vec<String> = db
-        .with(|conn| cliptoo_core::db::queries::file_image_clips(conn))
+        .with(cliptoo_core::db::queries::file_image_clips)
         .await
         .unwrap_or_default()
         .into_iter()
@@ -143,6 +149,7 @@ async fn main() -> Result<()> {
     ui.set_hover_actions(settings::hover_actions(&settings));
 
     let settings = std::rc::Rc::new(std::cell::RefCell::new(settings));
+    shortcuts::setup_action_handler(&ui, &settings);
     let tag_prefix = settings.borrow().tag_prefix.clone();
     // True only once the tray icon is actually on screen. The setting alone is
     // not enough: creation can fail, and a tray enabled mid-session does not
