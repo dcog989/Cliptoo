@@ -50,6 +50,7 @@ export component ClipList {
     in property <bool> has-more: false;
 
     callback item-activated(int);
+    callback paste-selection(int, int, string, string, string);  // lo, hi, added, removed, mode ("" default | "rich" | "plain")
     callback item-right-clicked(int, float, float, bool, string);
     callback hover-preview(int, float, float);  // id, x, y in logical px
     callback hover-preview-exited;
@@ -175,6 +176,11 @@ export component ClipList {
             root.sel-anchor = idx;
             root.toggle-row(idx);
             root.selected-index = idx;
+        } else if (root.has-multi-selection() && root.row-selected(root.clips[idx].id, idx)) {
+            // Keep the selection and paste all of it; a click on a row is the
+            // list's paste gesture, so it must honour the highlighted set.
+            root.selected-index = idx;
+            root.activate();
         } else {
             root.set-cursor(idx);
             root.item-activated(root.clips[idx].id);
@@ -236,7 +242,16 @@ export component ClipList {
 
     public function activate() {
         if (root.clips.length > 0) {
-            root.item-activated(root.clips[root.selected-index].id);
+            if (root.has-multi-selection()) {
+                root.paste-selection(
+                    root.sel-lo,
+                    root.sel-hi,
+                    root.sel-added,
+                    root.sel-removed,
+                    "");
+            } else {
+                root.item-activated(root.clips[root.selected-index].id);
+            }
         }
     }
 
@@ -316,7 +331,18 @@ export component ClipList {
                 root.preview-clip(id);
             }
             paste-as(id, mode) => {
-                root.paste-as(id, mode);
+                // A row action on a highlighted row applies to the whole
+                // selection; on an unselected row it stays row-local.
+                if (root.has-multi-selection() && root.row-selected(id, idx)) {
+                    root.paste-selection(
+                        root.sel-lo,
+                        root.sel-hi,
+                        root.sel-added,
+                        root.sel-removed,
+                        mode);
+                } else {
+                    root.paste-as(id, mode);
+                }
             }
             toggle-bookmark(id, current) => {
                 root.toggle-bookmark(id, current);

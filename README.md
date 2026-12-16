@@ -34,7 +34,7 @@
 ### Organization & Tools
 
 - **Bookmarks:** exempt from auto-cleanup.
-- **Multi-select:** Ctrl+click, Shift+click, Ctrl+A to select; Delete to remove (double click safeguard).
+- **Multi-select:** Ctrl+click, Shift+click, Ctrl+A to select; Enter pastes the selection joined into one payload, Delete removes it (double click safeguard).
 - **Merge:** multi-select then Ctrl+M (or right-click → Merge Selected) joins into one clip.
 - **Reordering:** move clips up/down or top/bottom.
 - **Transforms:** `upper`, `lower`, `camel`, `kebab`, `snake`, `trim`, `timestamp`, ++.

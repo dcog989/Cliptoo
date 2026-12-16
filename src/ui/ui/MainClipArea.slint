@@ -72,6 +72,7 @@ export component MainClipArea inherits Rectangle {
     callback search-backspace();
     callback search-word-backspace();
     callback item-activated(int);
+    callback paste-selection(int, int, string, string, string);  // multi-selection paste: range + added/removed + mode
     callback request-delete(int);      // Delete key: arm, then confirm on a second press
     // Multi-selection bulk actions: row range plus ids added/removed from it.
     callback request-delete-selection(int, int, string, string);
@@ -186,9 +187,27 @@ export component MainClipArea inherits Rectangle {
         } else if (action == "clip.copy") {
             root.copy-clip(id);
         } else if (action == "clip.paste-plain") {
-            root.paste-as(id, "plain");
+            if (clip-list.has-multi-selection()) {
+                root.paste-selection(
+                    clip-list.selection-lo(),
+                    clip-list.selection-hi(),
+                    clip-list.selection-added(),
+                    clip-list.selection-removed(),
+                    "plain");
+            } else {
+                root.paste-as(id, "plain");
+            }
         } else if (action == "clip.paste-rich") {
-            root.paste-as(id, "rich");
+            if (clip-list.has-multi-selection()) {
+                root.paste-selection(
+                    clip-list.selection-lo(),
+                    clip-list.selection-hi(),
+                    clip-list.selection-added(),
+                    clip-list.selection-removed(),
+                    "rich");
+            } else {
+                root.paste-as(id, "rich");
+            }
         } else if (action == "clip.toggle-bookmark") {
             root.toggle-bookmark(id, root.clips[root.selected-index].is-bookmarked);
         } else if (action == "clip.delete") {
@@ -478,6 +497,9 @@ export component MainClipArea inherits Rectangle {
 
                 item-activated(id) => {
                     root.item-activated(id);
+                }
+                paste-selection(lo, hi, added, removed, mode) => {
+                    root.paste-selection(lo, hi, added, removed, mode);
                 }
                 clear-search => {
                     root.search-text = "";

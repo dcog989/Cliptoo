@@ -53,6 +53,7 @@ export component AppWindow inherits Window {
 
     callback filter-changed(string);   // "all" | "bookmarked" | "text" | "link" | "file_path" | "file_image" | "color" | "code_snippet" | "folder" | "file_danger" | "file_dev" | "file_audio" | "file_video" | "file_archive" | "file_document" | "rtf" | "file" | "file_text"
     callback item-activated(int);      // paste item with given id
+    callback paste-selection(int, int, string, string, string);  // paste multi-selection: range + added/removed + mode
     callback hover-preview(int, float, float);  // id, x, y (hover-shown Preview window)
     callback hover-preview-exited();
     callback dismiss-hover-preview();
@@ -286,6 +287,9 @@ export component AppWindow inherits Window {
         item-activated(id) => {
             root.item-activated(id);
         }
+        paste-selection(lo, hi, added, removed, mode) => {
+            root.paste-selection(lo, hi, added, removed, mode);
+        }
         request-delete(id) => {
             root.request-delete(id);
         }
@@ -405,10 +409,28 @@ export component AppWindow inherits Window {
             root.decode-qr(id);
         }
         paste-clip(id) => {
-            root.item-activated(id);
+            if (main-clip-area.has-multi-selection()) {
+                root.paste-selection(
+                    main-clip-area.selection-lo(),
+                    main-clip-area.selection-hi(),
+                    main-clip-area.selection-added(),
+                    main-clip-area.selection-removed(),
+                    "");
+            } else {
+                root.item-activated(id);
+            }
         }
         paste-as(id, mode) => {
-            root.paste-as(id, mode);
+            if (main-clip-area.has-multi-selection()) {
+                root.paste-selection(
+                    main-clip-area.selection-lo(),
+                    main-clip-area.selection-hi(),
+                    main-clip-area.selection-added(),
+                    main-clip-area.selection-removed(),
+                    mode);
+            } else {
+                root.paste-as(id, mode);
+            }
         }
         transform-clip(id, key) => {
             root.transform-clip(id, key);
