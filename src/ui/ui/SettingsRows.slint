@@ -137,7 +137,8 @@ export component IntRow {
         tooltip-text: root.tooltip-text;
 
         InputBox {
-            hot: int-body.prev-hover || int-body.next-hover;
+            hot: int-body.prev-focused || int-body.next-focused;
+            hover: int-body.prev-hover || int-body.next-hover;
 
             int-body := StepperRowBody {
                 step-back() => {
@@ -173,7 +174,8 @@ export component FloatRow {
         tooltip-text: root.tooltip-text;
 
         InputBox {
-            hot: float-body.prev-hover || float-body.next-hover;
+            hot: float-body.prev-focused || float-body.next-focused;
+            hover: float-body.prev-hover || float-body.next-hover;
 
             float-body := StepperRowBody {
                 step-back() => {
@@ -207,7 +209,8 @@ export component DropRow {
         tooltip-text: root.tooltip-text;
 
         InputBox {
-            hot: drop-body.prev-hover || drop-body.next-hover;
+            hot: drop-body.prev-focused || drop-body.next-focused;
+            hover: drop-body.prev-hover || drop-body.next-hover;
 
             drop-body := StepperRowBody {
                 leading-glyph: "‹";
@@ -239,9 +242,9 @@ export component CheckItem inherits FocusButton {
     in-out property <bool> value: false;
     callback committed(bool);
 
-    // Clicking to check must not leave the keyboard focus ring behind; Tab
-    // and Enter still focus and show it.
-    focus-on-pointer: false;
+    // CheckItem takes focus on pointer click (blurring any active input),
+    // but FocusButton only shows the ring for keyboard focus. Tab and Enter
+    // still focus and show it.
     checkable: true;
     checked: root.value;
     accessible-role: checkbox;

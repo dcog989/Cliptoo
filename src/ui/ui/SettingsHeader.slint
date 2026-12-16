@@ -50,7 +50,6 @@ export component SettingsHeader {
                 active: root.current-page == "function";
                 checkable: true;
                 checked: root.current-page == "function";
-                focus-on-pointer: false;
                 label: root.tip-function;
                 clicked => {
                     root.select("function");
@@ -67,7 +66,6 @@ export component SettingsHeader {
                 active: root.current-page == "appearance";
                 checkable: true;
                 checked: root.current-page == "appearance";
-                focus-on-pointer: false;
                 label: root.tip-appearance;
                 clicked => {
                     root.select("appearance");
@@ -84,7 +82,6 @@ export component SettingsHeader {
                 active: root.current-page == "shortcuts";
                 checkable: true;
                 checked: root.current-page == "shortcuts";
-                focus-on-pointer: false;
                 label: root.tip-shortcuts;
                 clicked => {
                     root.select("shortcuts");
@@ -101,7 +98,6 @@ export component SettingsHeader {
                 active: root.current-page == "data";
                 checkable: true;
                 checked: root.current-page == "data";
-                focus-on-pointer: false;
                 label: root.tip-data;
                 clicked => {
                     root.select("data");
@@ -118,7 +114,6 @@ export component SettingsHeader {
                 active: root.current-page == "external-apps";
                 checkable: true;
                 checked: root.current-page == "external-apps";
-                focus-on-pointer: false;
                 label: root.tip-external-apps;
                 clicked => {
                     root.select("external-apps");

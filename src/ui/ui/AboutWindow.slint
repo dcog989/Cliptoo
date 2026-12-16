@@ -293,6 +293,7 @@ export component AboutWindow inherits Window {
                     label: @tr("Log level");
 
                     InputBox {
+                        hot: log-body.prev-focused || log-body.next-focused;
                         hover: log-body.prev-hover || log-body.next-hover;
 
                         log-body := StepperRowBody {

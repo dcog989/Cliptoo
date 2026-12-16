@@ -205,6 +205,8 @@ export component ShortcutsPage inherits ScrollArea {
                     width: 100%;
                     height: 100%;
                     border-radius: Theme.radius-md;
+                    border-width: ledger-toggle.focused ? 1px : 0px;
+                    border-color: Theme.accent-primary;
                     background: ledger-toggle.hovered ? Theme.bg-row-hover : transparent;
                     animate background { duration: Theme.anim-fast; }
                 }

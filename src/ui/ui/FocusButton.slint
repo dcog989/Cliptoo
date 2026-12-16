@@ -1,19 +1,22 @@
 // FocusButton.slint — shared focusable button surface.
 //
 // Owns the FocusScope, pointer/keyboard activation, accessible button role and
-// focus transfer. Callers provide visuals and handle `clicked`; `focused` and
-// `hovered` drive their border/background states.
+// focus transfer. Callers provide visuals and handle `clicked`; `focused`
+// (keyboard-only) and `hovered` drive their border/background states. A
+// pointer press still takes focus so any active input blurs, but never draws
+// the focus ring.
 export component FocusButton inherits Rectangle {
     in property <string> label: "";
     in property <string> description: "";
     in property <bool> checkable: false;
     in property <bool> checked: false;
-    // False for tab-like buttons: a mouse click activates without leaving a
-    // focus ring, while Tab/Enter keyboard focus still works.
-    in property <bool> focus-on-pointer: true;
-    out property <bool> focused: button-focus.has-focus;
+    out property <bool> focused: button-focus.has-focus && !root.pointer-focus;
     out property <bool> hovered: touch.has-hover;
     callback clicked;
+
+    // True while focus came from a pointer press. Tab focus clears it;
+    // pointer down sets it even when the button already had keyboard focus.
+    private property <bool> pointer-focus: false;
 
     accessible-role: button;
     accessible-label: root.label;
@@ -32,8 +35,25 @@ export component FocusButton inherits Rectangle {
         y: 0px;
         width: 100%;
         height: 100%;
+        focus-gained(reason) => {
+            if (reason == FocusReason.tab-navigation) {
+                root.pointer-focus = false;
+            } else if (reason == FocusReason.pointer-click) {
+                root.pointer-focus = true;
+            }
+            // Programmatic focus keeps the flag set by our pointer press (or
+            // the previous state for an external focus()); window/popup
+            // activation keeps the mode that was last used.
+        }
+        focus-lost(reason) => {
+            if (reason != FocusReason.window-activation
+                && reason != FocusReason.popup-activation) {
+                root.pointer-focus = false;
+            }
+        }
         key-pressed(e) => {
             if (e.text == Key.Return || e.text == " ") {
+                root.pointer-focus = false;
                 root.clicked();
                 accept
             } else {
@@ -49,7 +69,8 @@ export component FocusButton inherits Rectangle {
         height: 100%;
         mouse-cursor: pointer;
         pointer-event(e) => {
-            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left && root.focus-on-pointer) {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                root.pointer-focus = true;
                 button-focus.focus();
             }
         }

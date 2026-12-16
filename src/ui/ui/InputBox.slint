@@ -1,11 +1,12 @@
 // InputBox.slint — chrome shared by every text field in the app: neutral
 // border at rest, brighter while hovered, accent while focused (`hot`).
-// Defaults match the compact settings rows; callers override height,
-// border-radius and clip for their own field.
+// `hot` means an active editing target or keyboard-focused control, never
+// pointer hover/focus. Defaults match the compact settings rows; callers
+// override height, border-radius and clip for their own field.
 import { Theme } from "Theme.slint";
 
 export component InputBox inherits Rectangle {
-    // Set when a child input holds focus.
+    // Active accent outline: a focused text field or keyboard-focused stepper.
     in property <bool> hot: false;
     // Pointer hover, supplied by the caller's TouchArea around the field.
     in property <bool> hover: false;

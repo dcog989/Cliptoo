@@ -22,6 +22,9 @@ export component SliderRow {
     // alignment — `alignment: start` pins children to their preferred size and
     // disables `horizontal-stretch`.)
     private property <length> track-min-width: 140px;
+    // True while slider focus came from a pointer press, so dragging never
+    // leaves the field's accent focus outline behind.
+    private property <bool> pointer-focus: false;
 
     function set-value(v: int) {
         root.value = Math.min(root.max-val, Math.max(root.min-val, v));
@@ -35,7 +38,7 @@ export component SliderRow {
 
         InputBox {
             horizontal-stretch: 1;
-            hot: slider-focus.has-focus;
+            hot: slider-focus.has-focus && !root.pointer-focus;
             hover: slider-touch.has-hover;
 
             HorizontalLayout {
@@ -80,6 +83,19 @@ export component SliderRow {
                         accessible-action-decrement => {
                             root.set-value(root.value - root.step);
                         }
+                        focus-gained(reason) => {
+                            if (reason == FocusReason.tab-navigation) {
+                                root.pointer-focus = false;
+                            } else if (reason == FocusReason.pointer-click) {
+                                root.pointer-focus = true;
+                            }
+                        }
+                        focus-lost(reason) => {
+                            if (reason != FocusReason.window-activation
+                                && reason != FocusReason.popup-activation) {
+                                root.pointer-focus = false;
+                            }
+                        }
                         key-pressed(event) => {
                             if (event.text == Key.LeftArrow || event.text == Key.DownArrow) {
                                 root.set-value(root.value - root.step);
@@ -102,6 +118,7 @@ export component SliderRow {
                             pointer-event(e) => {
                                 if (e.kind == PointerEventKind.down || (e.kind == PointerEventKind.move && self.pressed)) {
                                     if (e.kind == PointerEventKind.down) {
+                                        root.pointer-focus = true;
                                         slider-focus.focus();
                                     }
                                     let span = root.max-val - root.min-val;
