@@ -1569,6 +1569,11 @@ msgstr ""
 
 #: src/ui/ui/ContextMenu.slint
 msgctxt "ContextMenu"
+msgid "Trim whitespace"
+msgstr ""
+
+#: src/ui/ui/ContextMenu.slint
+msgctxt "ContextMenu"
 msgid "Merge selected"
 msgstr ""
 

@@ -245,6 +245,10 @@ export component ContextMenuHost {
                     root.paste-as(root.ctx-clip-id, mode);
                     root.close-all();
                 }
+                trim-whitespace => {
+                    root.transform-clip(root.ctx-clip-id, "trim");
+                    root.close-all();
+                }
                 toggle-bookmark(id, current) => {
                     root.toggle-bookmark(id, current);
                     root.close-all();
