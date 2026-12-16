@@ -144,19 +144,12 @@ pub(super) fn setup_setting_commit(
                         s.font_size = v;
                         apply_theme_to_windows(&settings_ui, &sw, |t| {
                             t.set_clip_list_font_size(v as f32);
+                            t.set_preview_font_size(v as f32);
                             // Rows must grow with the text or the larger font
                             // is clipped by the fixed padding mode.
                             t.set_row_height(
                                 crate::positioning::row_height(padding.as_str(), v) as f32
                             );
-                        });
-                    }
-                }
-                "preview_font_size" => {
-                    if let Ok(v) = value.parse::<f64>() {
-                        s.preview_font_size = v;
-                        apply_theme_to_windows(&settings_ui, &sw, |t| {
-                            t.set_preview_font_size(v as f32);
                         });
                     }
                 }

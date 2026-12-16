@@ -224,7 +224,7 @@ pub fn fill_theme(
     t.set_font_size(detect::system_font_size_px().unwrap_or(13.0));
     t.set_color_code_clip_types(settings.color_code_clip_types);
     t.set_clip_list_font_size(settings.font_size as f32);
-    t.set_preview_font_size(settings.preview_font_size as f32);
+    t.set_preview_font_size(settings.font_size as f32);
     t.set_preview_size(settings.hover_image_preview_size as f32);
     t.set_hover_preview_delay(settings.hover_preview_delay as i64);
 

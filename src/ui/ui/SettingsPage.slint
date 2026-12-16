@@ -325,8 +325,8 @@ export component SettingsPage inherits ScrollArea {
             }
 
             FloatRow {
-                label: @tr("Clip list font size");
-                tooltip-text: @tr("Font size of clip entries in the main list");
+                label: @tr("Font size");
+                tooltip-text: @tr("Font size used for the clip list and preview window");
                 value-hundredths <=> SettingsValues.s-font-size-hundredths;
                 min-hundredths: 800;
                 max-hundredths: 2400;
@@ -334,19 +334,6 @@ export component SettingsPage inherits ScrollArea {
                 unit: " px";
                 committed(v) => {
                     root.setting-changed("font_size", "\{v}");
-                }
-            }
-
-            FloatRow {
-                label: @tr("Preview font size");
-                tooltip-text: @tr("Font size used for preview window content");
-                value-hundredths <=> SettingsValues.s-preview-font-size-hundredths;
-                min-hundredths: 800;
-                max-hundredths: 2400;
-                step-hundredths: 100;
-                unit: " px";
-                committed(v) => {
-                    root.setting-changed("preview_font_size", "\{v}");
                 }
             }
 

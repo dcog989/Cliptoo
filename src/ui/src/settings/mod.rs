@@ -176,7 +176,6 @@ fn init_settings_properties(
     v.set_s_accent_custom(!s.accent_color.trim().is_empty());
     v.set_s_font_family(s.font_family.as_str().into());
     v.set_s_font_size_hundredths((s.font_size * 100.0) as i32);
-    v.set_s_preview_font_size_hundredths((s.preview_font_size * 100.0) as i32);
     v.set_s_row_padding_idx(idx_of(&s.clip_item_padding, &ROW_PADDINGS));
     v.set_hover_delay(s.hover_preview_delay as i32);
     v.set_s_hover_action_preview(s.hover_action_preview);

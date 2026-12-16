@@ -38,7 +38,6 @@ pub struct Settings {
     // Typography / layout
     pub font_family: String,
     pub font_size: f64,
-    pub preview_font_size: f64,
     pub clip_item_padding: String,
     // When true, clip-list body text is tinted by clip type. Text clips keep
     // the base list colour. See `ClipTypeMap.color-for` for the mapping.
@@ -102,7 +101,6 @@ impl Default for Settings {
             // Empty means "use the system font".
             font_family: String::new(),
             font_size: 13.0,
-            preview_font_size: 12.0,
             clip_item_padding: "Standard".to_string(),
             color_code_clip_types: false,
             hover_preview_delay: 400,

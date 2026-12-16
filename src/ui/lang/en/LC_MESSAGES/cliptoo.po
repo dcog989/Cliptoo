@@ -1741,3 +1741,13 @@ msgstr ""
 msgctxt "ClipItem"
 msgid "Open in default app"
 msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Font size"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Font size used for the clip list and preview window"
+msgstr ""
