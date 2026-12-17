@@ -252,7 +252,7 @@ export component ContextMenu {
             if root.has-paste-format: MenuSeparator { }
 
             MenuRow {
-                label: @tr("Preview/Edit");
+                label: @tr("Preview");
                 icon: @image-url("icons/eye.svg");
                 selected: root.selected == root.idx-preview;
                 hovered => { root.submenu-requested(""); }

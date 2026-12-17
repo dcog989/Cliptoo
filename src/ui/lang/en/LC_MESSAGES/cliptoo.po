@@ -1684,12 +1684,12 @@ msgstr ""
 
 #: src/ui/ui/ContextMenu.slint
 msgctxt "ContextMenu"
-msgid "Preview/Edit"
+msgid "Preview"
 msgstr ""
 
 #: src/ui/ui/ClipItem.slint
 msgctxt "ClipItem"
-msgid "Preview/Edit"
+msgid "Preview"
 msgstr ""
 
 #: src/ui/ui/ShortcutsPage.slint
