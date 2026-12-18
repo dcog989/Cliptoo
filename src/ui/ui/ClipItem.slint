@@ -1,11 +1,11 @@
 // ClipItem.slint — Individual row in the clip list.
 //
 // Layout:
-//   [1]                   clip content + [bookmark]              [3]
+//   [1]                   clip content                 [bookmark]
 //
 // Column 1: thumbnail / type icon (18×18, 4px margins = 26px column)
-// Column 2: leading-whitespace indicator + content snippet + bookmark icon
-// Column 3: multiline indicator (18×18, 4px margins = 26px column)
+// Column 2: leading-whitespace indicator + content snippet, extending to the row end
+// Bookmark: overlaid on the right end of column 2 when bookmarked
 
 import { Theme } from "Theme.slint";
 import { ClipData } from "ClipData.slint";
@@ -173,6 +173,7 @@ export component ClipItem {
     private property <length> action-button-size: Theme.row-height >= 32px ? 24px : 20px;
     private property <length> action-spacing: 2px;
     private property <length> action-padding: 4px;
+    private property <length> edge-column-width: 26px;
     private property <int> visible-action-count:
         (root.hover-actions.preview ? 1 : 0)
         + (root.hover-actions.paste-plain ? 1 : 0)
@@ -219,13 +220,13 @@ export component ClipItem {
         HorizontalLayout {
             padding-left: 10px;
             // Mirrors the left icon's 14px gap from the row edge, so the
-            // multiline icon does not sit against the highlight's right edge.
+            // bookmark icon does not sit against the highlight's right edge.
             padding-right: 10px;
             spacing: 6px;
 
             // ── Column 1: type icon ──────────────────────────────────────
             Rectangle {
-                width: 26px;
+                width: root.edge-column-width;
 
                 Rectangle {
                     x: 4px;
@@ -336,14 +337,14 @@ export component ClipItem {
                 }
             }
 
-            // ── Column 2: leading-whitespace + content snippet + bookmark ─────────
+            // ── Column 2: leading-whitespace + content snippet ───────────────
             text-col := Rectangle {
                 horizontal-stretch: 1;
                 clip: true;
                 // Text geometry shared by the plain, strikethrough and
                 // highlighted-span paths, so all three reserve the same slots.
                 property <length> text-x: clip-data.has-leading-whitespace ? 22px : 0px;
-                property <length> text-width: text-col.width - text-col.text-x - (clip-data.is-bookmarked ? 22px : 0px);
+                property <length> text-width: text-col.width - text-col.text-x;
 
                 // Leading whitespace indicator
                 if clip-data.has-leading-whitespace: Image {
@@ -356,7 +357,6 @@ export component ClipItem {
                 }
 
                 // Plain text (not searching, or no match-context available)
-                // Width leaves room for bookmark icon when bookmarked.
                 preview-text := Text {
                     visible: !root.is-searching || clip-data.match-context == "";
                     x: text-col.text-x;
@@ -385,8 +385,7 @@ export component ClipItem {
                 // Wrapped in a clipped Rectangle so overflowing spans are cut
                 // at the row's reserved width: with `overflow: clip` the span
                 // Text's min-width stays at its full intrinsic width, so the
-                // layout cannot squeeze it and would otherwise bleed past the
-                // bookmark icon's reserved zone and overlap the icon.
+                // layout cannot squeeze it and it would bleed out of the column.
                 if root.is-searching && clip-data.match-context != "": Rectangle {
                     x: text-col.text-x;
                     width: text-col.text-width;
@@ -413,35 +412,34 @@ export component ClipItem {
                         }
                     }
                 }
-
-                // Bookmark icon — printed at the right end of column 2, right
-                // after the clip text. Always the bookmark colour, so it reads
-                // as a bookmark regardless of the clip's type colour.
-                if clip-data.is-bookmarked: Image {
-                    source: @image-url("icons/bookmark.svg");
-                    colorize: Theme.fg-bookmarked;
-                    x: text-col.width - 18px;
-                    y: (parent.height - 18px) / 2;
-                    width: 18px;
-                    height: 18px;
-                }
             }
+        }
 
-            // ── Column 3: multiline indicator ────────────────────────────────
-            Rectangle {
-                width: 26px;
-                height: 100%;
-                opacity: clip-data.is-multiline ? 1.0 : 0.0;
+        // With no bookmark shown, blank the last column while the hover
+        // overlay is visible so text does not peek out beside the buttons.
+        if root.actions-visible && !clip-data.is-bookmarked: Rectangle {
+            x: parent.width - 10px - root.edge-column-width;
+            y: 2px;
+            width: root.edge-column-width;
+            height: parent.height - 4px;
+            background: root.row-surface;
+        }
 
-                Image {
-                    source: @image-url("icons/text-wrap.svg");
-                    colorize: touch.has-hover ? Theme.fg-clip-list : Theme.fg-muted;
-                    x: 4px;
-                    y: (parent.height - 18px) / 2;
-                    width: 18px;
-                    height: 18px;
-                    opacity: 0.7;
-                }
+        // Bookmark indicator, overlaid on the right end of the full-width
+        // text row. Always the bookmark colour, so it reads as a bookmark
+        // regardless of the clip's type colour.
+        if clip-data.is-bookmarked: Rectangle {
+            x: parent.width - 10px - root.edge-column-width;
+            width: root.edge-column-width;
+            height: parent.height;
+
+            Image {
+                source: @image-url("icons/bookmark.svg");
+                colorize: Theme.fg-bookmarked;
+                x: 4px;
+                y: (parent.height - 18px) / 2;
+                width: 18px;
+                height: 18px;
             }
         }
 
@@ -472,7 +470,8 @@ export component ClipItem {
         // leaves the underlying row TouchArea and lands on a button.
         actions-overlay := Rectangle {
             visible: root.actions-visible;
-            x: parent.width - self.width - root.highlight-inset;
+            // Pinned left of the bookmark column; never extends to the row edge.
+            x: parent.width - self.width - 10px - root.edge-column-width;
             y: 2px;
             height: parent.height - 4px;
             width: root.visible-action-count * root.action-button-size

@@ -154,7 +154,7 @@ export component FormatMenu {
 
             MenuRow {
                 label: @tr("Remove line breaks");
-                icon: @image-url("icons/text-wrap.svg");
+                icon: @image-url("icons/text-align-start.svg");
                 selected: root.selected == 10;
                 clicked => {
                     root.format("remove_lf");
@@ -163,7 +163,7 @@ export component FormatMenu {
 
             MenuRow {
                 label: @tr("Normalize line endings");
-                icon: @image-url("icons/text-wrap.svg");
+                icon: @image-url("icons/text-align-start.svg");
                 selected: root.selected == 11;
                 clicked => {
                     root.format("lf1");
