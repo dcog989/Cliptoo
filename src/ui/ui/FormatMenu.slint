@@ -107,7 +107,7 @@ export component FormatMenu {
 
             MenuRow {
                 label: @tr("kebab-case");
-                icon: @image-url("icons/text.svg");
+                icon: @image-url("icons/pencil-line.svg");
                 selected: root.selected == 5;
                 clicked => {
                     root.format("kebab");
@@ -116,7 +116,7 @@ export component FormatMenu {
 
             MenuRow {
                 label: @tr("snake_case");
-                icon: @image-url("icons/text.svg");
+                icon: @image-url("icons/pencil-line.svg");
                 selected: root.selected == 6;
                 clicked => {
                     root.format("snake");
@@ -125,7 +125,7 @@ export component FormatMenu {
 
             MenuRow {
                 label: @tr("camelCase");
-                icon: @image-url("icons/text.svg");
+                icon: @image-url("icons/pencil-line.svg");
                 selected: root.selected == 7;
                 clicked => {
                     root.format("camel");
@@ -134,7 +134,7 @@ export component FormatMenu {
 
             MenuRow {
                 label: @tr("De-slug");
-                icon: @image-url("icons/text.svg");
+                icon: @image-url("icons/pencil-line.svg");
                 selected: root.selected == 8;
                 clicked => {
                     root.format("deslug");
@@ -154,7 +154,7 @@ export component FormatMenu {
 
             MenuRow {
                 label: @tr("Remove line breaks");
-                icon: @image-url("icons/text-align-start.svg");
+                icon: @image-url("icons/list-x.svg");
                 selected: root.selected == 10;
                 clicked => {
                     root.format("remove_lf");
@@ -163,7 +163,7 @@ export component FormatMenu {
 
             MenuRow {
                 label: @tr("Normalize line endings");
-                icon: @image-url("icons/text-align-start.svg");
+                icon: @image-url("icons/letter-spacing.svg");
                 selected: root.selected == 11;
                 clicked => {
                     root.format("lf1");
