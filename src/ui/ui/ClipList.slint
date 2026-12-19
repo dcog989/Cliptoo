@@ -269,6 +269,26 @@ export component ClipList {
         return root.row-y(root.selected-index);
     }
 
+    // Row under the pointer, or -1 outside the list or past the last row.
+    // Derived from the viewport tracker and content-y rather than each row's
+    // TouchArea.has-hover: Slint's wheel scroll animates content after it
+    // refreshes has-hover, leaving the row under a stationary pointer stale.
+    pure function hover-row-at-pointer() -> int {
+        if (!hover-touch.has-hover || root.clips.length == 0) {
+            return -1;
+        }
+        let y = hover-touch.mouse-y - list-view.content-y;
+        if (y < 0px) {
+            return -1;
+        }
+        let row = floor((y / 1px) / (Theme.row-height / 1px));
+        if (row < 0 || row >= root.clips.length) {
+            return -1;
+        }
+        return row;
+    }
+    private property <int> hover-row: root.hover-row-at-pointer();
+
     // Scrollbar strip width. The std-widgets scrollbar is disabled below (its
     // track clicks don't register on Plasma) and replaced by the ScrollBar
     // overlay on the right edge.
@@ -292,69 +312,81 @@ export component ClipList {
         }
     }
 
-    list-view := ListView {
+    // Pointer tracker for the list viewport. As an ancestor of the ListView,
+    // its filter sees every pointer event without stealing clicks from rows.
+    hover-touch := TouchArea {
         y: root.list-padding;
         height: root.height - root.list-padding;
-        vertical-scrollbar-policy: ScrollBarPolicy.always-off;
-        accessible-role: list;
-        accessible-label: @tr("Clip history");
-        accessible-item-count: root.clips.length;
-        for clip[idx] in root.clips: ClipItem {
-            clip-data: clip;
-            is-selected: root.sel-hi < 0 ? idx == root.selected-index : root.row-selected(clip.id, idx);
-            row-index: idx;
-            is-alt-row: mod(idx, 2) == 1;
-            quick-paste-active: root.quick-paste-active;
-            quick-paste-slots: root.quick-paste-slots;
-            is-searching: root.is-searching;
-            hover-actions: root.hover-actions;
 
-            activated(ctrl, shift) => {
-                root.click-row(idx, ctrl, shift);
-            }
-            right-clicked(x, y) => {
-                // Right-click inside the multi-selection keeps it, so the menu
-                // acts on the whole selection. Outside it, move the selection
-                // to the row under the pointer first.
-                if (!root.row-selected(clip.id, idx)) {
-                    root.set-cursor(idx);
+        list-view := ListView {
+            x: 0px;
+            y: 0px;
+            width: 100%;
+            height: 100%;
+            vertical-scrollbar-policy: ScrollBarPolicy.always-off;
+            accessible-role: list;
+            accessible-label: @tr("Clip history");
+            accessible-item-count: root.clips.length;
+            for clip[idx] in root.clips: ClipItem {
+                clip-data: clip;
+                is-selected: root.sel-hi < 0 ? idx == root.selected-index : root.row-selected(clip.id, idx);
+                row-index: idx;
+                is-alt-row: mod(idx, 2) == 1;
+                quick-paste-active: root.quick-paste-active;
+                quick-paste-slots: root.quick-paste-slots;
+                is-searching: root.is-searching;
+                hover-actions: root.hover-actions;
+                pointer-hovered: root.hover-row == idx;
+                pointer-x: hover-touch.mouse-x / 1px;
+                pointer-y: (hover-touch.mouse-y - (idx * Theme.row-height + list-view.content-y)) / 1px;
+
+                activated(ctrl, shift) => {
+                    root.click-row(idx, ctrl, shift);
                 }
-                root.item-right-clicked(clip.id, x, root.row-y(idx) + y, clip.is-bookmarked, clip.clip-type);
-            }
-            hovered(mx, my) => {
-                root.hover-preview(clip.id, mx, root.row-y(idx) + my);
-            }
-            hover-exited => {
-                root.hover-preview-exited();
-            }
-            preview-clip(id) => {
-                root.preview-clip(id);
-            }
-            paste-as(id, mode) => {
-                // A row action on a highlighted row applies to the whole
-                // selection; on an unselected row it stays row-local.
-                if (root.has-multi-selection() && root.row-selected(id, idx)) {
-                    root.paste-selection(
-                        root.sel-lo,
-                        root.sel-hi,
-                        root.sel-added,
-                        root.sel-removed,
-                        mode);
-                } else {
-                    root.paste-as(id, mode);
+                right-clicked(x, y) => {
+                    // Right-click inside the multi-selection keeps it, so the menu
+                    // acts on the whole selection. Outside it, move the selection
+                    // to the row under the pointer first.
+                    if (!root.row-selected(clip.id, idx)) {
+                        root.set-cursor(idx);
+                    }
+                    root.item-right-clicked(clip.id, x, root.row-y(idx) + y, clip.is-bookmarked, clip.clip-type);
                 }
-            }
-            toggle-bookmark(id, current) => {
-                root.toggle-bookmark(id, current);
-            }
-            delete-clip(id) => {
-                root.delete-clip(id);
-            }
-            open-in-default-app(id) => {
-                root.open-in-default-app(id);
-            }
-            focus-requested => {
-                root.focus-requested();
+                hovered(mx, my) => {
+                    root.hover-preview(clip.id, mx, root.row-y(idx) + my);
+                }
+                hover-exited => {
+                    root.hover-preview-exited();
+                }
+                preview-clip(id) => {
+                    root.preview-clip(id);
+                }
+                paste-as(id, mode) => {
+                    // A row action on a highlighted row applies to the whole
+                    // selection; on an unselected row it stays row-local.
+                    if (root.has-multi-selection() && root.row-selected(id, idx)) {
+                        root.paste-selection(
+                            root.sel-lo,
+                            root.sel-hi,
+                            root.sel-added,
+                            root.sel-removed,
+                            mode);
+                    } else {
+                        root.paste-as(id, mode);
+                    }
+                }
+                toggle-bookmark(id, current) => {
+                    root.toggle-bookmark(id, current);
+                }
+                delete-clip(id) => {
+                    root.delete-clip(id);
+                }
+                open-in-default-app(id) => {
+                    root.open-in-default-app(id);
+                }
+                focus-requested => {
+                    root.focus-requested();
+                }
             }
         }
     }

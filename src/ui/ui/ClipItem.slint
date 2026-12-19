@@ -73,6 +73,11 @@ export component ClipItem {
     in property <bool> is-searching:       false;
     // Action buttons revealed while hovering this row.
     in property <HoverActions> hover-actions;
+    // Pointer hover is tracked by ClipList from the list viewport so it stays
+    // in step with wheel scrolling. Coordinates are relative to this row.
+    in property <bool> pointer-hovered: false;
+    in property <float> pointer-x: 0.0;
+    in property <float> pointer-y: 0.0;
 
     callback activated(bool, bool);  // ctrl, shift held on the click
     callback right-clicked(float, float);
@@ -108,10 +113,9 @@ export component ClipItem {
     property <bool> click-ctrl: false;
     property <bool> click-shift: false;
 
-    // The action buttons sit above the row TouchArea, so keep the row's hover
-    // styling alive while the pointer moves onto them. Each conditional
-    // button reports its hover; keys are gated again so a button removed by a
-    // settings change cannot latch the row hovered.
+    // Each conditional overlay button reports its own hover so the hover
+    // preview stays dismissed while the pointer is on a button. Keys are
+    // gated again so a button removed by a settings change cannot latch it.
     private property <bool> preview-action-hovered: false;
     private property <bool> plain-action-hovered: false;
     private property <bool> bookmark-action-hovered: false;
@@ -123,7 +127,7 @@ export component ClipItem {
         || (root.hover-actions.bookmark && root.bookmark-action-hovered)
         || (root.hover-actions.delete && root.delete-action-hovered)
         || (root.hover-actions.open-default && root.open-default-action-hovered);
-    private property <bool> row-hovered: touch.has-hover || root.actions-hovered;
+    private property <bool> row-hovered: root.pointer-hovered;
     changed row-hovered => {
         if (!root.row-hovered) {
             root.delete-armed = false;
@@ -152,7 +156,7 @@ export component ClipItem {
     private property <color> type-icon-color:
         Theme.color-code-clip-types && ClipTypeMap.has-color-for(clip-data.clip-type)
         ? ClipTypeMap.color-for(clip-data.clip-type)
-        : touch.has-hover
+        : root.row-hovered
         ? Theme.fg-clip-list
         : Theme.fg-muted;
 
@@ -353,7 +357,7 @@ export component ClipItem {
                     width: 18px;
                     height: 18px;
                     source: @image-url("icons/space.svg");
-                    colorize: touch.has-hover ? Theme.fg-clip-list : Theme.fg-muted;
+                    colorize: root.row-hovered ? Theme.fg-clip-list : Theme.fg-muted;
                 }
 
                 // Plain text (not searching, or no match-context available)
@@ -562,10 +566,14 @@ export component ClipItem {
         // Fire once after the hover delay while the pointer stays on the row.
         Timer {
             interval: Theme.hover-preview-delay;
-            running: touch.has-hover && !root.preview-triggered && preview-offered && Theme.hover-preview-delay > 0ms;
+            running: root.pointer-hovered
+                && !root.actions-hovered
+                && !root.preview-triggered
+                && preview-offered
+                && Theme.hover-preview-delay > 0ms;
             triggered => {
                 root.preview-triggered = true;
-                root.hovered(touch.mouse-x / 1px, touch.mouse-y / 1px);
+                root.hovered(root.pointer-x, root.pointer-y);
             }
         }
 
