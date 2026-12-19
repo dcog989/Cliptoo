@@ -292,6 +292,7 @@ export component ShortcutsPage inherits ScrollArea {
             root.copy-line(root.editor-entries[2].action, root.editor-entries[2].keys);
     }
 
+    always-show-scrollbar: true;
     content-width: root.visible-width;
     content-height: max(root.visible-height, page-layout.preferred-height);
 

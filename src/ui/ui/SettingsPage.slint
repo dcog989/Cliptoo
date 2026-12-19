@@ -66,6 +66,7 @@ export component SettingsPage inherits ScrollArea {
     private property <string> tip-accent-picker: @tr("Color used for highlights, selections, and focus outlines");
     private property <string> tip-font-family: @tr("Font family used for the clip list. Click to pick a font");
 
+    always-show-scrollbar: true;
     content-width: root.visible-width;
     content-height: max(root.visible-height, page-layout.preferred-height);
 
