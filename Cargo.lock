@@ -806,7 +806,7 @@ dependencies = [
 
 [[package]]
 name = "cliptoo"
-version = "2.25.0"
+version = "2.26.0"
 dependencies = [
  "anyhow",
  "ashpd",
@@ -841,7 +841,7 @@ dependencies = [
 
 [[package]]
 name = "cliptoo-core"
-version = "2.25.0"
+version = "2.26.0"
 dependencies = [
  "anyhow",
  "chrono",

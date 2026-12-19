@@ -3,6 +3,31 @@
 Version history of notable project changes, using [conventional commits](https://www.conventionalcommits.org/):
 
 - - -
+## v2.26.0 - 2026-12-19
+#### Features
+- (**settings**) keep page scrollbars always visible - (cadad57) - dcog989
+#### Bug Fixes
+- (**ci**) use while counter in Pages artifact wait loop - (cd3ba84) - dcog989
+- (**ci**) split Pages build and deploy into separate jobs - (f9fed27) - dcog989
+- (**classifier**) recognise Firefox meta-prefixed HTML clipboard payloads - (f525550) - dcog989
+- (**settings**) keep main from raising over modal settings - (c99b434) - dcog989
+- (**ui**) stop empty preview footer collapsing folder preview - (2dd072f) - dcog989
+- (**ui**) clarify close to tray tooltip - (4c8bfc0) - dcog989
+#### Refactoring
+- (**settings**) always show tray icon - (3ce1881) - dcog989
+- (**ui**) replace multiline column with bookmark column - (6d65ab6) - dcog989
+- (**ui**) use T icon for plain text and rename rich-text icon - (538bfc1) - dcog989
+#### Miscellaneous Chores
+- updates - (9d8c8f5) - dcog989
+#### Style
+- (**ui**) restyle clip hover action buttons - (f0e6a9c) - dcog989
+- (**ui**) refine, update icons - (3d26540) - dcog989
+- (**ui**) draw rich-text icon from Noto Serif T glyph - (9bf9467) - dcog989
+- (**ui**) rename Preview/Edit labels to Preview - (22e13f5) - dcog989
+- (**ui**) redraw plain-text icon as regular-weight t - (a41d723) - dcog989
+
+- - -
+
 ## v2.25.0 - 2026-12-16
 #### Features
 - (**image**) decode TIFF and AVIF previews, evict stale placeholders - (8c12811) - dcog989
