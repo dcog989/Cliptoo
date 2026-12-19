@@ -36,8 +36,8 @@ component RowActionButton inherits FocusButton {
     background: root.armed
         ? Theme.warn-base.mix(Theme.bg-primary, 0.85)
         : (root.hovered || root.focused)
-        ? Theme.bg-input
-        : transparent;
+        ? Theme.action-bg-hot
+        : Theme.action-bg;
     border-width: (root.focused || root.armed) ? 1px : 0px;
     border-color: root.armed ? Theme.warn-base : Theme.accent-primary;
 
@@ -54,8 +54,8 @@ component RowActionButton inherits FocusButton {
             : root.danger && (root.hovered || root.focused)
             ? Theme.danger-fg
             : (root.hovered || root.focused)
-            ? Theme.fg-primary
-            : Theme.fg-secondary;
+            ? Theme.action-fg-hot
+            : Theme.action-fg;
     }
 
     Tooltip {
@@ -415,16 +415,6 @@ export component ClipItem {
             }
         }
 
-        // With no bookmark shown, blank the last column while the hover
-        // overlay is visible so text does not peek out beside the buttons.
-        if root.actions-visible && !clip-data.is-bookmarked: Rectangle {
-            x: parent.width - 10px - root.edge-column-width;
-            y: 2px;
-            width: root.edge-column-width;
-            height: parent.height - 4px;
-            background: root.row-surface;
-        }
-
         // Bookmark indicator, overlaid on the right end of the full-width
         // text row. Always the bookmark colour, so it reads as a bookmark
         // regardless of the clip's type colour.
@@ -478,7 +468,7 @@ export component ClipItem {
                 + (root.visible-action-count > 1 ? root.visible-action-count - 1 : 0) * root.action-spacing
                 + 2 * root.action-padding;
             border-radius: root.highlight-radius;
-            background: root.row-surface;
+            background: transparent;
 
             HorizontalLayout {
                 padding-left: root.action-padding;

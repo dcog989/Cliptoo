@@ -82,6 +82,12 @@ export global Theme {
     in property <color> link-fg:        #4C9EFF;  // link blue, readable on any background
     in property <color> bg-track:       #555555;  // slider track / toggle-off background
 
+    // Row hover-overlay action buttons. `-hot` is the hovered/focused state.
+    in property <color> action-bg:      #4f4f4f;
+    in property <color> action-fg:      #aaaaaa;
+    in property <color> action-bg-hot:  #5e5e5e;
+    in property <color> action-fg-hot:  #ffffff;
+
     // Destructive/error palette. `danger-fg` is set per theme mode by
     // `theme::fill_theme` so it clears the same text floor as the rest of the
     // page text; the fill and on-fill pair stay static.

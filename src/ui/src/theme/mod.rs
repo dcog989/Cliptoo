@@ -47,6 +47,17 @@ const DANGER_FG_LIGHT: (u8, u8, u8) = (0xC9, 0x38, 0x26);
 const LINK_FG_DARK: (u8, u8, u8) = (0x8F, 0xBE, 0xFF);
 const LINK_FG_LIGHT: (u8, u8, u8) = (0x2F, 0x6F, 0xC9);
 
+// Hover-overlay action buttons. The light palette is the luminance mirror of
+// the dark one so the chip reads with the same contrast in both modes.
+const ACTION_BG_DARK: (u8, u8, u8) = (0x4F, 0x4F, 0x4F);
+const ACTION_FG_DARK: (u8, u8, u8) = (0xAA, 0xAA, 0xAA);
+const ACTION_BG_HOT_DARK: (u8, u8, u8) = (0x5E, 0x5E, 0x5E);
+const ACTION_FG_HOT_DARK: (u8, u8, u8) = (0xFF, 0xFF, 0xFF);
+const ACTION_BG_LIGHT: (u8, u8, u8) = (0xB0, 0xB0, 0xB0);
+const ACTION_FG_LIGHT: (u8, u8, u8) = (0x55, 0x55, 0x55);
+const ACTION_BG_HOT_LIGHT: (u8, u8, u8) = (0xA1, 0xA1, 0xA1);
+const ACTION_FG_HOT_LIGHT: (u8, u8, u8) = (0x00, 0x00, 0x00);
+
 /// Convert 0–255 channels to a Slint colour.
 fn rgb((r, g, b): (u8, u8, u8)) -> Color {
     Color::from_rgb_u8(r, g, b)
@@ -170,6 +181,10 @@ pub fn fill_theme(
         t.set_fg_bookmarked(Color::from_rgb_u8(0xE5, 0xB5, 0x67));
         t.set_danger_fg(rgb(DANGER_FG_DARK));
         t.set_link_fg(rgb(LINK_FG_DARK));
+        t.set_action_bg(rgb(ACTION_BG_DARK));
+        t.set_action_fg(rgb(ACTION_FG_DARK));
+        t.set_action_bg_hot(rgb(ACTION_BG_HOT_DARK));
+        t.set_action_fg_hot(rgb(ACTION_FG_HOT_DARK));
         t.set_border_subtle(Color::from_rgb_u8(0x44, 0x44, 0x44));
         t.set_border_preview(Color::from_rgb_u8(0x66, 0x66, 0x66));
         t.set_shadow(Color::from_argb_u8(SHADOW_ALPHA, 0x00, 0x00, 0x00));
@@ -190,6 +205,10 @@ pub fn fill_theme(
         t.set_fg_bookmarked(Color::from_rgb_u8(0xB8, 0x86, 0x0B));
         t.set_danger_fg(rgb(DANGER_FG_LIGHT));
         t.set_link_fg(rgb(LINK_FG_LIGHT));
+        t.set_action_bg(rgb(ACTION_BG_LIGHT));
+        t.set_action_fg(rgb(ACTION_FG_LIGHT));
+        t.set_action_bg_hot(rgb(ACTION_BG_HOT_LIGHT));
+        t.set_action_fg_hot(rgb(ACTION_FG_HOT_LIGHT));
         t.set_border_subtle(Color::from_rgb_u8(0xD0, 0xD0, 0xD0));
         t.set_border_preview(Color::from_rgb_u8(0xD0, 0xD0, 0xD0));
         t.set_shadow(Color::from_argb_u8(SHADOW_ALPHA, 0x00, 0x00, 0x00));
