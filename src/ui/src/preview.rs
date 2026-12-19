@@ -402,6 +402,7 @@ fn show_image_preview(ctx: &PreviewContext<'_>) {
 fn show_folder_preview(ctx: &PreviewContext<'_>) {
     ctx.preview.set_preview_clip_type("folder".into());
     ctx.preview.set_preview_text(ctx.content.into());
+    ctx.preview.set_preview_file_path("".into());
     ctx.preview.set_preview_file_info("".into());
     let path = ctx.content.to_string();
     let ui_fin = ctx.preview.as_weak();

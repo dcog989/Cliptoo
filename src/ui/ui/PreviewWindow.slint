@@ -245,18 +245,21 @@ export component PreviewWindow inherits Window {
                     }
                 }
 
-                // Preview info + tags
+                // Preview info + tags. Never stretch vertically: for folder clips
+                // every child is hidden, and an empty layout's auto stretch is
+                // unbounded, so it would steal the content area's height.
             HorizontalLayout {
+                    vertical-stretch: 0;
                     horizontal-stretch: 1;
                     spacing: 8px;
 
                     // Text-file previews show the file path and size/date below the
                 // content area instead of inside it.
-                if root.preview-mode && root.preview-file-path != "": VerticalLayout {
+                if root.preview-mode && (root.preview-file-path != "" || root.clip-type == "folder"): VerticalLayout {
                         horizontal-stretch: 1;
                         spacing: 2px;
 
-                        Text {
+                        if root.preview-file-path != "": Text {
                             text: root.preview-file-path;
                             color: Theme.fg-secondary;
                             font-size: Theme.font-size - 1px;

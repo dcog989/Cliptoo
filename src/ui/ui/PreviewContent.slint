@@ -28,9 +28,9 @@ export component PreviewContent inherits Rectangle {
     in property <string> preview-file-info: "";
 
     // Clip types whose popup is the path line plus the size/last-modified
-    // line. Images and text documents have their own layouts; folders share
-    // this one, and it covers the copied files with no previewable content.
-    private property <bool> shows-file-info: root.preview-clip-type == "folder" || root.preview-clip-type == "file_generic" || root.preview-clip-type == "file_dev" || root.preview-clip-type == "file_archive" || root.preview-clip-type == "file_video" || root.preview-clip-type == "file_audio" || root.preview-clip-type == "file_danger" || root.preview-clip-type == "file_data";
+    // line. Images, folders and text documents use the footer instead;
+    // this covers the copied files with no previewable content.
+    private property <bool> shows-file-info: root.preview-clip-type == "file_generic" || root.preview-clip-type == "file_dev" || root.preview-clip-type == "file_archive" || root.preview-clip-type == "file_video" || root.preview-clip-type == "file_audio" || root.preview-clip-type == "file_danger" || root.preview-clip-type == "file_data";
 
     // Cap on the content height; taller content is hard-clipped and signalled
     // by the bottom fade-out gradient below.
@@ -130,6 +130,7 @@ export component PreviewContent inherits Rectangle {
             // ── File / folder preview ────────────────────────────────────────
         if root.shows-file-info: VerticalLayout {
                 spacing: 4px;
+                alignment: start;
 
                 PreviewText {
                     text: root.preview-text;
