@@ -176,6 +176,20 @@ impl ContentProcessor {
             .is_some_and(|p| p.eq_ignore_ascii_case(prefix))
     }
 
+    /// True when `s` opens with `<tag>` (or `<tag ...>` / `<tag/>`), matched
+    /// case-insensitively, without matching a longer element name.
+    fn opens_tag_ci(s: &str, tag: &str) -> bool {
+        let Some(rest) = s.strip_prefix('<') else {
+            return false;
+        };
+        rest.get(..tag.len())
+            .is_some_and(|p| p.eq_ignore_ascii_case(tag))
+            && rest
+                .as_bytes()
+                .get(tag.len())
+                .is_some_and(|b| b.is_ascii_whitespace() || *b == b'>' || *b == b'/')
+    }
+
     /// True when `s` is an RTF document, tolerating a leading UTF-8 BOM that
     /// some Windows apps prepend to clipboard RTF.
     fn is_rtf(s: &str) -> bool {
@@ -203,6 +217,7 @@ impl ContentProcessor {
             || Self::starts_with_ci(body, "<html")
             || Self::starts_with_ci(body, "<head")
             || Self::starts_with_ci(body, "<body")
+            || Self::opens_tag_ci(body, "meta")
             || body.starts_with("<!--")
         {
             return true;
@@ -638,6 +653,23 @@ mod tests {
             let c = ContentProcessor::process(s, false).unwrap();
             assert_eq!(c.clip_type, ClipType::Html, "for {s}");
         }
+    }
+
+    #[test]
+    fn firefox_meta_prefixed_html_is_html() {
+        // Firefox offers selected page text as text/html preceded by this
+        // meta tag with no wrapping elements or closing tag.
+        let raw =
+            "<meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\">copied text";
+        let c = ContentProcessor::process(raw, false).unwrap();
+        assert_eq!(c.clip_type, ClipType::Html);
+        assert_eq!(c.preview_content, "copied text");
+    }
+
+    #[test]
+    fn tag_name_prefix_does_not_match_meta() {
+        let c = ContentProcessor::process("<metadata>copied text", false).unwrap();
+        assert_eq!(c.clip_type, ClipType::Text);
     }
 
     #[test]
