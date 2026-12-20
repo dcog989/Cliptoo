@@ -801,7 +801,7 @@ msgstr ""
 
 #: src/ui/ui/SettingsPage.slint:303 src/ui/ui/SettingsPage.slint:250
 msgctxt "SettingsPage"
-msgid "Comma-separated list of apps that can open a clip. Format: “Name: executable path or command name”"
+msgid "One app per line. Format: “Name: executable path or command name”"
 msgstr ""
 
 #: src/ui/ui/SettingsWindow.slint:14
@@ -1468,7 +1468,7 @@ msgid "Clip rules"
 msgstr ""
 
 #: src/ui/ui/SettingsRows.slint
-msgctxt "RulesRow"
+msgctxt "MultilineRow"
 msgid "Rule help"
 msgstr ""
 

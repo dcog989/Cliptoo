@@ -57,10 +57,12 @@ export component TextRow {
     }
 }
 
-export component RulesRow {
+export component MultilineRow {
     in property <string> label;
     in-out property <string> value;
-    in property <string> error;
+    in property <string> error: "";
+    in property <string> tooltip-text: "";
+    in property <bool> show-help: false;
     callback committed(string);
     callback help-requested();
     width: 100%;
@@ -90,7 +92,7 @@ export component RulesRow {
                 vertical-alignment: center;
             }
 
-            NeutralButton {
+            if root.show-help: NeutralButton {
                 width: 22px;
                 height: 22px;
                 font-size: Theme.font-size - 2px;
@@ -184,6 +186,10 @@ export component RulesRow {
                 wrap: word-wrap;
             }
         }
+    }
+
+    if root.tooltip-text != "": Tooltip {
+        text: @markdown("\{root.tooltip-text}");
     }
 }
 

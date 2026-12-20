@@ -12,7 +12,7 @@ import {
     FloatRow,
     CheckItem,
     DropRow,
-    RulesRow,
+    MultilineRow,
     ToggleRow,
     SliderRow,
     SectionHeader,
@@ -390,10 +390,11 @@ export component SettingsPage inherits ScrollArea {
                 }
             }
 
-            RulesRow {
+            MultilineRow {
                 label: @tr("Clip rules");
                 value <=> SettingsValues.s-clip-rules;
                 error: SettingsValues.s-clip-rules-error;
+                show-help: true;
                 committed(v) => {
                     root.setting-changed("clip_rules", v);
                 }
@@ -412,9 +413,9 @@ export component SettingsPage inherits ScrollArea {
                 text: @tr("External apps");
             }
 
-            TextRow {
+            MultilineRow {
                 label: @tr("Send to apps");
-                tooltip-text: @tr("Comma-separated list of apps that can open a clip. Format: “Name: executable path or command name”");
+                tooltip-text: @tr("One app per line. Format: “Name: executable path or command name”");
                 value <=> SettingsValues.s-send-to-apps;
                 committed(v) => {
                     root.setting-changed("send_to_apps", v);

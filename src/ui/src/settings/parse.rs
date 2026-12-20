@@ -1,5 +1,5 @@
 //! Pure parsing/formatting helpers for settings text fields: combo-box option
-//! indices, the comma-separated `SendToApp` field, and Slint key-event
+//! indices, the line-separated `SendToApp` field, and Slint key-event
 //! normalisation for the hotkey field.
 
 /// Index of `needle` in `haystack` (case-insensitive), for combo boxes whose
@@ -70,7 +70,7 @@ fn split_named_entry(entry: &str) -> Option<(&str, &str)> {
     Some((name, path))
 }
 
-/// Parse one comma-separated entry into a `SendToApp`. Returns `None` when a
+/// Parse one line entry into a `SendToApp`. Returns `None` when a
 /// named entry has an empty path (nothing to launch).
 fn parse_send_to_entry(entry: &str) -> Option<cliptoo_core::SendToApp> {
     match split_named_entry(entry) {
@@ -96,18 +96,18 @@ fn parse_send_to_entry(entry: &str) -> Option<cliptoo_core::SendToApp> {
     }
 }
 
-/// Parse a comma-separated list of `Name: path` entries into `SendToApp`
+/// Parse a line-separated list of `Name: path` entries into `SendToApp`
 /// structs. A bare path (no colon) derives its name from the file name.
 pub(super) fn parse_send_to_apps(raw: &str) -> Vec<cliptoo_core::SendToApp> {
-    raw.split(',')
-        .map(|entry| entry.trim())
+    raw.lines()
+        .map(str::trim)
         .filter(|entry| !entry.is_empty())
         .filter_map(parse_send_to_entry)
         .collect()
 }
 
-/// Render `SendToApp`s back into the comma-separated `Name: path` form the
-/// settings text field shows. An entry whose name was derived from its path
+/// Render `SendToApp`s back into the line-separated `Name: path` form the
+/// settings text area shows. An entry whose name was derived from its path
 /// (a bare path like `gedit` parses to name == path) stays bare so a
 /// format+parse round-trip preserves the user's original form instead of
 /// rewriting `gedit` into `gedit: gedit`.
@@ -121,7 +121,7 @@ pub(super) fn format_send_to_apps(apps: &[cliptoo_core::SendToApp]) -> String {
             }
         })
         .collect::<Vec<_>>()
-        .join(", ")
+        .join("\n")
 }
 
 /// Parse a non-negative integer setting value, rejecting malformed input.
@@ -238,16 +238,16 @@ mod tests {
 
     #[test]
     fn parse_send_to_apps_handles_name_path_and_bare_paths() {
-        let apps = parse_send_to_apps("code: /usr/bin/code, gedit");
+        let apps = parse_send_to_apps("code: /usr/bin/code\ngedit");
         assert_eq!(apps.len(), 2);
         assert_eq!(apps[0].name, "code");
         assert_eq!(apps[0].path, "/usr/bin/code");
         assert_eq!(apps[1].name, "gedit");
         assert_eq!(apps[1].path, "gedit");
 
-        // Empty entries and whitespace are dropped; a missing name is derived
+        // Empty lines and whitespace are dropped; a missing name is derived
         // from the path's file stem.
-        let apps = parse_send_to_apps("  ,, /opt/tools/meld, : /usr/bin/kompare ,");
+        let apps = parse_send_to_apps("  \n\n /opt/tools/meld \n : /usr/bin/kompare \n");
         assert_eq!(apps.len(), 2);
         assert_eq!(apps[0].name, "meld");
         assert_eq!(apps[1].name, "kompare");
@@ -256,10 +256,10 @@ mod tests {
 
     #[test]
     fn send_to_apps_round_trip_format_and_parse() {
-        let apps = parse_send_to_apps("code: /usr/bin/code, gedit");
+        let apps = parse_send_to_apps("code: /usr/bin/code\ngedit");
         let formatted = format_send_to_apps(&apps);
         // A bare path stays bare (name == path); a named entry keeps its name.
-        assert_eq!(formatted, "code: /usr/bin/code, gedit");
+        assert_eq!(formatted, "code: /usr/bin/code\ngedit");
         let round = parse_send_to_apps(&formatted);
         assert_eq!(round.len(), 2);
         assert_eq!(round[1].name, "gedit");
@@ -276,7 +276,7 @@ mod tests {
 
     #[test]
     fn parse_send_to_apps_drops_empty_paths_and_keeps_colon_paths() {
-        let apps = parse_send_to_apps("code:, /opt/foo:bar, ok: /usr/bin/ok");
+        let apps = parse_send_to_apps("code:\n/opt/foo:bar\nok: /usr/bin/ok");
         assert_eq!(apps.len(), 2);
         assert_eq!(apps[0].name, "foo:bar");
         assert_eq!(apps[0].path, "/opt/foo:bar");
