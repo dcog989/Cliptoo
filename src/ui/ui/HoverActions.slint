@@ -1,4 +1,4 @@
-// HoverActions.slint — Per-action switches for the clip row hover overlay.
+// HoverActions.slint — Configuration for the clip row hover overlay.
 // Set from Rust; all false hides the overlay entirely.
 
 export struct HoverActions {
@@ -7,4 +7,6 @@ export struct HoverActions {
     bookmark: bool,
     delete: bool,
     open-default: bool,
+    // Resting overlay opacity (0.0–1.0); hovering an action icon uses 1.0.
+    opacity: float,
 }

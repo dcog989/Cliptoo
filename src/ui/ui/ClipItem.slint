@@ -14,7 +14,7 @@ import { ClipTypeMap } from "ClipTypes.slint";
 import { FocusButton } from "FocusButton.slint";
 
 // Compact icon-only action shown in the row overlay enabled per action in
-// Settings → Show actions on hover.
+// Settings → Actions overlay.
 component RowActionButton inherits FocusButton {
     in property <image> icon;
     in property <length> button-size: 20px;
@@ -459,9 +459,10 @@ export component ClipItem {
         }
 
         // Row overlay actions. Shown only while the row is hovered and at
-        // least one action is enabled in Settings → Show actions on hover.
+        // least one action is enabled in Settings → Actions overlay.
         // The button hover states keep the overlay visible when the pointer
-        // leaves the underlying row TouchArea and lands on a button.
+        // leaves the underlying row TouchArea and lands on a button, and
+        // restore full opacity while hovering an action icon.
         actions-overlay := Rectangle {
             visible: root.actions-visible;
             // Pinned left of the bookmark column; never extends to the row edge.
@@ -473,6 +474,8 @@ export component ClipItem {
                 + 2 * root.action-padding;
             border-radius: root.highlight-radius;
             background: transparent;
+            opacity: root.actions-hovered ? 1.0 : root.hover-actions.opacity;
+            animate opacity { duration: Theme.anim-fast; }
 
             HorizontalLayout {
                 padding-left: root.action-padding;

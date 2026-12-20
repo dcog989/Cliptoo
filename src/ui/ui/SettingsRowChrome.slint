@@ -24,6 +24,8 @@ export component SettingsRow {
     in property <string> label;
     in property <string> tooltip-text;
     in property <bool> fill: false;
+    // Extra left inset for the label only, without moving the field.
+    in property <length> label-indent: 0px;
 
     // No fixed height: every row's InputBox is 28px, and letting the row follow
     // its content keeps wrapper rows and direct SettingsRow rows the same height.
@@ -46,8 +48,14 @@ export component SettingsRow {
         // the row height.
         cross-axis-alignment: start;
 
-        SettingsRowLabel {
-            label: root.label;
+        HorizontalLayout {
+            width: 280px;
+            padding-left: root.label-indent;
+
+            SettingsRowLabel {
+                label: root.label;
+                width: 280px - root.label-indent;
+            }
         }
 
         @children

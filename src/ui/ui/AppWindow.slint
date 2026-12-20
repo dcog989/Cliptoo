@@ -119,8 +119,8 @@ export component AppWindow inherits Window {
     property <string> quick-paste-mod-text:
         root.quick-paste-mod == "Right Alt" ? "\u{0013}" : root.quick-paste-mod == "Left Alt" ? "\u{0012}" : "\u{0011}";
     in-out property <bool> popup-just-closed: false;
-    // Which overlay action buttons hovering a row reveals
-    // (Settings → Show actions on hover). Set from Rust.
+    // Which overlay action buttons hovering a row reveals and the overlay
+    // opacity (Settings → Actions overlay). Set from Rust.
     in property <HoverActions> hover-actions;
     // True while the Preview window is shown by hover (unpinned). Drives the
     // scrim without guarding main-window blur/close.

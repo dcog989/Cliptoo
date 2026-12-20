@@ -189,7 +189,7 @@ export component SettingsPage inherits ScrollArea {
             }
 
             SettingsGroup {
-                label: @tr("Show actions on hover");
+                label: @tr("Actions overlay");
                 tooltip-text: @tr("Show action buttons when hovering a clip row");
 
                 FlexboxLayout {
@@ -238,6 +238,21 @@ export component SettingsPage inherits ScrollArea {
                         committed(v) => {
                             root.setting-changed("hover_action_delete", v ? "true" : "false");
                         }
+                    }
+                }
+
+                // Label aligns with the checkbox boxes (8px flexbox inset +
+                // CheckItem's 6px inner padding) without shifting the field.
+                SliderRow {
+                    label-indent: 14px;
+                    label: @tr("Opacity");
+                    tooltip-text: @tr("Opacity of the overlay; hovering an action icon shows it at full opacity");
+                    value <=> SettingsValues.s-hover-actions-opacity;
+                    min-val: 10;
+                    max-val: 100;
+                    step: 5;
+                    committed(v) => {
+                        root.setting-changed("hover_actions_opacity", "\{v}");
                     }
                 }
             }

@@ -1674,12 +1674,22 @@ msgstr ""
 
 #: src/ui/ui/SettingsPage.slint
 msgctxt "SettingsPage"
-msgid "Show actions on hover"
+msgid "Actions overlay"
 msgstr ""
 
 #: src/ui/ui/SettingsPage.slint
 msgctxt "SettingsPage"
 msgid "Show action buttons when hovering a clip row"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Opacity"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Opacity of the overlay; hovering an action icon shows it at full opacity"
 msgstr ""
 
 #: src/ui/ui/ContextMenu.slint

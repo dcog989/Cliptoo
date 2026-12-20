@@ -4,6 +4,7 @@ import { FieldValueText, SettingsRow } from "SettingsRowChrome.slint";
 
 export component SliderRow {
     in property <string> label;
+    in property <length> label-indent: 0px;
     in-out property <int> value;
     in property <int> min-val: 0;
     in property <int> max-val: 100;
@@ -34,6 +35,7 @@ export component SliderRow {
     SettingsRow {
         label: root.label;
         tooltip-text: root.tooltip-text;
+        label-indent: root.label-indent;
         fill: true;
 
         InputBox {

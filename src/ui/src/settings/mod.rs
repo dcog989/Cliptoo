@@ -18,14 +18,16 @@ pub(crate) mod theme_apply;
 /// user resize when the window closes.
 const MIN_SETTINGS_HEIGHT: f32 = 400.0;
 
-/// Build the hover-overlay action flags pushed to the main window.
+/// Build the hover-overlay configuration pushed to the main window.
 pub(crate) fn hover_actions(s: &cliptoo_core::Settings) -> crate::HoverActions {
+    let max_opacity = cliptoo_core::settings::HOVER_ACTIONS_OPACITY_MAX;
     crate::HoverActions {
         preview: s.hover_action_preview,
         paste_plain: s.hover_action_paste_plain,
         bookmark: s.hover_action_bookmark,
         delete: s.hover_action_delete,
         open_default: s.hover_action_open_default,
+        opacity: s.hover_actions_opacity.min(max_opacity) as f32 / max_opacity as f32,
     }
 }
 
@@ -182,6 +184,10 @@ fn init_settings_properties(
     v.set_s_hover_action_bookmark(s.hover_action_bookmark);
     v.set_s_hover_action_delete(s.hover_action_delete);
     v.set_s_hover_action_open_default(s.hover_action_open_default);
+    v.set_s_hover_actions_opacity(
+        s.hover_actions_opacity
+            .min(cliptoo_core::settings::HOVER_ACTIONS_OPACITY_MAX) as i32,
+    );
     v.set_s_image_preview_size(s.hover_image_preview_size as i32);
     v.set_s_color_code_clip_types(s.color_code_clip_types);
     v.set_s_paste_as_plain_text(s.paste_as_plain_text);

@@ -187,6 +187,15 @@ pub(super) fn setup_setting_commit(
                         ui.set_hover_actions(super::hover_actions(&s));
                     }
                 }
+                "hover_actions_opacity" => {
+                    if let Some(v) = parse_u32(&value) {
+                        s.hover_actions_opacity =
+                            v.min(cliptoo_core::settings::HOVER_ACTIONS_OPACITY_MAX);
+                        if let Some(ui) = settings_ui.upgrade() {
+                            ui.set_hover_actions(super::hover_actions(&s));
+                        }
+                    }
+                }
                 "hover_image_preview_size" => {
                     if let Some(v) = parse_u32(&value) {
                         s.hover_image_preview_size = v;

@@ -7,6 +7,9 @@ use std::path::{Path, PathBuf};
 /// refreshes with no settings handle must use the same one as the search box.
 pub const DEFAULT_TAG_PREFIX: &str = "##";
 
+/// Maximum (and default) opacity of the row action overlay, in percent.
+pub const HOVER_ACTIONS_OPACITY_MAX: u32 = 100;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SendToApp {
     pub name: String,
@@ -57,6 +60,9 @@ pub struct Settings {
     pub hover_action_bookmark: bool,
     pub hover_action_delete: bool,
     pub hover_action_open_default: bool,
+    // Opacity of the row action overlay, in percent (0–100). Hovering an
+    // action icon temporarily shows the overlay at full opacity.
+    pub hover_actions_opacity: u32,
     // When true, rich clips paste as stripped text and file clips paste as
     // their path text instead of offering `text/rtf`/`text/html`/`text/uri-list`.
     pub paste_as_plain_text: bool,
@@ -112,6 +118,7 @@ impl Default for Settings {
             hover_action_bookmark: true,
             hover_action_delete: false,
             hover_action_open_default: false,
+            hover_actions_opacity: HOVER_ACTIONS_OPACITY_MAX,
             paste_as_plain_text: false,
             trim_whitespace_on_paste: false,
             paste_moves_clip_to_top: true,
@@ -393,6 +400,7 @@ mod tests {
             "hover_action_bookmark",
             "hover_action_delete",
             "hover_action_open_default",
+            "hover_actions_opacity",
         ] {
             value.as_object_mut().unwrap().remove(key);
         }
@@ -411,6 +419,7 @@ mod tests {
         assert!(s.hover_action_bookmark);
         assert!(!s.hover_action_delete);
         assert!(!s.hover_action_open_default);
+        assert_eq!(s.hover_actions_opacity, HOVER_ACTIONS_OPACITY_MAX);
     }
 
     #[test]
