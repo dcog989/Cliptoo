@@ -5,7 +5,8 @@ use slint::ComponentHandle;
 
 pub(crate) use self::parse::{LOG_LEVELS, clean_hotkey_text, idx_of};
 use self::parse::{
-    QUICK_PASTE_MODIFIERS, ROW_PADDINGS, THEMES, format_send_to_apps, normalize_choice,
+    QUICK_PASTE_MODIFIERS, ROW_PADDINGS, THEMES, format_send_to_apps, hover_delay_to_slider,
+    normalize_choice,
 };
 
 mod commit;
@@ -178,7 +179,7 @@ fn init_settings_properties(
     v.set_s_font_family(s.font_family.as_str().into());
     v.set_s_font_size_hundredths((s.font_size * 100.0) as i32);
     v.set_s_row_padding_idx(idx_of(&s.clip_item_padding, &ROW_PADDINGS));
-    v.set_hover_delay(s.hover_preview_delay as i32);
+    v.set_hover_delay(hover_delay_to_slider(s.hover_preview_delay) as i32);
     v.set_s_hover_action_preview(s.hover_action_preview);
     v.set_s_hover_action_paste_plain(s.hover_action_paste_plain);
     v.set_s_hover_action_bookmark(s.hover_action_bookmark);

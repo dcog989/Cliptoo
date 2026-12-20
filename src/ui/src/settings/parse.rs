@@ -124,6 +124,33 @@ pub(super) fn format_send_to_apps(apps: &[cliptoo_core::SendToApp]) -> String {
         .join("\n")
 }
 
+/// Maximum selectable hover-preview delay, in milliseconds.
+pub(super) const HOVER_PREVIEW_DELAY_MAX: u32 = 3000;
+/// Slider stop that means Off; must match `max-val` in SettingsPage.slint.
+pub(super) const HOVER_PREVIEW_SLIDER_OFF: u32 = 3100;
+
+/// Persisted delay (0 = Off) to the slider value: Off sits at the rightmost
+/// stop, and stored 1 ms renders as the leftmost 0 ms stop.
+pub(super) fn hover_delay_to_slider(stored: u32) -> u32 {
+    match stored {
+        0 => HOVER_PREVIEW_SLIDER_OFF,
+        1 => 0,
+        v => v.min(HOVER_PREVIEW_DELAY_MAX),
+    }
+}
+
+/// Slider value back to the persisted delay. 0 ms becomes stored 1 ms so it
+/// stays distinct from Off (0), which is the legacy representation.
+pub(super) fn hover_delay_from_slider(slider: u32) -> u32 {
+    if slider >= HOVER_PREVIEW_SLIDER_OFF {
+        0
+    } else if slider == 0 {
+        1
+    } else {
+        slider.min(HOVER_PREVIEW_DELAY_MAX)
+    }
+}
+
 /// Parse a non-negative integer setting value, rejecting malformed input.
 pub(super) fn parse_u32(raw: &str) -> Option<u32> {
     raw.parse().ok()
@@ -289,6 +316,17 @@ mod tests {
         assert_eq!(round[0].name, "foo:bar");
         assert_eq!(round[0].path, "/opt/foo:bar");
         assert_eq!(round[1].path, "/usr/bin/ok");
+    }
+
+    #[test]
+    fn hover_delay_slider_maps_zero_and_off_at_max() {
+        assert_eq!(hover_delay_to_slider(0), HOVER_PREVIEW_SLIDER_OFF);
+        assert_eq!(hover_delay_from_slider(HOVER_PREVIEW_SLIDER_OFF), 0);
+        assert_eq!(hover_delay_to_slider(1), 0);
+        assert_eq!(hover_delay_from_slider(0), 1);
+        assert_eq!(hover_delay_to_slider(400), 400);
+        assert_eq!(hover_delay_from_slider(400), 400);
+        assert_eq!(hover_delay_from_slider(3000), 3000);
     }
 
     #[test]

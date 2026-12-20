@@ -50,6 +50,8 @@ pub struct Settings {
     pub color_code_clip_types: bool,
 
     // Behaviour
+    // Hover-preview delay in ms; 0 disables the hover preview, 1 is the
+    // shortest enabled delay (shown as 0 ms in the settings slider).
     pub hover_preview_delay: u32,
     pub hover_image_preview_size: u32,
     // Per-action buttons shown in the row overlay while hovering a clip.

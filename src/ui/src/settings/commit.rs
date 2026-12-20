@@ -6,7 +6,8 @@ use std::time::Duration;
 use slint::ComponentHandle;
 
 use super::parse::{
-    clamp_max_clips, clean_hotkey_text, parse_send_to_apps, parse_u32, validate_hotkey,
+    clamp_max_clips, clean_hotkey_text, hover_delay_from_slider, parse_send_to_apps, parse_u32,
+    validate_hotkey,
 };
 use super::theme_apply::{apply_theme_to_windows, invalidate_image_previews, reapply_theme};
 
@@ -159,7 +160,8 @@ pub(super) fn setup_setting_commit(
                     });
                 }
                 "hover_preview_delay" => {
-                    if let Some(ms) = parse_u32(&value) {
+                    if let Some(slider) = parse_u32(&value) {
+                        let ms = hover_delay_from_slider(slider);
                         s.hover_preview_delay = ms;
                         apply_theme_to_windows(&settings_ui, &sw, |t| {
                             t.set_hover_preview_delay(ms as i64);

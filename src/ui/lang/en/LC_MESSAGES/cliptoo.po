@@ -276,29 +276,34 @@ msgctxt "ContextMenu"
 msgid "Open in default app"
 msgstr ""
 
-#: src/ui/ui/SettingsPage.slint
-msgctxt "SettingsPage"
+#: src/ui/ui/DatabasePage.slint
+msgctxt "DatabasePage"
 msgid "Max clips"
 msgstr ""
 
-#: src/ui/ui/SettingsPage.slint
-msgctxt "SettingsPage"
+#: src/ui/ui/DatabasePage.slint
+msgctxt "DatabasePage"
 msgid "Maximum number of non-bookmarked clips kept in history, 0 = keep all"
 msgstr ""
 
-#: src/ui/ui/SettingsPage.slint
-msgctxt "SettingsPage"
+#: src/ui/ui/DatabasePage.slint
+msgctxt "DatabasePage"
 msgid "Max age"
 msgstr ""
 
-#: src/ui/ui/SettingsPage.slint
-msgctxt "SettingsPage"
+#: src/ui/ui/DatabasePage.slint
+msgctxt "DatabasePage"
 msgid "Automatically remove clips older than this many days. 0 = keep forever"
 msgstr ""
 
 #: src/ui/ui/DatabasePage.slint:53 src/ui/ui/DatabasePage.slint:55
 msgctxt "DatabasePage"
 msgid "Data"
+msgstr ""
+
+#: src/ui/ui/DatabasePage.slint
+msgctxt "DatabasePage"
+msgid "Maintenance"
 msgstr ""
 
 #: src/ui/ui/DatabasePage.slint:61 src/ui/ui/DatabasePage.slint:63

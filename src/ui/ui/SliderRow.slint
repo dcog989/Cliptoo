@@ -10,8 +10,8 @@ export component SliderRow {
     in property <int> max-val: 100;
     in property <int> step: 1;
     in property <string> unit: "%";
-    // When true, a value of 0 is displayed as "Off" instead of "0<unit>".
-    in property <bool> zero-is-off: false;
+    // When true, max-val is the rightmost "Off" position instead of a value.
+    in property <bool> off-at-max: false;
     in property <string> tooltip-text;
     callback committed(int);
     min-height: Theme.control-height;
@@ -75,7 +75,9 @@ export component SliderRow {
                         focus-on-click: false;
                         accessible-role: slider;
                         accessible-label: root.label;
-                        accessible-value: "\{root.value}\{root.unit}";
+                        accessible-value: root.off-at-max && root.value == root.max-val
+                            ? @tr("Off")
+                            : "\{root.value}\{root.unit}";
                         accessible-value-minimum: root.min-val * 1.0;
                         accessible-value-maximum: root.max-val * 1.0;
                         accessible-value-step: root.step * 1.0;
@@ -135,7 +137,9 @@ export component SliderRow {
                 }
 
                 FieldValueText {
-                    text: root.zero-is-off && root.value == 0 ? @tr("Off") : "\{root.value}\{root.unit}";
+                    text: root.off-at-max && root.value == root.max-val
+                        ? @tr("Off")
+                        : "\{root.value}\{root.unit}";
                 }
             }
         }
