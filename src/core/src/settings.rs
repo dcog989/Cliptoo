@@ -88,6 +88,9 @@ pub struct Settings {
     pub max_clips: u32,
     pub max_age_days: u32,
     pub tag_prefix: String,
+    // Folder for the bookmarks-only JSON snapshot; empty disables automatic
+    // backup. The folder is expected to be synced externally.
+    pub bookmark_backup_dir: String,
 
     // External tools
     pub send_to_apps: Vec<SendToApp>,
@@ -135,6 +138,7 @@ impl Default for Settings {
             max_clips: 1000,
             max_age_days: 30,
             tag_prefix: DEFAULT_TAG_PREFIX.to_string(),
+            bookmark_backup_dir: String::new(),
             send_to_apps: vec![],
             start_with_system: true,
             always_close_to_tray: true,

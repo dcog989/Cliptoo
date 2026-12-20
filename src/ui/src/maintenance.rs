@@ -225,27 +225,39 @@ pub fn setup_manual_maintenance(
         let settings = maint_settings.clone();
         let ui = maint_ui.clone();
         let settings_win = maint_win.clone();
-        let (max_clips, max_age_days, tag_prefix) = {
+        let (max_clips, max_age_days, tag_prefix, backup_dir) = {
             let s = settings.borrow();
-            (s.max_clips, s.max_age_days, s.tag_prefix.clone())
+            (
+                s.max_clips,
+                s.max_age_days,
+                s.tag_prefix.clone(),
+                s.bookmark_backup_dir.clone(),
+            )
         };
         // Read the translated text on the UI thread; the spawned task must not
         // touch Slint properties.
-        let (history_cleared, undo, err_message) = match settings_win.upgrade() {
-            Some(win) => {
-                let global = win.global::<crate::Translations>();
-                (
-                    global.get_history_cleared(),
-                    global.get_undo(),
-                    global.get_err_maintenance(),
-                )
-            }
-            None => (
-                slint::SharedString::from(""),
-                slint::SharedString::from(""),
-                slint::SharedString::from(""),
-            ),
-        };
+        let (history_cleared, undo, err_message, err_backup, err_backup_no_folder, err_restore) =
+            match settings_win.upgrade() {
+                Some(win) => {
+                    let global = win.global::<crate::Translations>();
+                    (
+                        global.get_history_cleared(),
+                        global.get_undo(),
+                        global.get_err_maintenance(),
+                        global.get_err_bookmark_backup(),
+                        global.get_err_bookmark_backup_no_folder(),
+                        global.get_err_bookmark_restore(),
+                    )
+                }
+                None => (
+                    slint::SharedString::from(""),
+                    slint::SharedString::from(""),
+                    slint::SharedString::from(""),
+                    slint::SharedString::from(""),
+                    slint::SharedString::from(""),
+                    slint::SharedString::from(""),
+                ),
+            };
         tokio::spawn(async move {
             // Clear History is deferred so the toast's Undo can still stop it.
             if key == "clear-history" {
@@ -359,6 +371,19 @@ pub fn setup_manual_maintenance(
                         }
                         None => Ok(None),
                     },
+                    "backup-bookmarks" => {
+                        let path = crate::bookmark_backup::backup_now(&db, &backup_dir).await?;
+                        Ok(Some(format!("Backed up bookmarks to {}", path.display())))
+                    }
+                    "restore-bookmarks" => {
+                        let (count, path) =
+                            crate::bookmark_backup::restore_from_backup(&db, &backup_dir).await?;
+                        crate::helpers::refresh_clips_live(&db, &ui, &td2, &fd, &tag_prefix);
+                        Ok(Some(format!(
+                            "Restored {count} bookmarks from {}",
+                            path.display()
+                        )))
+                    }
                     other => {
                         tracing::warn!("maintenance_action: unknown key '{other}'");
                         Ok(None)
@@ -373,8 +398,31 @@ pub fn setup_manual_maintenance(
                 Ok(None) => {}
                 Err(e) => {
                     tracing::error!("maintenance_action '{key}' failed: {e}");
-                    crate::settings::show_toast(&settings_win, &err_message, "error");
+                    let no_folder =
+                        matches!(key.as_str(), "backup-bookmarks" | "restore-bookmarks")
+                            && backup_dir.trim().is_empty();
+                    let message = if no_folder {
+                        &err_backup_no_folder
+                    } else {
+                        match key.as_str() {
+                            "backup-bookmarks" => &err_backup,
+                            "restore-bookmarks" => &err_restore,
+                            _ => &err_message,
+                        }
+                    };
+                    let severity = if no_folder { "warn" } else { "error" };
+                    crate::settings::show_toast(&settings_win, message.as_str(), severity);
                 }
+            }
+
+            // Bookmark-affecting changes refresh the debounced remote snapshot.
+            if result.is_ok()
+                && matches!(
+                    key.as_str(),
+                    "clear-history" | "deadhead" | "reclassify" | "import" | "restore-bookmarks"
+                )
+            {
+                crate::bookmark_backup::request(&db);
             }
 
             // The follow-up pass can delete rows (retention), so run it
@@ -399,11 +447,17 @@ pub fn setup_manual_maintenance(
                 _ => {}
             }
 
-            // Exports read the DB but change nothing; import refreshed the
-            // list above and compact refreshed the statistics.
+            // Exports and bookmark backup read the DB but change nothing; import
+            // and bookmark restore refreshed the list above and compact
+            // refreshed the statistics.
             let need_refresh = !matches!(
                 key.as_str(),
-                "import" | "compact" | "export" | "export-bookmarks"
+                "import"
+                    | "compact"
+                    | "export"
+                    | "export-bookmarks"
+                    | "backup-bookmarks"
+                    | "restore-bookmarks"
             );
             if need_refresh {
                 crate::helpers::refresh_clips_live(&db, &ui, &td2, &fd, &tag_prefix);
@@ -412,7 +466,7 @@ pub fn setup_manual_maintenance(
             // it), so refresh it for every action that changed the DB.
             if matches!(
                 key.as_str(),
-                "clear-history" | "deadhead" | "reclassify" | "import"
+                "clear-history" | "deadhead" | "reclassify" | "import" | "restore-bookmarks"
             ) {
                 crate::stats_ui::refresh(settings_win.clone(), db.clone(), db_path.clone());
             }

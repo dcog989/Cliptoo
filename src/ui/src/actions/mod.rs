@@ -126,6 +126,7 @@ pub fn setup_clip_actions(
                     });
                     return;
                 }
+                crate::bookmark_backup::request(&db);
                 let _ = ui.upgrade_in_event_loop(move |ui| {
                     helpers::set_bookmark_in_model(&ui, id, !current);
                 });

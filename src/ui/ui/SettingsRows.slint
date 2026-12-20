@@ -12,6 +12,8 @@ import {
 export component TextRow {
     in property <string> label;
     in-out property <string> value;
+    in property <string> placeholder: "";
+    in property <bool> show-label: true;
     in property <string> tooltip-text;
     callback committed(string);
     min-height: Theme.control-height;
@@ -20,6 +22,7 @@ export component TextRow {
         label: root.label;
         tooltip-text: root.tooltip-text;
         fill: true;
+        show-label: root.show-label;
 
         InputBox {
             horizontal-stretch: 1;
@@ -52,6 +55,19 @@ export component TextRow {
                         }
                     }
                 }
+            }
+
+            // Placeholder hidden while focused so the caret does not sit on
+            // its first glyph, matching the toolbar search field.
+            if root.placeholder != "" && root.value == "" && !ti.has-focus: Text {
+                x: 8px;
+                width: parent.width - 16px;
+                height: 100%;
+                text: root.placeholder;
+                color: Theme.fg-muted;
+                font-size: Theme.font-size;
+                vertical-alignment: center;
+                accessible-role: none;
             }
         }
     }

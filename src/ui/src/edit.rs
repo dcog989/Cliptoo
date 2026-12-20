@@ -329,6 +329,7 @@ pub fn setup_preview_window(
                         return;
                     }
 
+                    crate::bookmark_backup::request(&db);
                     helpers::refresh_clips(&db, &ui, &td, &fd, &view, &pfx).await;
                     let _ = win.upgrade_in_event_loop(move |_| {
                         if !edit_session_is_current(session) {

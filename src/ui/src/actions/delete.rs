@@ -199,6 +199,8 @@ fn commit_delete(deps: ClipDeps, ids: Vec<i32>) {
         let result = delete_clips_from_db(&deps.db, &ids).await;
         if let Err(e) = &result {
             tracing::error!("commit_delete: delete failed: {e:#}");
+        } else {
+            crate::bookmark_backup::request(&deps.db);
         }
         deps.refresh(&view).await;
     });

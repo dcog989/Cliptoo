@@ -1,19 +1,26 @@
-// DatabasePage.slint — Settings > Data page: retention limits, maintenance
-// actions and read-only statistics.
+// DatabasePage.slint — Settings > Data page: retention limits, bookmark backup,
+// maintenance actions and read-only statistics.
 
 import { SettingsValues } from "SettingsValues.slint";
-import { IntRow, SectionHeader, StatRow } from "SettingsComponents.slint";
+import {
+    IntRow,
+    SectionHeader,
+    StatRow,
+    TextRow,
+} from "SettingsComponents.slint";
 import { NeutralButton } from "NeutralButton.slint";
 import { ScrollArea } from "ScrollArea.slint";
 
 export component DatabasePage inherits ScrollArea {
     callback setting-changed(string, string);
     callback maintenance-action(string);
+    callback backup-folder-picker();
 
     // Destructive rows arm on the first click and run on a second click on the
     // same row, mirroring the context menu's Delete. The button itself shows
     // the warning state, so no toast is needed.
     private property <string> armed: "";
+    private property <string> tip-backup-browse: @tr("Select the folder where the bookmark backup is saved");
 
     Timer {
         interval: 5000ms;
@@ -77,6 +84,76 @@ export component DatabasePage inherits ScrollArea {
                 unit: " days";
                 committed(v) => {
                     root.setting-changed("max_age_days", "\{v}");
+                }
+            }
+        }
+
+        SectionHeader {
+            text: @tr("Bookmark backup");
+        }
+
+        VerticalLayout {
+            spacing: 10px;
+            width: 100%;
+
+            HorizontalLayout {
+                width: 100%;
+                spacing: 8px;
+                cross-axis-alignment: center;
+
+                TextRow {
+                    horizontal-stretch: 1;
+                    label: @tr("Backup folder");
+                    show-label: false;
+                    placeholder: @tr("Backup folder");
+                    tooltip-text: @tr("Folder synced by a cloud storage app or network drive. Empty = off");
+                    value <=> SettingsValues.s-bookmark-backup-dir;
+                    committed(v) => {
+                        root.setting-changed("bookmark_backup_dir", v);
+                    }
+                }
+
+                NeutralButton {
+                    width: self.label-width + 24px;
+                    label: @tr("Browse…");
+                    description: root.tip-backup-browse;
+                    clicked => {
+                        root.backup-folder-picker();
+                    }
+
+                    Tooltip {
+                        text: @markdown("\{root.tip-backup-browse}");
+                    }
+                }
+            }
+
+            GridLayout {
+                spacing: 8px;
+                for action[idx] in [
+                    {
+                        key: "backup-bookmarks",
+                        label: @tr("Back up now"),
+                        tip: @tr("Save bookmarked clips to the backup folder now")
+                    },
+                    {
+                        key: "restore-bookmarks",
+                        label: @tr("Restore bookmarks"),
+                        tip: @tr("Add bookmarked clips from this machine's backup file in the backup folder")
+                    },
+                ]: NeutralButton {
+                    row: Math.floor(idx / 2);
+                    col: Math.mod(idx, 2);
+                    width: (root.width - 40px) / 2;
+                    height: 30px;
+                    label: action.label;
+                    description: action.tip;
+                    clicked => {
+                        root.maintenance-action(action.key);
+                    }
+
+                    Tooltip {
+                        text: @markdown("\{action.tip}");
+                    }
                 }
             }
         }

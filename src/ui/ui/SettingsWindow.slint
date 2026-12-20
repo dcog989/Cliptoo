@@ -54,6 +54,7 @@ export component SettingsWindow inherits Window {
     callback clear-accent-color();
     callback accent-picker();
     callback font-picker();
+    callback backup-folder-picker();
     callback database-page-shown();
     callback about-clicked();
 
@@ -195,6 +196,9 @@ export component SettingsWindow inherits Window {
                     }
                     maintenance-action(key) => {
                         root.maintenance-action(key);
+                    }
+                    backup-folder-picker() => {
+                        root.backup-folder-picker();
                     }
                 }
 

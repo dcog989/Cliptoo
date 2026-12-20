@@ -1239,6 +1239,31 @@ msgstr ""
 
 #: src/ui/ui/Translations.slint
 msgctxt "Translations"
+msgid "Could not back up bookmarks. Check that the backup folder exists and is writable."
+msgstr ""
+
+#: src/ui/ui/Translations.slint
+msgctxt "Translations"
+msgid "Choose a bookmark backup folder first."
+msgstr ""
+
+#: src/ui/ui/Translations.slint
+msgctxt "Translations"
+msgid "Could not restore bookmarks from the backup folder."
+msgstr ""
+
+#: src/ui/ui/Translations.slint
+msgctxt "Translations"
+msgid "Could not open the folder picker. Install kdialog, then try again."
+msgstr ""
+
+#: src/ui/ui/Translations.slint
+msgctxt "Translations"
+msgid "Choose bookmark backup folder"
+msgstr ""
+
+#: src/ui/ui/Translations.slint
+msgctxt "Translations"
 msgid "Could not save the clip. Try again."
 msgstr ""
 
@@ -1430,6 +1455,51 @@ msgstr ""
 #: src/ui/ui/DatabasePage.slint
 msgctxt "DatabasePage"
 msgid "Import backup…"
+msgstr ""
+
+#: src/ui/ui/DatabasePage.slint
+msgctxt "DatabasePage"
+msgid "Bookmark backup"
+msgstr ""
+
+#: src/ui/ui/DatabasePage.slint
+msgctxt "DatabasePage"
+msgid "Backup folder"
+msgstr ""
+
+#: src/ui/ui/DatabasePage.slint
+msgctxt "DatabasePage"
+msgid "Folder synced by a cloud storage app or network drive. Empty = off"
+msgstr ""
+
+#: src/ui/ui/DatabasePage.slint
+msgctxt "DatabasePage"
+msgid "Browse…"
+msgstr ""
+
+#: src/ui/ui/DatabasePage.slint
+msgctxt "DatabasePage"
+msgid "Select the folder where the bookmark backup is saved"
+msgstr ""
+
+#: src/ui/ui/DatabasePage.slint
+msgctxt "DatabasePage"
+msgid "Back up now"
+msgstr ""
+
+#: src/ui/ui/DatabasePage.slint
+msgctxt "DatabasePage"
+msgid "Save bookmarked clips to the backup folder now"
+msgstr ""
+
+#: src/ui/ui/DatabasePage.slint
+msgctxt "DatabasePage"
+msgid "Restore bookmarks"
+msgstr ""
+
+#: src/ui/ui/DatabasePage.slint
+msgctxt "DatabasePage"
+msgid "Add bookmarked clips from this machine's backup file in the backup folder"
 msgstr ""
 
 #: src/ui/ui/SettingsPage.slint

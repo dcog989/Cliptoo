@@ -286,6 +286,12 @@ pub(super) fn setup_setting_commit(
                         s.max_age_days = v;
                     }
                 }
+                "bookmark_backup_dir" => {
+                    let dir = value.trim().to_string();
+                    s.bookmark_backup_dir = dir.clone();
+                    crate::bookmark_backup::set_dir(&dir);
+                    crate::bookmark_backup::request(&reapply_db);
+                }
                 _ => {}
             }
 

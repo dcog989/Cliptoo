@@ -207,6 +207,7 @@ fn init_settings_properties(
     v.set_s_send_to_apps(format_send_to_apps(&s.send_to_apps).into());
     v.set_s_max_clips(s.max_clips as i32);
     v.set_s_max_age_days(s.max_age_days as i32);
+    v.set_s_bookmark_backup_dir(s.bookmark_backup_dir.clone().into());
     crate::shortcuts::publish_settings_model(settings_win, &s);
     rewritten
 }
@@ -483,6 +484,7 @@ fn create_settings_window(
         theme_fillers.clone(),
     );
     pickers::setup_font_picker(&settings_win, ui, settings, &dirs.settings_path);
+    pickers::setup_bookmark_backup_picker(&settings_win);
     commit::setup_setting_commit(
         &settings_win,
         ui,

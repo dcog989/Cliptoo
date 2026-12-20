@@ -24,6 +24,7 @@ export component SettingsRow {
     in property <string> label;
     in property <string> tooltip-text;
     in property <bool> fill: false;
+    in property <bool> show-label: true;
     // Extra left inset for the label only, without moving the field.
     in property <length> label-indent: 0px;
 
@@ -48,7 +49,7 @@ export component SettingsRow {
         // the row height.
         cross-axis-alignment: start;
 
-        HorizontalLayout {
+        if root.show-label: HorizontalLayout {
             width: 280px;
             padding-left: root.label-indent;
 
@@ -97,7 +98,8 @@ export component StatRow {
     in property <string> value;
 
     width: 100%;
-    height: Theme.control-height-large;
+    // One text line tall, so consecutive rows read as a compact block.
+    height: Theme.font-size + 4px;
 
     HorizontalLayout {
         spacing: 12px;

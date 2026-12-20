@@ -298,6 +298,95 @@ pub(super) fn setup_accent_picker(
     });
 }
 
+/// Bookmark backup folder picker — native KDE folder dialog via kdialog.
+/// The result is applied through the normal `setting-changed` path so the
+/// debounced save and the immediate backup request run once.
+pub(super) fn setup_bookmark_backup_picker(settings_win: &crate::SettingsWindow) {
+    let sw = settings_win.as_weak();
+    settings_win.on_backup_folder_picker(move || {
+        let Some(win) = sw.upgrade() else {
+            return;
+        };
+        let title = win
+            .global::<crate::Translations>()
+            .get_bookmark_backup_picker_title()
+            .to_string();
+        let start = win
+            .global::<crate::SettingsValues>()
+            .get_s_bookmark_backup_dir()
+            .to_string();
+        let sw = sw.clone();
+        if let Err(e) = slint::spawn_local(async move {
+            let result = tokio::task::spawn_blocking(move || {
+                let mut cmd = std::process::Command::new("kdialog");
+                cmd.arg("--title").arg(title);
+                cmd.arg("--getexistingdirectory");
+                let start = start.trim();
+                if !start.is_empty() {
+                    cmd.arg(start);
+                }
+                cmd.output()
+            })
+            .await;
+
+            let (path, error): (Option<String>, Option<String>) = match result {
+                Ok(Ok(output)) if output.status.success() => {
+                    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                    if path.is_empty() {
+                        (None, None)
+                    } else if std::path::Path::new(&path).is_dir() {
+                        (Some(path), None)
+                    } else {
+                        (
+                            None,
+                            Some(format!("kdialog returned a non-directory path: {path}")),
+                        )
+                    }
+                }
+                Ok(Ok(output)) => {
+                    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+                    (
+                        None,
+                        if stderr.is_empty() {
+                            None
+                        } else {
+                            Some(format!("kdialog exited {}: {stderr}", output.status))
+                        },
+                    )
+                }
+                Ok(Err(e)) => (None, Some(format!("failed to run kdialog: {e}"))),
+                Err(e) => (
+                    None,
+                    Some(format!("bookmark backup folder picker task panicked: {e}")),
+                ),
+            };
+            if let Some(err) = error.as_ref() {
+                tracing::warn!("bookmark-backup-picker: {err}");
+            }
+            if let Some(path) = path
+                && let Some(win) = sw.upgrade()
+            {
+                let path_shared = slint::SharedString::from(path.as_str());
+                win.global::<crate::SettingsValues>()
+                    .set_s_bookmark_backup_dir(path_shared.clone());
+                win.invoke_setting_changed(
+                    slint::SharedString::from("bookmark_backup_dir"),
+                    path_shared,
+                );
+            } else if error.is_some()
+                && let Some(win) = sw.upgrade()
+            {
+                let message = win
+                    .global::<crate::Translations>()
+                    .get_err_bookmark_backup_picker();
+                crate::settings::show_toast(&sw, message.as_str(), "error");
+            }
+        }) {
+            tracing::warn!("bookmark-backup-picker: failed to schedule on the event loop: {e}");
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::normalize_picker_hex;

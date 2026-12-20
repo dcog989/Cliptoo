@@ -12,6 +12,7 @@ mod actions;
 mod alloc;
 mod app_dirs;
 mod autostart;
+mod bookmark_backup;
 mod clip_control;
 mod clipboard;
 mod dbus;
@@ -115,6 +116,8 @@ async fn main() -> Result<()> {
     desktop_integration::install();
 
     let db = Arc::new(cliptoo_core::db::DbPool::open(&dirs.db_path)?);
+    bookmark_backup::set_dir(&settings.bookmark_backup_dir);
+    bookmark_backup::request(&db);
     // Newly decodable AVIF/TIFF clips may still have placeholder thumbnails
     // cached; drop only those files once so the real images regenerate.
     let stale: Vec<String> = db
