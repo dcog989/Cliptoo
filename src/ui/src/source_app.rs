@@ -53,8 +53,8 @@ const TRACKER_SERVICE: &str = "org.cliptoo.Cliptoo";
 // the outage, which is better than nothing.
 const RETRY_DELAY: Duration = Duration::from_secs(30);
 // A first install right after startup can still fail for a transient reason
-// (e.g. KWin busy while the session is coming up). Retry quickly once so a
-// non-empty blacklist does not drop every clip for the full 30 s.
+// (e.g. KWin busy while the session is coming up). Retry quickly once so
+// source attribution recovers without waiting the full 30 s.
 const FIRST_RETRY_DELAY: Duration = Duration::from_secs(2);
 
 /// Shared cache of the active window's app id (`resourceClass`), kept current

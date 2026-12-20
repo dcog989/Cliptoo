@@ -34,7 +34,7 @@ export component SettingsWindow inherits Window {
     default-font-size: Theme.font-size;
 
     // One of: "function", "appearance", "shortcuts", "data",
-    // "external-apps".
+    // "clip-control".
     in-out property <string> current-page: "function";
     in-out property <bool> toast-visible:   false;
     in-out property <string> toast-message:   "";
@@ -198,13 +198,13 @@ export component SettingsWindow inherits Window {
                     }
                 }
 
-                external-apps-page := SettingsPage {
+                clip-control-page := SettingsPage {
                     x: 0px;
                     y: 0px;
                     width: 100%;
                     height: 100%;
-                    category: "external-apps";
-                    visible: root.current-page == "external-apps";
+                    category: "clip-control";
+                    visible: root.current-page == "clip-control";
 
                     setting-changed(k, v) => {
                         root.setting-changed(k, v);

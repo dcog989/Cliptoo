@@ -600,7 +600,7 @@ msgstr ""
 
 #: src/ui/ui/SettingsHeader.slint
 msgctxt "SettingsHeader"
-msgid "External apps: send-to list and blacklist"
+msgid "Clip control: clipboard capture and external apps"
 msgstr ""
 
 #: src/ui/ui/SettingsHeader.slint:17
@@ -802,16 +802,6 @@ msgstr ""
 #: src/ui/ui/SettingsPage.slint:303 src/ui/ui/SettingsPage.slint:250
 msgctxt "SettingsPage"
 msgid "Comma-separated list of apps that can open a clip. Format: “Name: executable path or command name”"
-msgstr ""
-
-#: src/ui/ui/SettingsPage.slint:311 src/ui/ui/SettingsPage.slint:258
-msgctxt "SettingsPage"
-msgid "Blacklist apps"
-msgstr ""
-
-#: src/ui/ui/SettingsPage.slint:312 src/ui/ui/SettingsPage.slint:259
-msgctxt "SettingsPage"
-msgid "Comma-separated list of apps excluded from clipboard capture"
 msgstr ""
 
 #: src/ui/ui/SettingsWindow.slint:14
@@ -1459,17 +1449,162 @@ msgstr ""
 
 #: src/ui/ui/SettingsPage.slint
 msgctxt "SettingsPage"
+msgid "Clip control"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Ignore passwords"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Do not save clips from password managers or clips that look like passwords"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Clip rules"
+msgstr ""
+
+#: src/ui/ui/SettingsRows.slint
+msgctxt "RulesRow"
+msgid "Rule help"
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "Clip rule help"
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "Close"
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "Rules run before a clip is saved."
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "Syntax"
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "Apply transforms to matches from app."
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "Apply transforms to matches in any app."
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "Never copy from app."
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "Delete after N seconds."
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "The app selector is optional; omit it or use * for any app. It matches the app id or resource name (for example konsole for org.kde.konsole)."
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "Patterns are plain text, case-sensitive, and match anywhere in the text; prefix with re: for a regular expression. Transforms chain left to right with #."
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "Transforms"
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "convert to lower case"
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "convert to upper case"
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "remove leading and trailing whitespace"
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "capitalise the first letter of each word"
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "capitalise the first letter of each sentence"
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "swap upper and lower case"
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "convert to kebab-case"
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "convert to snake_case"
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "convert to camelCase"
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "convert slugs to readable words"
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "normalise line endings and collapse extra blank lines"
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "replace line breaks with spaces"
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "prefix local date and time"
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "ignore the copy instead of saving it"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
 msgid "External apps"
 msgstr ""
 
 #: src/ui/ui/SettingsPage.slint
 msgctxt "SettingsPage"
 msgid "Send to apps"
-msgstr ""
-
-#: src/ui/ui/SettingsPage.slint
-msgctxt "SettingsPage"
-msgid "Blacklisted apps"
 msgstr ""
 
 #: src/ui/ui/SettingsPage.slint

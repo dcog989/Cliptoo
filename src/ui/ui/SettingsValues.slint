@@ -41,9 +41,11 @@ export global SettingsValues {
     in-out property <bool> s-paste-moves-to-top;
     in-out property <bool> s-fetch-favicons;
 
-    // External apps
+    // Clip control / External apps
+    in-out property <string> s-clip-rules;
+    in-out property <string> s-clip-rules-error;
+    in-out property <bool> s-skip-password-clips;
     in-out property <string> s-send-to-apps;
-    in-out property <string> s-blacklist-apps;
 
     // Data
     in-out property <int> s-max-clips;

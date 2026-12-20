@@ -11,37 +11,13 @@ use tokio::sync::watch;
 use tracing::{debug, info};
 use wl_clipboard_rs::paste::{ClipboardType, Error as WlError, Seat, get_mime_types_ordered};
 
+use crate::clip_control::{Decision, expiry_epoch, has_password_hint, looks_like_password};
 use crate::paste::PasteSuppressionSet;
 use crate::source_app::ActiveWindowCache;
 
 use super::ClipboardPayload;
-use super::is_blacklisted;
 use super::reader::{LastHashes, poll_clipboard};
 use crate::helpers::refresh_clips_live;
-
-/// Read the current blacklist from shared state and test `source_app` against
-/// it. The settings UI swaps the list on change, so edits take effect on the
-/// next clipboard event without a restart.
-///
-/// `warned_unknown` makes the fail-closed case audible once per session: with a
-/// blacklist configured and no known source app, every clip is dropped and the
-/// user would otherwise see capture stop with no explanation.
-fn is_blacklisted_live(
-    state: &Arc<std::sync::Mutex<Vec<String>>>,
-    source_app: Option<&str>,
-    warned_unknown: &mut bool,
-) -> bool {
-    let blacklist = state
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if !blacklist.is_empty() && source_app.is_none() && !*warned_unknown {
-        *warned_unknown = true;
-        tracing::warn!(
-            "clip dropped: an app blacklist is configured but active-window tracking is unavailable; clear the blacklist or check the log"
-        );
-    }
-    is_blacklisted(source_app, &blacklist)
-}
 
 /// Logs a clipboard-read failure once, then downgrades repeats to `debug!`
 /// until [`note_read_recovered`] clears the flag. Without this the 500 ms poll
@@ -73,7 +49,7 @@ pub async fn run_listener(
     images_dir: PathBuf,
     tag_prefix: String,
     suppression: Arc<PasteSuppressionSet>,
-    blacklist_state: Arc<std::sync::Mutex<Vec<String>>>,
+    clip_state: Arc<std::sync::Mutex<crate::clip_control::ClipControlState>>,
     preview_max_dim: Arc<std::sync::atomic::AtomicU32>,
     mut selection_rx: watch::Receiver<Option<String>>,
     active_window: ActiveWindowCache,
@@ -86,8 +62,8 @@ pub async fn run_listener(
         favicons_dir,
         images_dir,
         tag_prefix,
+        clip_state,
         preview_max_dim,
-        blacklist_state,
     };
     let mut hashes = LastHashes::default();
     let mut last_mime_types: Option<Vec<String>> = None;
@@ -177,6 +153,40 @@ pub async fn run_listener(
                 continue;
             }
         };
+
+        let skip_password_hint = mime_types.as_deref().is_some_and(has_password_hint) && {
+            let cc = ctx
+                .clip_state
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            cc.skip_passwords
+        };
+        if skip_password_hint {
+            debug!("clipboard: password-manager hint; skipping clip");
+            baseline = false;
+            pending_source_app = None;
+            hashes.reset();
+            ingest_state.non_text_ingested = false;
+            read_stalled = false;
+            last_mime_types = mime_types;
+            last_full_read = Some(Instant::now());
+            last_image_probe = Some(Instant::now());
+            let watcher_up = watcher_connected.load(std::sync::atomic::Ordering::Relaxed);
+            let wait = if watcher_up {
+                WATCHER_IDLE_INTERVAL
+            } else {
+                POLL_INTERVAL
+            };
+            match tokio::time::timeout(wait, selection_rx.changed()).await {
+                Ok(Ok(())) => {
+                    pending_source_app = Some((*selection_rx.borrow_and_update()).clone());
+                    last_mime_types = None;
+                }
+                Ok(Err(_)) => tokio::time::sleep(POLL_INTERVAL).await,
+                Err(_) => {}
+            }
+            continue;
+        }
 
         let changed = last_mime_types.as_ref() != mime_types.as_ref();
         if changed {
@@ -353,21 +363,40 @@ struct ListenerContext {
     favicons_dir: PathBuf,
     images_dir: PathBuf,
     tag_prefix: String,
+    clip_state: Arc<std::sync::Mutex<crate::clip_control::ClipControlState>>,
     preview_max_dim: Arc<std::sync::atomic::AtomicU32>,
-    blacklist_state: Arc<std::sync::Mutex<Vec<String>>>,
 }
 
 /// Per-listen loop state shared by the payload ingest helpers.
 #[derive(Default)]
 struct IngestState {
-    /// True once the "blacklist set but source unknown" warning has been logged.
-    blacklist_unknown_warned: bool,
     /// True while the current clipboard generation (mime set) has already been
     /// ingested through a non-text channel (file/uri-list, image, RTF, HTML).
     /// The text/plain rendition of that same selection is accessory and must
     /// not spawn a separate Text clip; reset on mime change so a fresh
     /// plain-text copy is ingested normally.
     non_text_ingested: bool,
+    /// True once the "app rules skipped without a source app" warning fired.
+    unknown_source_warned: bool,
+}
+
+fn evaluate_rules(
+    ctx: &ListenerContext,
+    source_app: Option<&str>,
+    content: Option<&str>,
+    state: &mut IngestState,
+) -> Decision {
+    let cc = ctx
+        .clip_state
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if cc.rules.has_app_rules() && source_app.is_none() && !state.unknown_source_warned {
+        state.unknown_source_warned = true;
+        tracing::warn!(
+            "clip control: source app unknown; app-scoped rules fail closed and drop clips"
+        );
+    }
+    cc.rules.decide(source_app, content)
 }
 
 async fn ingest_payload(
@@ -396,6 +425,25 @@ async fn ingest_text(
     source_app: Option<String>,
     state: &mut IngestState,
 ) {
+    let skip_passwords = {
+        let cc = ctx
+            .clip_state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        cc.skip_passwords
+    };
+    if skip_passwords && looks_like_password(&content) {
+        debug!("clip control: skipped password-like text clip");
+        return;
+    }
+    let decision = evaluate_rules(ctx, source_app.as_deref(), Some(&content), state);
+    if decision.drop {
+        debug!("clip control: dropped text clip");
+        return;
+    }
+    let expires_at = decision.ttl_secs.map(expiry_epoch);
+    let content = decision.content.unwrap_or(content);
+
     // Classification (trim, hash, preview) is O(n) on the content; run it on
     // the blocking pool so a large paste doesn't stall the runtime.
     let classified =
@@ -426,15 +474,6 @@ async fn ingest_text(
         return;
     }
 
-    if is_blacklisted_live(
-        &ctx.blacklist_state,
-        source_app.as_deref(),
-        &mut state.blacklist_unknown_warned,
-    ) {
-        debug!("blacklisted app {source_app:?} — skipping text clip");
-        return;
-    }
-
     // A rich (Rtf/Html) clip is a non-text content type; its accessory
     // text/plain rendition must be suppressed for the rest of this generation.
     if classified.clip_type == ClipType::Rtf || classified.clip_type == ClipType::Html {
@@ -461,6 +500,7 @@ async fn ingest_text(
         classified.size_in_bytes,
         false,
         &next_timestamp(),
+        expires_at,
     )
     .await
     {
@@ -526,19 +566,16 @@ async fn ingest_file_uri(
     source_app: Option<String>,
     state: &mut IngestState,
 ) {
-    if is_blacklisted_live(
-        &ctx.blacklist_state,
-        source_app.as_deref(),
-        &mut state.blacklist_unknown_warned,
-    ) {
-        debug!("blacklisted app {source_app:?} — skipping file-uri clip");
-        return;
-    }
-
     // A file/folder clip is non-text content; the path it also offers as
     // text/plain is an accessory rendition that must not become a separate
     // `file_path` clip.
     state.non_text_ingested = true;
+    let decision = evaluate_rules(ctx, source_app.as_deref(), None, state);
+    if decision.drop {
+        debug!("clip control: dropped file-uri clip");
+        return;
+    }
+    let expires_at = decision.ttl_secs.map(expiry_epoch);
 
     let classified = match tokio::task::spawn_blocking(move || {
         ContentProcessor::process(&content, true)
@@ -574,6 +611,7 @@ async fn ingest_file_uri(
         c.size_in_bytes,
         is_file_uri,
         &next_timestamp(),
+        expires_at,
     )
     .await
     {
@@ -642,19 +680,16 @@ async fn ingest_image(
     source_app: Option<String>,
     state: &mut IngestState,
 ) {
-    if is_blacklisted_live(
-        &ctx.blacklist_state,
-        source_app.as_deref(),
-        &mut state.blacklist_unknown_warned,
-    ) {
-        debug!("blacklisted app {source_app:?} — skipping image clip");
-        return;
-    }
-
     // An image clip is non-text content; the image URL/alt text it also offers
     // as text/plain is an accessory rendition that must not spawn a spurious
     // Link/Text clip for the rest of this generation.
     state.non_text_ingested = true;
+    let decision = evaluate_rules(ctx, source_app.as_deref(), None, state);
+    if decision.drop {
+        debug!("clip control: dropped image clip");
+        return;
+    }
+    let expires_at = decision.ttl_secs.map(expiry_epoch);
 
     let content_str = ctx
         .images_dir
@@ -736,6 +771,7 @@ async fn ingest_image(
             size,
             false,
             &timestamp,
+            expires_at,
         )
         .await
         {
@@ -775,6 +811,7 @@ async fn insert_clip_with_stat(
     size_in_bytes: i64,
     is_file_uri: bool,
     timestamp: &str,
+    expires_at: Option<i64>,
 ) -> Result<bool> {
     db.with(|conn| {
         // Single transaction so a crash between the insert and the lifetime
@@ -793,6 +830,7 @@ async fn insert_clip_with_stat(
             size_in_bytes,
             is_file_uri,
             timestamp,
+            expires_at,
         )?;
         if inserted {
             cliptoo_core::db::queries::increment_stat(
@@ -820,37 +858,6 @@ fn baseline_covers_selection(payload: &ClipboardPayload) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn live_blacklist_warns_once_when_the_source_is_unknown() {
-        let state = Arc::new(std::sync::Mutex::new(vec![String::from("konsole")]));
-        let mut warned = false;
-        assert!(is_blacklisted_live(&state, None, &mut warned));
-        assert!(warned);
-        // Still dropped, but the warning is not repeated.
-        assert!(is_blacklisted_live(&state, None, &mut warned));
-    }
-
-    #[test]
-    fn live_blacklist_accepts_unlisted_known_sources() {
-        let state = Arc::new(std::sync::Mutex::new(vec![String::from("konsole")]));
-        let mut warned = false;
-        assert!(!is_blacklisted_live(&state, Some("firefox"), &mut warned));
-        assert!(!warned);
-        assert!(is_blacklisted_live(
-            &state,
-            Some("org.kde.konsole"),
-            &mut warned
-        ));
-    }
-
-    #[test]
-    fn empty_live_blacklist_accepts_an_unknown_source_without_warning() {
-        let state = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let mut warned = false;
-        assert!(!is_blacklisted_live(&state, None, &mut warned));
-        assert!(!warned);
-    }
 
     #[test]
     fn baseline_marks_non_text_selections_as_covered() {

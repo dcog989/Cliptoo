@@ -962,3 +962,80 @@ async fn compact_reclaims_freelist_and_keeps_clips_searchable() {
 
     clean_up(&dir);
 }
+
+#[tokio::test]
+async fn delete_expired_clips_removes_only_due_rows_and_returns_content() {
+    let dir = std::env::temp_dir().join(format!("cliptoo_expiry_purge_{}", std::process::id()));
+    clean_up(&dir);
+    let db = DbPool::open(&dir).unwrap();
+
+    common::insert_clip(&db, "expired clip", "hash_expired", "text").await;
+    common::insert_clip(&db, "future clip", "hash_future", "text").await;
+    common::insert_clip(&db, "ordinary clip", "hash_ordinary", "text").await;
+    db.with(|conn| {
+        conn.execute(
+            "UPDATE clips SET ExpiresAt = 1 WHERE ContentHash = 'hash_expired'",
+            [],
+        )?;
+        conn.execute(
+            "UPDATE clips SET ExpiresAt = CAST(strftime('%s','now') AS INTEGER) + 600
+             WHERE ContentHash = 'hash_future'",
+            [],
+        )?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+
+    let expired = db
+        .with(cliptoo_core::db::queries::delete_expired_clips)
+        .await
+        .unwrap();
+    assert_eq!(expired.len(), 1);
+    assert_eq!(expired[0].content_hash, "hash_expired");
+    assert_eq!(expired[0].content.as_deref(), Some("expired clip"));
+
+    let remaining: i64 = db
+        .with(|conn| {
+            let n: i64 = conn.query_row("SELECT COUNT(*) FROM clips", [], |row| row.get(0))?;
+            Ok(n)
+        })
+        .await
+        .unwrap();
+    assert_eq!(remaining, 2);
+
+    clean_up(&dir);
+}
+
+#[tokio::test]
+async fn recopying_a_clip_clears_its_expiry() {
+    let dir = std::env::temp_dir().join(format!("cliptoo_expiry_bump_{}", std::process::id()));
+    clean_up(&dir);
+    let db = DbPool::open(&dir).unwrap();
+
+    common::insert_clip(&db, "same clip", "hash_same", "text").await;
+    db.with(|conn| {
+        conn.execute(
+            "UPDATE clips SET ExpiresAt = 123 WHERE ContentHash = 'hash_same'",
+            [],
+        )?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    common::insert_clip(&db, "same clip", "hash_same", "text").await;
+
+    let expires_at: Option<i64> = db
+        .with(|conn| {
+            Ok(conn.query_row(
+                "SELECT ExpiresAt FROM clips WHERE ContentHash = 'hash_same'",
+                [],
+                |row| row.get(0),
+            )?)
+        })
+        .await
+        .unwrap();
+    assert_eq!(expires_at, None);
+
+    clean_up(&dir);
+}

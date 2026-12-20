@@ -12,6 +12,7 @@ mod actions;
 mod alloc;
 mod app_dirs;
 mod autostart;
+mod clip_control;
 mod clipboard;
 mod dbus;
 mod decode_limit;
@@ -152,6 +153,9 @@ async fn main() -> Result<()> {
     ui.set_hover_actions(settings::hover_actions(&settings));
 
     let settings = std::rc::Rc::new(std::cell::RefCell::new(settings));
+    let clip_state = Arc::new(std::sync::Mutex::new(
+        clip_control::ClipControlState::from_settings(&settings.borrow()),
+    ));
     shortcuts::setup_action_handler(&ui, &settings);
     let tag_prefix = settings.borrow().tag_prefix.clone();
     // True only once the tray icon is actually on screen. The setting alone is
@@ -173,12 +177,6 @@ async fn main() -> Result<()> {
             max_clips: settings.borrow().max_clips,
             max_age_days: settings.borrow().max_age_days,
         });
-
-    // Shared blacklist state: the settings UI replaces it on change; the
-    // clipboard listener reads it on every poll, so edits apply live.
-    let blacklist_state = std::sync::Arc::new(std::sync::Mutex::new(
-        settings.borrow().blacklisted_apps.clone(),
-    ));
 
     // Shared hover-image-preview size: the settings UI updates it on change;
     // the clipboard listener reads it per thumbnail generation, so the setting
@@ -216,7 +214,7 @@ async fn main() -> Result<()> {
         hotkey_tx,
         hotkey_status_rx,
         retention_tx,
-        blacklist_state.clone(),
+        clip_state.clone(),
         image_preview_size.clone(),
         theme_fillers.clone(),
         suppression.clone(),
@@ -278,6 +276,14 @@ async fn main() -> Result<()> {
         retention_rx,
         MAINTENANCE_INTERVAL_SECS,
     );
+    maintenance::spawn_expiry_purge(
+        db.clone(),
+        dirs.thumbnails_dir.clone(),
+        dirs.favicons_dir.clone(),
+        dirs.images_dir.clone(),
+        ui.as_weak(),
+        tag_prefix.clone(),
+    );
 
     // ── Clipboard listener ─────────────────────────────────────────────
     // Active-window tracker: a resident KWin script keeps a shared cache of
@@ -296,7 +302,7 @@ async fn main() -> Result<()> {
         dirs.images_dir.clone(),
         tag_prefix.clone(),
         suppression.clone(),
-        blacklist_state.clone(),
+        clip_state,
         image_preview_size.clone(),
         selection_rx,
         active_window_cache,

@@ -1,13 +1,12 @@
 //! Persist setting changes from the settings window and apply their live
-//! effects (theme, fonts, hotkey, retention, blacklist).
+//! effects (theme, fonts, hotkey, retention).
 
 use std::time::Duration;
 
 use slint::ComponentHandle;
 
 use super::parse::{
-    clamp_max_clips, clean_hotkey_text, parse_blacklist, parse_send_to_apps, parse_u32,
-    validate_hotkey,
+    clamp_max_clips, clean_hotkey_text, parse_send_to_apps, parse_u32, validate_hotkey,
 };
 use super::theme_apply::{apply_theme_to_windows, invalidate_image_previews, reapply_theme};
 
@@ -32,7 +31,7 @@ pub(super) fn setup_setting_commit(
     db: &std::sync::Arc<cliptoo_core::db::DbPool>,
     hotkey_tx: tokio::sync::watch::Sender<String>,
     retention_tx: tokio::sync::watch::Sender<cliptoo_core::maintenance::RetentionConfig>,
-    blacklist_state: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    clip_state: std::sync::Arc<std::sync::Mutex<crate::clip_control::ClipControlState>>,
     image_preview_size: std::sync::Arc<std::sync::atomic::AtomicU32>,
     fillers: crate::theme::ThemeFillers,
 ) {
@@ -47,7 +46,6 @@ pub(super) fn setup_setting_commit(
     let save_timer = std::rc::Rc::new(slint::Timer::default());
     let invalidate_timer = std::rc::Rc::new(slint::Timer::default());
     let sync_send_to = std::rc::Rc::new(std::cell::Cell::new(false));
-    let sync_blacklist = std::rc::Rc::new(std::cell::Cell::new(false));
     settings_win.on_setting_changed(
         move |key: slint::SharedString, value: slint::SharedString| {
             let key = key.to_string();
@@ -56,7 +54,6 @@ pub(super) fn setup_setting_commit(
             let p_saved = p.clone();
             let save_timer = save_timer.clone();
             let sync_send_to = sync_send_to.clone();
-            let sync_blacklist = sync_blacklist.clone();
             let mut s = s.borrow_mut();
 
             match key.as_str() {
@@ -245,8 +242,36 @@ pub(super) fn setup_setting_commit(
                         }
                     }
                 }
+                "clip_rules" => {
+                    let result = {
+                        let mut cc = clip_state
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner());
+                        cc.set_rules(&value)
+                    };
+                    // Persist only valid rules: saving invalid text would make
+                    // the next launch parse-fail and fall back to no rules.
+                    let error = match result {
+                        Ok(()) => {
+                            s.clip_rules = value.clone();
+                            String::new()
+                        }
+                        Err(e) => e,
+                    };
+                    if let Some(win) = sw.upgrade() {
+                        win.global::<crate::SettingsValues>()
+                            .set_s_clip_rules_error(error.into());
+                    }
+                }
+                "skip_password_clips" => {
+                    let enabled = value == "true";
+                    s.skip_password_clips = enabled;
+                    let mut cc = clip_state
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    cc.skip_passwords = enabled;
+                }
                 "send_to_apps" => s.send_to_apps = parse_send_to_apps(&value),
-                "blacklisted_apps" => s.blacklisted_apps = parse_blacklist(&value),
                 "max_clips" => {
                     if let Some(v) = clamp_max_clips(&value) {
                         // Retention ceiling the settings page offers; the clip
@@ -273,16 +298,12 @@ pub(super) fn setup_setting_commit(
             if key == "send_to_apps" {
                 sync_send_to.set(true);
             }
-            if key == "blacklisted_apps" {
-                sync_blacklist.set(true);
-            }
 
             // Coalesce text-field edits: a write per keystroke serialized the
             // whole file and blocked the UI thread. Closing the window saves
             // synchronously through the close handlers.
             drop(s);
             let live_ui = settings_ui.clone();
-            let live_blacklist = blacklist_state.clone();
             save_timer.start(
                 slint::TimerMode::SingleShot,
                 SETTINGS_SAVE_DEBOUNCE,
@@ -291,7 +312,7 @@ pub(super) fn setup_setting_commit(
                     let _ = snapshot.save(&p_saved);
                     // Apply the text-field side effects only after the edits
                     // settle: per keystroke, a half-typed list was pushed to
-                    // the context menu and the live app blacklist.
+                    // the context menu.
                     if sync_send_to.replace(false)
                         && let Some(ui) = live_ui.upgrade()
                     {
@@ -303,12 +324,6 @@ pub(super) fn setup_setting_commit(
                         ui.set_ctx_send_to_apps(
                             std::rc::Rc::new(slint::VecModel::from(names)).into(),
                         );
-                    }
-                    if sync_blacklist.replace(false) {
-                        *live_blacklist
-                            .lock()
-                            .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-                            snapshot.blacklisted_apps.clone();
                     }
                 },
             );

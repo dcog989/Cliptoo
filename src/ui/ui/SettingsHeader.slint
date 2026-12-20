@@ -1,13 +1,13 @@
 // SettingsHeader.slint — Top bar of the settings window.
-// Icon tabs switch pages (Function, Appearance, Shortcuts, Data, External
-// Apps); the info icon on the right opens the About window.
+// Icon tabs switch pages (Function, Appearance, Shortcuts, Data, Clip
+// control); the info icon on the right opens the About window.
 
 import { Theme } from "Theme.slint";
 import { IconButton } from "IconButton.slint";
 
 export component SettingsHeader {
     // One of: "function", "appearance", "shortcuts", "data",
-    // "external-apps".
+    // "clip-control".
     in-out property <string> current-page: "function";
 
     callback database-page-shown();
@@ -19,7 +19,7 @@ export component SettingsHeader {
     private property <string> tip-appearance: @tr("Appearance: theme, colours, and fonts");
     private property <string> tip-shortcuts: @tr("Shortcuts: hotkeys and keyboard shortcuts");
     private property <string> tip-data: @tr("Data: retention, maintenance, and statistics");
-    private property <string> tip-external-apps: @tr("External apps: send-to list and blacklist");
+    private property <string> tip-clip-control: @tr("Clip control: clipboard capture and external apps");
     private property <string> tip-about: @tr("About Cliptoo");
 
     function select(page: string) {
@@ -108,19 +108,19 @@ export component SettingsHeader {
                 }
             }
 
-            external-apps-tab := IconButton {
-                icon: @image-url("icons/app-window.svg");
+            clip-control-tab := IconButton {
+                icon: @image-url("icons/clipboard-pen.svg");
                 icon-size: 18px;
-                active: root.current-page == "external-apps";
+                active: root.current-page == "clip-control";
                 checkable: true;
-                checked: root.current-page == "external-apps";
-                label: root.tip-external-apps;
+                checked: root.current-page == "clip-control";
+                label: root.tip-clip-control;
                 clicked => {
-                    root.select("external-apps");
+                    root.select("clip-control");
                 }
 
                 Tooltip {
-                    text: @markdown("\{root.tip-external-apps}");
+                    text: @markdown("\{root.tip-clip-control}");
                 }
             }
 

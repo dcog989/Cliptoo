@@ -46,13 +46,15 @@ pub fn insert_or_bump(
         size_in_bytes,
         is_file_uri,
         &next_timestamp(),
+        None,
     )
 }
 
-/// [`insert_or_bump`] with a caller-supplied timestamp, for payloads read at
-/// one moment but stored later (an image whose decode runs on a background
-/// task). Ordering is by `Timestamp`, so the stamp must be taken at copy time
-/// or two quick copies can land in the wrong order.
+/// [`insert_or_bump`] with a caller-supplied timestamp and expiry, for payloads
+/// read at one moment but stored later (an image whose decode runs on a
+/// background task). Ordering is by `Timestamp`, so the stamp must be taken at
+/// copy time or two quick copies can land in the wrong order. `expires_at`
+/// replaces any previous expiry on a bump (`None` clears it).
 #[allow(clippy::too_many_arguments)]
 pub fn insert_or_bump_at(
     conn: &Connection,
@@ -67,6 +69,7 @@ pub fn insert_or_bump_at(
     size_in_bytes: i64,
     is_file_uri: bool,
     timestamp: &str,
+    expires_at: Option<i64>,
 ) -> Result<bool> {
     // Determine insert-vs-bump by checking existence *before* the upsert,
     // rather than comparing `last_insert_rowid()` to the row's `Id` afterwards.
@@ -102,8 +105,9 @@ pub fn insert_or_bump_at(
     conn.execute(
         "INSERT INTO clips
              (Content, PreviewContent, ContentHash, ClipType, SourceApp, Timestamp,
-              WasTrimmed, HasLeadingWhitespace, IsMultiline, SizeInBytes, IsFileUri)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?11, ?6, ?7, ?8, ?9, ?10)
+              WasTrimmed, HasLeadingWhitespace, IsMultiline, SizeInBytes, IsFileUri,
+              ExpiresAt)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?11, ?6, ?7, ?8, ?9, ?10, ?12)
          ON CONFLICT(ContentHash) DO UPDATE SET
              Timestamp = ?11,
              PreviewContent = ?2,
@@ -114,6 +118,7 @@ pub fn insert_or_bump_at(
              IsMultiline = ?8,
              SizeInBytes = ?9,
              IsFileUri = ?10,
+             ExpiresAt = ?12,
              IsDeadhead = 0,
              IsPinned = 0",
         params![
@@ -128,6 +133,7 @@ pub fn insert_or_bump_at(
             size_in_bytes,
             is_file_uri as i32,
             timestamp,
+            expires_at,
         ],
     )?;
 

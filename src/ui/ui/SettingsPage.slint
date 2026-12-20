@@ -1,16 +1,18 @@
 // SettingsPage.slint — Settings > one category page: Function | Appearance |
-// External apps. The window instantiates one SettingsPage per category with
+// Clip control. The window instantiates one SettingsPage per category with
 // `category` set, so each tab keeps its own scroll state while only the
 // selected one is visible.
 
 import { Theme } from "Theme.slint";
 import { SettingsValues } from "SettingsValues.slint";
+import { ClipRulesHelp } from "ClipRulesHelp.slint";
 import {
     TextRow,
     IntRow,
     FloatRow,
     CheckItem,
     DropRow,
+    RulesRow,
     ToggleRow,
     SliderRow,
     SectionHeader,
@@ -53,7 +55,7 @@ component PickerButton inherits FocusButton {
 }
 
 export component SettingsPage inherits ScrollArea {
-    // "function" | "appearance" | "external-apps".
+    // "function" | "appearance" | "clip-control".
     in property <string> category: "function";
 
     callback setting-changed(string, string);
@@ -65,6 +67,7 @@ export component SettingsPage inherits ScrollArea {
     // @tr context stays "SettingsPage"; SettingsRow renders them as subtitles.
     private property <string> tip-accent-picker: @tr("Color used for highlights, selections, and focus outlines");
     private property <string> tip-font-family: @tr("Font family used for the clip list. Click to pick a font");
+    private property <bool> clip-help-open: false;
 
     always-show-scrollbar: true;
     content-width: root.visible-width;
@@ -367,15 +370,46 @@ export component SettingsPage inherits ScrollArea {
             }
         }
 
-        // ── External apps ────────────────────────────────────────────────
-        if root.category == "external-apps": VerticalLayout {
+        // ── Clip control ─────────────────────────────────────────────────
+        if root.category == "clip-control": VerticalLayout {
             spacing: 10px;
             alignment: start;
             width: 100%;
 
             SectionHeader {
-                text: @tr("External apps");
+                text: @tr("Clip control");
                 top-margin: 0px;
+            }
+
+            ToggleRow {
+                label: @tr("Ignore passwords");
+                tooltip-text: @tr("Do not save clips from password managers or clips that look like passwords");
+                value <=> SettingsValues.s-skip-password-clips;
+                committed(v) => {
+                    root.setting-changed("skip_password_clips", v ? "true" : "false");
+                }
+            }
+
+            RulesRow {
+                label: @tr("Clip rules");
+                value <=> SettingsValues.s-clip-rules;
+                error: SettingsValues.s-clip-rules-error;
+                committed(v) => {
+                    root.setting-changed("clip_rules", v);
+                }
+                help-requested => {
+                    root.clip-help-open = !root.clip-help-open;
+                }
+            }
+
+            if root.clip-help-open: ClipRulesHelp {
+                closed => {
+                    root.clip-help-open = false;
+                }
+            }
+
+            SectionHeader {
+                text: @tr("External apps");
             }
 
             TextRow {
@@ -384,15 +418,6 @@ export component SettingsPage inherits ScrollArea {
                 value <=> SettingsValues.s-send-to-apps;
                 committed(v) => {
                     root.setting-changed("send_to_apps", v);
-                }
-            }
-
-            TextRow {
-                label: @tr("Blacklisted apps");
-                tooltip-text: @tr("Comma-separated list of apps excluded from clipboard capture");
-                value <=> SettingsValues.s-blacklist-apps;
-                committed(v) => {
-                    root.setting-changed("blacklisted_apps", v);
                 }
             }
         }

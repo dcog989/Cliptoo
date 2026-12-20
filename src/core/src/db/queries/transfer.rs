@@ -8,10 +8,11 @@ pub fn fetch_export_rows(
     conn: &Connection,
     bookmarked_only: bool,
 ) -> Result<Vec<crate::export::ExportRow>> {
+    let expiry = "(ExpiresAt IS NULL OR ExpiresAt > CAST(strftime('%s','now') AS INTEGER))";
     let filter = if bookmarked_only {
-        "WHERE IsBookmarked = 1"
+        format!("WHERE IsBookmarked = 1 AND {expiry}")
     } else {
-        ""
+        format!("WHERE {expiry}")
     };
     let mut stmt = conn.prepare_cached(&format!(
         "SELECT Id, Content, PreviewContent, ContentHash, ClipType,

@@ -54,6 +54,46 @@ async fn fts_special_characters_do_not_error() {
     clean_up(&dir);
 }
 
+/// Clips past their clip-control expiry must disappear from browse, FTS and
+/// export before the purge task removes the row.
+#[tokio::test]
+async fn expired_clips_are_hidden_from_search_and_export() {
+    let (dir, db) = temp_db("search_expiry").await;
+    common::insert_clip(&db, "expired secret", "hash_expired", "text").await;
+    common::insert_clip(&db, "active clip", "hash_active", "text").await;
+    db.with(|conn| {
+        conn.execute(
+            "UPDATE clips SET ExpiresAt = 1 WHERE ContentHash = 'hash_expired'",
+            [],
+        )?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+
+    let browse = db
+        .with(|conn| cliptoo_core::db::queries::search_clips(conn, "", "all", 10, 0, None))
+        .await
+        .unwrap();
+    assert_eq!(browse.len(), 1);
+    assert_eq!(browse[0].preview_content, "active clip");
+
+    let term = db
+        .with(|conn| cliptoo_core::db::queries::search_clips(conn, "expired", "all", 10, 0, None))
+        .await
+        .unwrap();
+    assert!(term.is_empty());
+
+    let exported = db
+        .with(|conn| cliptoo_core::db::queries::fetch_export_rows(conn, false))
+        .await
+        .unwrap();
+    assert_eq!(exported.len(), 1);
+    assert_eq!(exported[0].content, "active clip");
+
+    clean_up(&dir);
+}
+
 /// Every clip type the UI can filter by maps to its stored value; an unknown
 /// filter string is "no filter" (the whole list), never a silent partial match.
 #[tokio::test]

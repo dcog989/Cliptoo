@@ -73,6 +73,11 @@ pub struct Settings {
     // When true, link clips fetch and show site favicons; otherwise they show
     // the generic link icon and make no favicon requests.
     pub fetch_favicons: bool,
+    // Clip control: capture-time rules, one per line:
+    // [app](pattern)[#transform...]
+    pub clip_rules: String,
+    // When true, skip clips from password managers or that look like passwords.
+    pub skip_password_clips: bool,
     // Modifier key that activates the quick-paste overlay:
     // "Right Alt" | "Left Alt" | "Control".
     pub quick_paste_modifier: String,
@@ -84,7 +89,6 @@ pub struct Settings {
 
     // External tools
     pub send_to_apps: Vec<SendToApp>,
-    pub blacklisted_apps: Vec<String>,
 
     // System
     pub start_with_system: bool,
@@ -123,12 +127,13 @@ impl Default for Settings {
             trim_whitespace_on_paste: false,
             paste_moves_clip_to_top: true,
             fetch_favicons: true,
+            clip_rules: String::new(),
+            skip_password_clips: true,
             quick_paste_modifier: "Right Alt".to_string(),
             max_clips: 1000,
             max_age_days: 30,
             tag_prefix: DEFAULT_TAG_PREFIX.to_string(),
             send_to_apps: vec![],
-            blacklisted_apps: vec![],
             start_with_system: true,
             always_close_to_tray: true,
             logging_level: "Info".to_string(),
@@ -188,8 +193,11 @@ impl Settings {
             }
         };
 
-        let parsed = serde_json::from_str::<serde_json::Value>(&raw)
-            .and_then(|v| serde_json::from_value::<Self>(migrate_legacy_hover_actions(v)));
+        let parsed = serde_json::from_str::<serde_json::Value>(&raw).and_then(|v| {
+            serde_json::from_value::<Self>(migrate_legacy_blacklist(migrate_legacy_hover_actions(
+                v,
+            )))
+        });
         match parsed {
             Ok(s) => (s, warnings),
             Err(e) => {
@@ -246,6 +254,50 @@ fn migrate_legacy_hover_actions(mut value: serde_json::Value) -> serde_json::Val
         if !obj.contains_key(key) {
             obj.insert(key.to_string(), serde_json::Value::Bool(default));
         }
+    }
+    value
+}
+
+/// Convert a pre-clip-control `blacklisted_apps` list into `app(0)` drop rules
+/// appended to `clip_rules`. Existing `clip_rules` are preserved; duplicate
+/// rules are skipped so repeated loads before the next save stay idempotent.
+fn migrate_legacy_blacklist(mut value: serde_json::Value) -> serde_json::Value {
+    const LEGACY_KEY: &str = "blacklisted_apps";
+    let Some(obj) = value.as_object_mut() else {
+        return value;
+    };
+    let Some(legacy) = obj.remove(LEGACY_KEY) else {
+        return value;
+    };
+    let entries = legacy.as_array().cloned().unwrap_or_default();
+    let mut rules = obj
+        .get("clip_rules")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("")
+        .trim_end()
+        .to_string();
+    for entry in entries {
+        let Some(app) = entry.as_str().map(str::trim) else {
+            continue;
+        };
+        if app.is_empty()
+            || app
+                .chars()
+                .any(|c| c.is_whitespace() || matches!(c, '(' | ')' | '#'))
+        {
+            continue;
+        }
+        let rule = format!("{app}(0)");
+        if rules.lines().any(|line| line.trim() == rule) {
+            continue;
+        }
+        if !rules.is_empty() {
+            rules.push('\n');
+        }
+        rules.push_str(&rule);
+    }
+    if !rules.is_empty() {
+        obj.insert("clip_rules".to_string(), serde_json::Value::String(rules));
     }
     value
 }
@@ -405,9 +457,13 @@ mod tests {
             value.as_object_mut().unwrap().remove(key);
         }
         value.as_object_mut().unwrap().remove("fetch_favicons");
+        value.as_object_mut().unwrap().remove("clip_rules");
+        value.as_object_mut().unwrap().remove("skip_password_clips");
         let s: Settings = serde_json::from_value(value).unwrap();
         assert!(s.paste_moves_clip_to_top);
         assert!(s.fetch_favicons);
+        assert!(s.clip_rules.is_empty());
+        assert!(s.skip_password_clips);
         assert_eq!(s.quick_paste_modifier, "Right Alt");
         assert!(s.always_close_to_tray);
         assert!((s.settings_window_width - 560.0).abs() < f64::EPSILON);
@@ -443,5 +499,26 @@ mod tests {
         assert!(on.hover_action_bookmark);
         assert!(!on.hover_action_delete);
         assert!(!on.hover_action_open_default);
+    }
+
+    #[test]
+    fn legacy_blacklisted_apps_migrate_to_drop_rules() {
+        let mut value = serde_json::to_value(Settings::default()).unwrap();
+        value.as_object_mut().unwrap().remove("clip_rules");
+        value.as_object_mut().unwrap().insert(
+            "blacklisted_apps".to_string(),
+            serde_json::json!(["org.kde.konsole", "firefox", " ", "bad app"]),
+        );
+
+        let once = migrate_legacy_blacklist(value);
+        let s: Settings = serde_json::from_value(once).unwrap();
+        assert_eq!(s.clip_rules, "org.kde.konsole(0)\nfirefox(0)");
+
+        // Re-loading before the next save must not duplicate the rules.
+        let again = migrate_legacy_blacklist(serde_json::json!({
+            "blacklisted_apps": ["org.kde.konsole", "firefox"],
+            "clip_rules": "org.kde.konsole(0)\nfirefox(0)"
+        }));
+        assert_eq!(again["clip_rules"], "org.kde.konsole(0)\nfirefox(0)");
     }
 }

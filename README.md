@@ -20,6 +20,7 @@
 - **Global Hotkey:** toggle the window via keyboard shortcut (default `Ctrl+Alt+Q`).
 - **Action Shortcuts:** assign in-app keys to clip actions and Format transforms in Settings → Shortcuts.
 - **Quick Paste:** hold Right Alt (default, configurable) and press `1`–`9`.
+- **Clip control:** copy rules per app or content (`app(pattern)#transform`; `(pattern)#transform`; `app(N)` delete clip after specified seconds, 0 = never copy); optionally ignore password clips.
 
 ### Content
 
@@ -48,12 +49,11 @@
 
 ### Customisation
 
-- Light/Dark/System theme, accent color, fonts, row padding, hover action buttons and preview size.
+- Light/Dark/System theme, accent color, fonts, row padding, actions overlay opacity, hover preview size + delay.
 
 ### System Integration
 
 - **Tray and autostart.**
-- **App blacklist:** ignore selected applications.
 
 ---
 

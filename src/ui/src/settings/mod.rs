@@ -194,8 +194,16 @@ fn init_settings_properties(
     v.set_s_trim_whitespace_on_paste(s.trim_whitespace_on_paste);
     v.set_s_paste_moves_to_top(s.paste_moves_clip_to_top);
     v.set_s_fetch_favicons(s.fetch_favicons);
+    v.set_s_clip_rules(s.clip_rules.clone().into());
+    v.set_s_clip_rules_error(
+        match crate::clip_control::RuleSet::parse(&s.clip_rules) {
+            Ok(_) => String::new(),
+            Err(e) => e,
+        }
+        .into(),
+    );
+    v.set_s_skip_password_clips(s.skip_password_clips);
     v.set_s_send_to_apps(format_send_to_apps(&s.send_to_apps).into());
-    v.set_s_blacklist_apps(s.blacklisted_apps.join(", ").into());
     v.set_s_max_clips(s.max_clips as i32);
     v.set_s_max_age_days(s.max_age_days as i32);
     crate::shortcuts::publish_settings_model(settings_win, &s);
@@ -386,7 +394,7 @@ pub fn register_settings(
     hotkey_tx: tokio::sync::watch::Sender<String>,
     hotkey_status_rx: tokio::sync::watch::Receiver<Option<crate::hotkeys::HotkeyStatus>>,
     retention_tx: tokio::sync::watch::Sender<cliptoo_core::maintenance::RetentionConfig>,
-    blacklist_state: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    clip_state: std::sync::Arc<std::sync::Mutex<crate::clip_control::ClipControlState>>,
     image_preview_size: std::sync::Arc<std::sync::atomic::AtomicU32>,
     theme_fillers: crate::theme::ThemeFillers,
     suppression: std::sync::Arc<crate::paste::PasteSuppressionSet>,
@@ -407,7 +415,7 @@ pub fn register_settings(
                 hotkey_tx.clone(),
                 hotkey_status_rx,
                 retention_tx.clone(),
-                blacklist_state.clone(),
+                clip_state.clone(),
                 image_preview_size.clone(),
                 theme_fillers.clone(),
                 suppression.clone(),
@@ -426,7 +434,7 @@ fn create_settings_window(
     hotkey_tx: tokio::sync::watch::Sender<String>,
     hotkey_status_rx: tokio::sync::watch::Receiver<Option<crate::hotkeys::HotkeyStatus>>,
     retention_tx: tokio::sync::watch::Sender<cliptoo_core::maintenance::RetentionConfig>,
-    blacklist_state: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    clip_state: std::sync::Arc<std::sync::Mutex<crate::clip_control::ClipControlState>>,
     image_preview_size: std::sync::Arc<std::sync::atomic::AtomicU32>,
     theme_fillers: crate::theme::ThemeFillers,
     suppression: std::sync::Arc<crate::paste::PasteSuppressionSet>,
@@ -484,7 +492,7 @@ fn create_settings_window(
         db,
         hotkey_tx,
         retention_tx,
-        blacklist_state,
+        clip_state,
         image_preview_size,
         theme_fillers,
     );

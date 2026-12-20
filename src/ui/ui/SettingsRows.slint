@@ -1,6 +1,8 @@
 import { Theme } from "Theme.slint";
 import { InputBox } from "InputBox.slint";
 import { FocusButton } from "FocusButton.slint";
+import { NeutralButton } from "NeutralButton.slint";
+import { ScrollArea } from "ScrollArea.slint";
 import {
     FieldValueText,
     SettingsRow,
@@ -50,6 +52,136 @@ export component TextRow {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+export component RulesRow {
+    in property <string> label;
+    in-out property <string> value;
+    in property <string> error;
+    callback committed(string);
+    callback help-requested();
+    width: 100%;
+    min-height: Theme.control-height;
+
+    private property <length> editor-height: 96px;
+    private property <length> editor-min-height: 72px;
+    private property <length> editor-max-height: 360px;
+    private property <length> resize-start-y: 0px;
+    private property <length> resize-start-height: 0px;
+    private property <bool> resizing: false;
+
+    HorizontalLayout {
+        width: 100%;
+        spacing: 12px;
+        alignment: LayoutAlignment.stretch;
+        cross-axis-alignment: start;
+
+        HorizontalLayout {
+            width: 280px;
+            spacing: 4px;
+            alignment: start;
+            cross-axis-alignment: center;
+
+            FieldValueText {
+                text: root.label;
+                vertical-alignment: center;
+            }
+
+            NeutralButton {
+                width: 22px;
+                height: 22px;
+                font-size: Theme.font-size - 2px;
+                label: @tr("Rule help");
+                display-text: "?";
+                clicked => {
+                    root.help-requested();
+                }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 4px;
+
+            InputBox {
+                width: 100%;
+                horizontal-stretch: 1;
+                min-width: 200px;
+                height: root.editor-height;
+                clip: true;
+                hot: rules-edit.has-focus;
+
+                VerticalLayout {
+                    padding: 6px;
+
+                    rules-scroll := ScrollArea {
+                        vertical-stretch: 1;
+                        content-width: rules-scroll.visible-width;
+                        content-height: max(rules-scroll.visible-height, rules-edit.preferred-height);
+
+                        rules-edit := TextInput {
+                            text <=> root.value;
+                            color: Theme.fg-primary;
+                            font-size: Theme.font-size;
+                            single-line: false;
+                            wrap: word-wrap;
+                            page-height: rules-scroll.visible-height;
+                            accessible-label: root.label;
+                            edited => {
+                                root.committed(root.value);
+                            }
+                        }
+                    }
+                }
+            }
+
+            resize-bar := Rectangle {
+                width: 100%;
+                height: 10px;
+                background: transparent;
+
+                resize-touch := TouchArea {
+                    x: 0px;
+                    y: 0px;
+                    width: 100%;
+                    height: 100%;
+                    mouse-cursor: MouseCursor.s-resize;
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                            root.resizing = true;
+                            root.resize-start-y = resize-bar.absolute-position.y + self.mouse-y;
+                            root.resize-start-height = root.editor-height;
+                        } else if (e.kind == PointerEventKind.move && root.resizing) {
+                            let current-y = resize-bar.absolute-position.y + self.mouse-y;
+                            let next = root.resize-start-height + (current-y - root.resize-start-y);
+                            root.editor-height = min(root.editor-max-height, max(root.editor-min-height, next));
+                        } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                            root.resizing = false;
+                        }
+                    }
+                }
+
+                Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - 2px) / 2;
+                    width: 32px;
+                    height: 2px;
+                    border-radius: 1px;
+                    background: resize-touch.has-hover || root.resizing
+                        ? Theme.fg-muted
+                        : Theme.border-subtle;
+                    animate background { duration: Theme.anim-fast; }
+                }
+            }
+
+            if root.error != "": Text {
+                text: root.error;
+                color: Theme.danger-fg;
+                font-size: Theme.font-size - 1px;
+                wrap: word-wrap;
             }
         }
     }

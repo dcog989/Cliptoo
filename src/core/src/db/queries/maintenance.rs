@@ -45,6 +45,33 @@ pub fn delete_unpinned_unbookmarked_clips(conn: &Connection) -> Result<u64> {
     Ok(n)
 }
 
+/// Delete clips whose clip-control delete time has elapsed and return the
+/// metadata needed to remove their files from disk.
+pub struct ExpiredClip {
+    pub content_hash: String,
+    pub clip_type: String,
+    pub content: Option<String>,
+}
+
+pub fn delete_expired_clips(conn: &Connection) -> Result<Vec<ExpiredClip>> {
+    let mut stmt = conn.prepare(
+        "DELETE FROM clips
+         WHERE ExpiresAt IS NOT NULL
+           AND ExpiresAt <= CAST(strftime('%s','now') AS INTEGER)
+         RETURNING ContentHash, ClipType, Content",
+    )?;
+    let out = stmt
+        .query_map([], |row| {
+            Ok(ExpiredClip {
+                content_hash: row.get(0)?,
+                clip_type: row.get(1)?,
+                content: row.get(2)?,
+            })
+        })?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(out)
+}
+
 /// One stored clip as reclassification needs it: raw content, current type,
 /// whether it was a copied file, and the stored hash used to guard the update.
 pub struct ReclassifyClip {

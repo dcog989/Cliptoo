@@ -1,0 +1,207 @@
+// ClipRulesHelp.slint — Inline legend for the Clip control capture rules.
+
+import { Theme } from "Theme.slint";
+import { NeutralButton } from "NeutralButton.slint";
+
+export struct RuleHelpItem {
+    keys: string,
+    description: string,
+}
+
+// Read-only TextInput keeps the helper copy selectable without looking like a
+// form field.
+component SelectableText inherits TextInput {
+    read-only: true;
+    single-line: false;
+    wrap: word-wrap;
+    color: Theme.fg-primary;
+    font-size: Theme.font-size;
+}
+
+component HelpItemRow {
+    in property <string> keys;
+    in property <string> description;
+
+    width: 100%;
+
+    HorizontalLayout {
+        width: 100%;
+        spacing: 12px;
+        alignment: start;
+        cross-axis-alignment: start;
+
+        SelectableText {
+            width: 170px;
+            text: root.keys;
+            color: Theme.accent-primary;
+            font-family: "monospace";
+        }
+
+        SelectableText {
+            horizontal-stretch: 1;
+            text: root.description;
+        }
+    }
+}
+
+component HelpHeading {
+    in property <string> text;
+
+    SelectableText {
+        text: root.text;
+        color: Theme.accent-primary;
+        font-size: Theme.font-size + 1px;
+        font-weight: 700;
+    }
+}
+
+export component ClipRulesHelp inherits Rectangle {
+    callback closed();
+
+    private property <[RuleHelpItem]> syntax-items: [
+        {
+            keys: "app(pattern)#transform",
+            description: @tr("Apply transforms to matches from app."),
+        },
+        {
+            keys: "(pattern)#transform",
+            description: @tr("Apply transforms to matches in any app."),
+        },
+        {
+            keys: "app(0)",
+            description: @tr("Never copy from app."),
+        },
+        {
+            keys: "app(N)",
+            description: @tr("Delete after N seconds."),
+        },
+    ];
+
+    private property <[RuleHelpItem]> transform-items: [
+        {
+            keys: "lower",
+            description: @tr("convert to lower case"),
+        },
+        {
+            keys: "upper",
+            description: @tr("convert to upper case"),
+        },
+        {
+            keys: "trim",
+            description: @tr("remove leading and trailing whitespace"),
+        },
+        {
+            keys: "capitalize",
+            description: @tr("capitalise the first letter of each word"),
+        },
+        {
+            keys: "sentence",
+            description: @tr("capitalise the first letter of each sentence"),
+        },
+        {
+            keys: "invert",
+            description: @tr("swap upper and lower case"),
+        },
+        {
+            keys: "kebab",
+            description: @tr("convert to kebab-case"),
+        },
+        {
+            keys: "snake",
+            description: @tr("convert to snake_case"),
+        },
+        {
+            keys: "camel",
+            description: @tr("convert to camelCase"),
+        },
+        {
+            keys: "deslug",
+            description: @tr("convert slugs to readable words"),
+        },
+        {
+            keys: "normalise",
+            description: @tr("normalise line endings and collapse extra blank lines"),
+        },
+        {
+            keys: "remove_lf",
+            description: @tr("replace line breaks with spaces"),
+        },
+        {
+            keys: "timestamp",
+            description: @tr("prefix local date and time"),
+        },
+        {
+            keys: "drop",
+            description: @tr("ignore the copy instead of saving it"),
+        },
+    ];
+
+    width: 100%;
+    height: page.preferred-height;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.border-subtle;
+    background: Theme.bg-input;
+
+    page := VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        padding: 12px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            width: 100%;
+            spacing: 12px;
+            cross-axis-alignment: center;
+
+            SelectableText {
+                text: @tr("Clip rule help");
+                font-size: Theme.font-size + 4px;
+                font-weight: 700;
+                horizontal-stretch: 1;
+            }
+
+            NeutralButton {
+                width: 72px;
+                height: 28px;
+                label: @tr("Close");
+                clicked => {
+                    root.closed();
+                }
+            }
+        }
+
+        SelectableText {
+            text: @tr("Rules run before a clip is saved.");
+        }
+
+        HelpHeading {
+            text: @tr("Syntax");
+        }
+
+        for item in root.syntax-items: HelpItemRow {
+            keys: item.keys;
+            description: item.description;
+        }
+
+        SelectableText {
+            text: @tr("The app selector is optional; omit it or use * for any app. It matches the app id or resource name (for example konsole for org.kde.konsole).");
+            color: Theme.fg-secondary;
+        }
+
+        SelectableText {
+            text: @tr("Patterns are plain text, case-sensitive, and match anywhere in the text; prefix with re: for a regular expression. Transforms chain left to right with #.");
+            color: Theme.fg-secondary;
+        }
+
+        HelpHeading {
+            text: @tr("Transforms");
+        }
+
+        for item in root.transform-items: HelpItemRow {
+            keys: item.keys;
+            description: item.description;
+        }
+    }
+}

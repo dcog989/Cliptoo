@@ -76,6 +76,19 @@ fn has_browse_index(path: &std::path::Path) -> bool {
         .any(|n| n == "idx_clips_ts_all")
 }
 
+fn has_expires_index(path: &std::path::Path) -> bool {
+    let conn = rusqlite::Connection::open(path).unwrap();
+    let mut stmt = conn
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'clips'")
+        .unwrap();
+    stmt.query_map([], |row| row.get::<_, String>(0))
+        .unwrap()
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .unwrap()
+        .iter()
+        .any(|n| n == "idx_clips_expires")
+}
+
 fn fts_secure_delete(path: &std::path::Path) -> bool {
     let conn = rusqlite::Connection::open(path).unwrap();
     conn.query_row(
@@ -103,7 +116,12 @@ fn fresh_database_gets_baseline_at_current_version() {
         cols.contains(&"IsPinned".to_string()),
         "v6 pin column in baseline"
     );
+    assert!(
+        cols.contains(&"ExpiresAt".to_string()),
+        "v7 expiry column in baseline"
+    );
     assert!(has_browse_index(&p), "v4 browse-path index in baseline");
+    assert!(has_expires_index(&p), "v7 expiry index in baseline");
     assert!(fts_secure_delete(&p), "v5 secure-delete in baseline");
     assert_eq!(
         user_version(&p),
@@ -154,7 +172,12 @@ fn migrates_legacy_v1_database() {
         cols.contains(&"IsPinned".to_string()),
         "v6 migration applied"
     );
+    assert!(
+        cols.contains(&"ExpiresAt".to_string()),
+        "v7 migration applied"
+    );
     assert!(has_browse_index(&p), "v4 migration applied");
+    assert!(has_expires_index(&p), "v7 expiry index applied");
     assert!(fts_secure_delete(&p), "v5 migration applied");
     assert_eq!(
         user_version(&p),

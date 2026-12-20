@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS clips (
     IsFileUri             INTEGER NOT NULL DEFAULT 0,
     SizeInBytes           INTEGER NOT NULL DEFAULT 0,
     PasteCount            INTEGER NOT NULL DEFAULT 0,
-    Tags                  TEXT
+    Tags                  TEXT,
+    ExpiresAt             INTEGER
 );
 ";
 
@@ -141,6 +142,11 @@ pub const CREATE_INDEX_CLIPS_TS: &str =
 pub const CREATE_INDEX_CLIPS_TS_ALL: &str =
     "CREATE INDEX IF NOT EXISTS idx_clips_ts_all ON clips(Timestamp DESC, Id DESC);";
 
+/// Index for the short-lived expiry purge, which asks for rows whose
+/// `ExpiresAt` has passed; NULL rows (ordinary clips) stay out of the index.
+pub const CREATE_INDEX_CLIPS_EXPIRES: &str =
+    "CREATE INDEX IF NOT EXISTS idx_clips_expires ON clips(ExpiresAt) WHERE ExpiresAt IS NOT NULL;";
+
 /// v2 migration: add the `IsDeadhead` column for databases created before the
 /// deadhead feature shipped. Existing rows default to live (0). Gated by
 /// `user_version` in [`migrate`] — never a per-launch guard — so the plain
@@ -173,9 +179,16 @@ UPDATE clips SET IsPinned = 1
     OR (Timestamp LIKE '1970-01-01 00:00:00.%' AND length(Timestamp) = 35);
 ";
 
+/// v7 migration: add the nullable `ExpiresAt` column for clip-control
+/// delete-after rules and its partial index for the expiry purge.
+pub const MIGRATE_ADD_EXPIRES_AT: &str = "
+ALTER TABLE clips ADD COLUMN ExpiresAt INTEGER;
+CREATE INDEX IF NOT EXISTS idx_clips_expires ON clips(ExpiresAt) WHERE ExpiresAt IS NOT NULL;
+";
+
 /// Current schema version. Bump when the schema changes and append a matching
 /// entry to `MIGRATIONS`; never edit or reorder a migration that has shipped.
-pub const SCHEMA_VERSION: u32 = 6;
+pub const SCHEMA_VERSION: u32 = 7;
 
 /// Ordered schema migrations. Each entry raises the schema to `target_version`
 /// and runs exactly once, inside its own transaction that also stamps
@@ -187,6 +200,7 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (4, CREATE_INDEX_CLIPS_TS_ALL),
     (5, MIGRATE_FTS_SECURE_DELETE),
     (6, MIGRATE_ADD_IS_PINNED),
+    (7, MIGRATE_ADD_EXPIRES_AT),
 ];
 
 /// Bring `conn` up to [`SCHEMA_VERSION`]. No-ops when already current.
@@ -233,7 +247,7 @@ pub fn migrate(conn: &Connection) -> Result<()> {
 fn apply_baseline(conn: &Connection) -> Result<()> {
     let tx = conn.unchecked_transaction()?;
     tx.execute_batch(&format!(
-        "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+        "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
         CREATE_CLIPS,
         CREATE_CLIPS_FTS,
         FTS_SECURE_DELETE,
@@ -244,6 +258,7 @@ fn apply_baseline(conn: &Connection) -> Result<()> {
         TRIGGER_FTS_UPDATE,
         CREATE_INDEX_CLIPS_TS,
         CREATE_INDEX_CLIPS_TS_ALL,
+        CREATE_INDEX_CLIPS_EXPIRES,
     ))?;
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     tx.commit()?;

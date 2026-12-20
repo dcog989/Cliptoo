@@ -1,6 +1,6 @@
 //! Pure parsing/formatting helpers for settings text fields: combo-box option
-//! indices, the comma-separated `SendToApp` and blacklist fields, and Slint
-//! key-event normalisation for the hotkey field.
+//! indices, the comma-separated `SendToApp` field, and Slint key-event
+//! normalisation for the hotkey field.
 
 /// Index of `needle` in `haystack` (case-insensitive), for combo boxes whose
 /// persisted value came from the same option list. Falls back to index 0 when
@@ -122,15 +122,6 @@ pub(super) fn format_send_to_apps(apps: &[cliptoo_core::SendToApp]) -> String {
         })
         .collect::<Vec<_>>()
         .join(", ")
-}
-
-/// Parse a comma-separated list of app identifiers.
-pub(super) fn parse_blacklist(raw: &str) -> Vec<String> {
-    raw.split(',')
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToOwned::to_owned)
-        .collect()
 }
 
 /// Parse a non-negative integer setting value, rejecting malformed input.
@@ -325,15 +316,6 @@ mod tests {
         assert_eq!(validate_hotkey("Ctrl+Alt+q"), Ok("Ctrl+Alt+Q".to_string()));
         assert_eq!(validate_hotkey("Ctrl+"), Err("CTRL".to_string()));
         assert_eq!(validate_hotkey(""), Err(String::new()));
-    }
-
-    #[test]
-    fn parse_blacklist_trims_and_drops_empty() {
-        assert_eq!(parse_blacklist(""), Vec::<String>::new());
-        assert_eq!(
-            parse_blacklist("  ,, org.kde.dolphin ,, kwrite "),
-            vec!["org.kde.dolphin".to_string(), "kwrite".to_string()]
-        );
     }
 
     #[test]

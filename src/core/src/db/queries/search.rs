@@ -27,6 +27,11 @@ pub const FTS_HL_CLOSE: &str = "\u{2}";
 /// own match quality, independent of corpus size.
 const BOOKMARK_BOOST: &str = "0.5";
 
+/// Exclude clips whose clip-control delete time has elapsed, even before the
+/// short purge task removes the row.
+const EXPIRY_CLAUSE: &str =
+    "AND (c.ExpiresAt IS NULL OR c.ExpiresAt > CAST(strftime('%s','now') AS INTEGER))";
+
 /// Pastes beyond this count earn no further frequency boost, bounding how far a
 /// long-lived hot clip can outrank a strong text match.
 const FREQUENCY_CAP: i64 = 10;
@@ -235,10 +240,11 @@ pub fn search_clips(
         let sql = format!(
             "SELECT {projection}
              FROM clips c
-             WHERE 1=1 {filter_sql}
+             WHERE 1=1 {expiry_sql} {filter_sql}
              ORDER BY Timestamp DESC, Id DESC
              LIMIT ? OFFSET ?",
             projection = BROWSE_PROJECTION,
+            expiry_sql = EXPIRY_CLAUSE,
             filter_sql = ft.sql(),
         );
         return run_search(conn, &sql, &ft, filter, &[], limit, offset);
@@ -251,10 +257,11 @@ pub fn search_clips(
             let sql = format!(
                 "SELECT {projection}
                  FROM clips c
-                 WHERE Tags IS NOT NULL AND Tags != '' {filter_sql}
+                 WHERE Tags IS NOT NULL AND Tags != '' {expiry_sql} {filter_sql}
                  ORDER BY Timestamp DESC, Id DESC
                  LIMIT ? OFFSET ?",
                 projection = BROWSE_PROJECTION,
+                expiry_sql = EXPIRY_CLAUSE,
                 filter_sql = ft.sql(),
             );
             return run_search(conn, &sql, &ft, filter, &[], limit, offset);
@@ -267,10 +274,11 @@ pub fn search_clips(
             "SELECT {projection}
              FROM clips_fts
              JOIN clips c ON c.Id = clips_fts.rowid
-             WHERE clips_fts MATCH ? {filter_sql}
+             WHERE clips_fts MATCH ? {expiry_sql} {filter_sql}
              ORDER BY {rank_order}
              LIMIT ? OFFSET ?",
             projection = fts_projection(1, TAG_SNIPPET_TOKENS, false),
+            expiry_sql = EXPIRY_CLAUSE,
             filter_sql = ft.sql(),
             rank_order = rank_order(),
         );
@@ -287,10 +295,11 @@ pub fn search_clips(
         "SELECT {projection}
          FROM clips_fts
          JOIN clips c ON c.Id = clips_fts.rowid
-         WHERE clips_fts MATCH ? {filter_sql}
+         WHERE clips_fts MATCH ? {expiry_sql} {filter_sql}
          ORDER BY {rank_order}
          LIMIT ? OFFSET ?",
         projection = fts_projection(0, CONTENT_SNIPPET_TOKENS, true),
+        expiry_sql = EXPIRY_CLAUSE,
         filter_sql = ft.sql(),
         rank_order = rank_order(),
     );

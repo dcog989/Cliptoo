@@ -124,6 +124,71 @@ static CLEAR_HISTORY: PendingClear = PendingClear::new();
 /// How long "Clear history" waits for Undo before deleting anything.
 const CLEAR_UNDO_WINDOW: std::time::Duration = std::time::Duration::from_secs(8);
 
+/// Poll interval for clip-control expiry. Short-lived clips (`myapp(10)`) need
+/// deletion promptly, independent of the 6h maintenance pass.
+const EXPIRY_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Remove clips whose clip-control delete time elapsed, delete their cached
+/// files, and refresh the visible list.
+pub fn spawn_expiry_purge(
+    db: Arc<cliptoo_core::db::DbPool>,
+    thumbnails_dir: std::path::PathBuf,
+    favicons_dir: std::path::PathBuf,
+    images_dir: std::path::PathBuf,
+    ui: slint::Weak<crate::AppWindow>,
+    tag_prefix: String,
+) {
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(EXPIRY_POLL_INTERVAL).await;
+            let expired = match db
+                .with(cliptoo_core::db::queries::delete_expired_clips)
+                .await
+            {
+                Ok(rows) => rows,
+                Err(e) => {
+                    tracing::warn!("expiry purge failed: {e}");
+                    continue;
+                }
+            };
+            if expired.is_empty() {
+                continue;
+            }
+            for clip in expired {
+                if let Some(key) = cliptoo_core::image::hash_key(&clip.content_hash) {
+                    let _ =
+                        tokio::fs::remove_file(thumbnails_dir.join(format!("{key}.webp"))).await;
+                    let _ =
+                        tokio::fs::remove_file(thumbnails_dir.join(format!("{key}_preview.webp")))
+                            .await;
+                    let _ = tokio::fs::remove_file(thumbnails_dir.join(format!("{key}.svg"))).await;
+                    if clip.clip_type == "file_image" {
+                        let _ = tokio::fs::remove_file(images_dir.join(format!("{key}.png"))).await;
+                    }
+                }
+                if clip.clip_type == "link"
+                    && let Some(key) = clip
+                        .content
+                        .as_deref()
+                        .and_then(cliptoo_core::url::url_cache_key)
+                {
+                    for suffix in [".webp", ".dark.webp", ".title"] {
+                        let _ = tokio::fs::remove_file(favicons_dir.join(format!("{key}{suffix}")))
+                            .await;
+                    }
+                }
+            }
+            crate::helpers::refresh_clips_live(
+                &db,
+                &ui,
+                &thumbnails_dir,
+                &favicons_dir,
+                &tag_prefix,
+            );
+        }
+    });
+}
+
 /// Set up the manual maintenance actions handler on the main window.
 pub fn setup_manual_maintenance(
     ui: &crate::AppWindow,
