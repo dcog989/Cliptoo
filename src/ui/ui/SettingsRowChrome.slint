@@ -11,7 +11,7 @@ export component FieldValueText inherits Text {
 export component SettingsRowLabel inherits FieldValueText {
     in property <string> label;
 
-    width: 280px;
+    width: 220px;
     text: root.label;
     vertical-alignment: center;
 }
@@ -50,12 +50,12 @@ export component SettingsRow {
         cross-axis-alignment: start;
 
         if root.show-label: HorizontalLayout {
-            width: 280px;
+            width: 220px;
             padding-left: root.label-indent;
 
             SettingsRowLabel {
                 label: root.label;
-                width: 280px - root.label-indent;
+                width: 220px - root.label-indent;
             }
         }
 

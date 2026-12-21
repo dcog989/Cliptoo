@@ -16,7 +16,6 @@ import {
     ToggleRow,
     SliderRow,
     SectionHeader,
-    SettingsGroup,
     SettingsRow,
 } from "SettingsComponents.slint";
 import { FocusButton } from "FocusButton.slint";
@@ -116,6 +115,31 @@ export component SettingsPage inherits ScrollArea {
                 }
             }
 
+            IntRow {
+                label: @tr("Max clips");
+                tooltip-text: @tr("Maximum number of non-bookmarked clips kept in history, 0 = keep all");
+                value <=> SettingsValues.s-max-clips;
+                min-val: 0;
+                max-val: 10000;
+                step: 100;
+                committed(v) => {
+                    root.setting-changed("max_clips", "\{v}");
+                }
+            }
+
+            IntRow {
+                label: @tr("Max age");
+                tooltip-text: @tr("Automatically remove clips older than this many days. 0 = keep forever");
+                value <=> SettingsValues.s-max-age-days;
+                min-val: 0;
+                max-val: 3650;
+                step: 5;
+                unit: " days";
+                committed(v) => {
+                    root.setting-changed("max_age_days", "\{v}");
+                }
+            }
+
             ToggleRow {
                 label: @tr("Paste as plain text");
                 tooltip-text: @tr("Strip formatting when pasting text, and paste file paths as text instead of attaching the file");
@@ -167,13 +191,13 @@ export component SettingsPage inherits ScrollArea {
                 }
             }
 
-            SettingsGroup {
+            SettingsRow {
                 label: @tr("Actions overlay");
                 tooltip-text: @tr("Show action buttons when hovering a clip row");
+                fill: true;
 
                 FlexboxLayout {
-                    width: 100%;
-                    padding-left: 8px;
+                    horizontal-stretch: 1;
                     spacing-horizontal: 16px;
                     spacing-vertical: 2px;
                     alignment: start;
@@ -196,18 +220,18 @@ export component SettingsPage inherits ScrollArea {
                     }
 
                     CheckItem {
-                        label: @tr("Bookmark");
-                        value <=> SettingsValues.s-hover-action-bookmark;
-                        committed(v) => {
-                            root.setting-changed("hover_action_bookmark", v ? "true" : "false");
-                        }
-                    }
-
-                    CheckItem {
                         label: @tr("Open in default app");
                         value <=> SettingsValues.s-hover-action-open-default;
                         committed(v) => {
                             root.setting-changed("hover_action_open_default", v ? "true" : "false");
+                        }
+                    }
+
+                    CheckItem {
+                        label: @tr("Bookmark");
+                        value <=> SettingsValues.s-hover-action-bookmark;
+                        committed(v) => {
+                            root.setting-changed("hover_action_bookmark", v ? "true" : "false");
                         }
                     }
 
@@ -217,21 +241,6 @@ export component SettingsPage inherits ScrollArea {
                         committed(v) => {
                             root.setting-changed("hover_action_delete", v ? "true" : "false");
                         }
-                    }
-                }
-
-                // Label aligns with the checkbox boxes (8px flexbox inset +
-                // CheckItem's 6px inner padding) without shifting the field.
-                SliderRow {
-                    label-indent: 14px;
-                    label: @tr("Opacity");
-                    tooltip-text: @tr("Opacity of the overlay; hovering an action icon shows it at full opacity");
-                    value <=> SettingsValues.s-hover-actions-opacity;
-                    min-val: 10;
-                    max-val: 100;
-                    step: 5;
-                    committed(v) => {
-                        root.setting-changed("hover_actions_opacity", "\{v}");
                     }
                 }
             }
@@ -342,6 +351,18 @@ export component SettingsPage inherits ScrollArea {
                 unit: " px";
                 committed(v) => {
                     root.setting-changed("hover_image_preview_size", "\{v}");
+                }
+            }
+
+            SliderRow {
+                label: @tr("Actions overlay opacity");
+                tooltip-text: @tr("Opacity of the overlay; hovering an action icon shows it at full opacity");
+                value <=> SettingsValues.s-hover-actions-opacity;
+                min-val: 10;
+                max-val: 100;
+                step: 5;
+                committed(v) => {
+                    root.setting-changed("hover_actions_opacity", "\{v}");
                 }
             }
         }

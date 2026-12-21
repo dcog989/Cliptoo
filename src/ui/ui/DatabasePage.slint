@@ -1,9 +1,8 @@
-// DatabasePage.slint — Settings > Data page: retention limits, bookmark backup,
-// maintenance actions and read-only statistics.
+// DatabasePage.slint — Settings > Data page: maintenance actions, bookmark
+// backup and read-only statistics.
 
 import { SettingsValues } from "SettingsValues.slint";
 import {
-    IntRow,
     SectionHeader,
     StatRow,
     TextRow,
@@ -56,110 +55,6 @@ export component DatabasePage inherits ScrollArea {
         SectionHeader {
             text: @tr("Data");
             top-margin: 0px;
-        }
-
-        VerticalLayout {
-            spacing: 10px;
-            width: 100%;
-
-            IntRow {
-                label: @tr("Max clips");
-                tooltip-text: @tr("Maximum number of non-bookmarked clips kept in history, 0 = keep all");
-                value <=> SettingsValues.s-max-clips;
-                min-val: 0;
-                max-val: 10000;
-                step: 100;
-                committed(v) => {
-                    root.setting-changed("max_clips", "\{v}");
-                }
-            }
-
-            IntRow {
-                label: @tr("Max age");
-                tooltip-text: @tr("Automatically remove clips older than this many days. 0 = keep forever");
-                value <=> SettingsValues.s-max-age-days;
-                min-val: 0;
-                max-val: 3650;
-                step: 5;
-                unit: " days";
-                committed(v) => {
-                    root.setting-changed("max_age_days", "\{v}");
-                }
-            }
-        }
-
-        SectionHeader {
-            text: @tr("Bookmark backup");
-        }
-
-        VerticalLayout {
-            spacing: 10px;
-            width: 100%;
-
-            HorizontalLayout {
-                width: 100%;
-                spacing: 8px;
-                cross-axis-alignment: center;
-
-                TextRow {
-                    horizontal-stretch: 1;
-                    label: @tr("Backup folder");
-                    show-label: false;
-                    placeholder: @tr("Backup folder");
-                    tooltip-text: @tr("Folder synced by a cloud storage app or network drive. Empty = off");
-                    value <=> SettingsValues.s-bookmark-backup-dir;
-                    committed(v) => {
-                        root.setting-changed("bookmark_backup_dir", v);
-                    }
-                }
-
-                NeutralButton {
-                    width: self.label-width + 24px;
-                    label: @tr("Browse…");
-                    description: root.tip-backup-browse;
-                    clicked => {
-                        root.backup-folder-picker();
-                    }
-
-                    Tooltip {
-                        text: @markdown("\{root.tip-backup-browse}");
-                    }
-                }
-            }
-
-            GridLayout {
-                spacing: 8px;
-                for action[idx] in [
-                    {
-                        key: "backup-bookmarks",
-                        label: @tr("Back up now"),
-                        tip: @tr("Save bookmarked clips to the backup folder now")
-                    },
-                    {
-                        key: "restore-bookmarks",
-                        label: @tr("Restore bookmarks"),
-                        tip: @tr("Add bookmarked clips from this machine's backup file in the backup folder")
-                    },
-                ]: NeutralButton {
-                    row: Math.floor(idx / 2);
-                    col: Math.mod(idx, 2);
-                    width: (root.width - 40px) / 2;
-                    height: 30px;
-                    label: action.label;
-                    description: action.tip;
-                    clicked => {
-                        root.maintenance-action(action.key);
-                    }
-
-                    Tooltip {
-                        text: @markdown("\{action.tip}");
-                    }
-                }
-            }
-        }
-
-        SectionHeader {
-            text: @tr("Maintenance");
         }
 
         GridLayout {
@@ -236,6 +131,76 @@ export component DatabasePage inherits ScrollArea {
 
                 Tooltip {
                     text: @markdown("\{action.tip}");
+                }
+            }
+        }
+
+        SectionHeader {
+            text: @tr("Bookmark backup");
+        }
+
+        VerticalLayout {
+            spacing: 10px;
+            width: 100%;
+
+            HorizontalLayout {
+                width: 100%;
+                spacing: 8px;
+                cross-axis-alignment: center;
+
+                TextRow {
+                    horizontal-stretch: 1;
+                    label: @tr("Backup folder");
+                    show-label: false;
+                    placeholder: @tr("Backup folder");
+                    tooltip-text: @tr("Folder synced by a cloud storage app or network drive. Empty = off");
+                    value <=> SettingsValues.s-bookmark-backup-dir;
+                    committed(v) => {
+                        root.setting-changed("bookmark_backup_dir", v);
+                    }
+                }
+
+                NeutralButton {
+                    width: self.label-width + 24px;
+                    label: @tr("Browse…");
+                    description: root.tip-backup-browse;
+                    clicked => {
+                        root.backup-folder-picker();
+                    }
+
+                    Tooltip {
+                        text: @markdown("\{root.tip-backup-browse}");
+                    }
+                }
+            }
+
+            GridLayout {
+                spacing: 8px;
+                for action[idx] in [
+                    {
+                        key: "backup-bookmarks",
+                        label: @tr("Back up now"),
+                        tip: @tr("Save bookmarked clips to the backup folder now")
+                    },
+                    {
+                        key: "restore-bookmarks",
+                        label: @tr("Restore bookmarks"),
+                        tip: @tr("Add bookmarked clips from this machine's backup file in the backup folder")
+                    },
+                ]: NeutralButton {
+                    row: Math.floor(idx / 2);
+                    col: Math.mod(idx, 2);
+                    width: (root.width - 40px) / 2;
+                    height: 30px;
+                    label: action.label;
+                    description: action.tip;
+                    clicked => {
+                        root.maintenance-action(action.key);
+                    }
+
+                    Tooltip {
+                        text: @markdown("\{action.tip}");
+                    }
                 }
             }
         }

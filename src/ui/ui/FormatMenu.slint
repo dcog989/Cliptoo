@@ -12,19 +12,19 @@ export component FormatMenu {
     // arrow key. Separators are not counted; row-count is the actionable count.
     in-out property <int> selected: -1;
     property <[string]> transform-keys: [
-        "upper",
-        "lower",
         "capitalize",
-        "sentence",
         "invert",
-        "kebab",
-        "snake",
+        "lower",
+        "sentence",
+        "upper",
         "camel",
         "deslug",
-        "trim",
-        "remove_lf",
-        "lf1",
+        "kebab",
+        "snake",
         "timestamp",
+        "lf1",
+        "remove_lf",
+        "trim",
     ];
     property <int> row-count: root.transform-keys.length;
 
@@ -59,29 +59,29 @@ export component FormatMenu {
             spacing: 0px;
 
             MenuRow {
-                label: @tr("UPPER CASE");
-                icon: @image-url("icons/case-upper.svg");
+                label: @tr("Capitalize words");
+                icon: @image-url("icons/case-sensitive.svg");
                 selected: root.selected == 0;
                 clicked => {
-                    root.format("upper");
+                    root.format("capitalize");
+                }
+            }
+
+            MenuRow {
+                label: @tr("iNVERT cASE");
+                icon: @image-url("icons/case-sensitive.svg");
+                selected: root.selected == 1;
+                clicked => {
+                    root.format("invert");
                 }
             }
 
             MenuRow {
                 label: @tr("lower case");
                 icon: @image-url("icons/case-lower.svg");
-                selected: root.selected == 1;
-                clicked => {
-                    root.format("lower");
-                }
-            }
-
-            MenuRow {
-                label: @tr("Capitalize words");
-                icon: @image-url("icons/case-sensitive.svg");
                 selected: root.selected == 2;
                 clicked => {
-                    root.format("capitalize");
+                    root.format("lower");
                 }
             }
 
@@ -95,38 +95,20 @@ export component FormatMenu {
             }
 
             MenuRow {
-                label: @tr("iNVERT cASE");
-                icon: @image-url("icons/case-sensitive.svg");
+                label: @tr("UPPER CASE");
+                icon: @image-url("icons/case-upper.svg");
                 selected: root.selected == 4;
                 clicked => {
-                    root.format("invert");
+                    root.format("upper");
                 }
             }
 
             MenuSeparator { }
 
             MenuRow {
-                label: @tr("kebab-case");
-                icon: @image-url("icons/pencil-line.svg");
-                selected: root.selected == 5;
-                clicked => {
-                    root.format("kebab");
-                }
-            }
-
-            MenuRow {
-                label: @tr("snake_case");
-                icon: @image-url("icons/pencil-line.svg");
-                selected: root.selected == 6;
-                clicked => {
-                    root.format("snake");
-                }
-            }
-
-            MenuRow {
                 label: @tr("camelCase");
                 icon: @image-url("icons/pencil-line.svg");
-                selected: root.selected == 7;
+                selected: root.selected == 5;
                 clicked => {
                     root.format("camel");
                 }
@@ -135,47 +117,65 @@ export component FormatMenu {
             MenuRow {
                 label: @tr("De-slug");
                 icon: @image-url("icons/pencil-line.svg");
-                selected: root.selected == 8;
+                selected: root.selected == 6;
                 clicked => {
                     root.format("deslug");
+                }
+            }
+
+            MenuRow {
+                label: @tr("kebab-case");
+                icon: @image-url("icons/pencil-line.svg");
+                selected: root.selected == 7;
+                clicked => {
+                    root.format("kebab");
+                }
+            }
+
+            MenuRow {
+                label: @tr("snake_case");
+                icon: @image-url("icons/pencil-line.svg");
+                selected: root.selected == 8;
+                clicked => {
+                    root.format("snake");
                 }
             }
 
             MenuSeparator { }
 
             MenuRow {
-                label: @tr("Trim whitespace");
-                icon: @image-url("icons/scissors.svg");
+                label: @tr("Add timestamp");
+                icon: @image-url("icons/clock.svg");
                 selected: root.selected == 9;
                 clicked => {
-                    root.format("trim");
-                }
-            }
-
-            MenuRow {
-                label: @tr("Remove line breaks");
-                icon: @image-url("icons/list-x.svg");
-                selected: root.selected == 10;
-                clicked => {
-                    root.format("remove_lf");
+                    root.format("timestamp");
                 }
             }
 
             MenuRow {
                 label: @tr("Normalize line endings");
                 icon: @image-url("icons/letter-spacing.svg");
-                selected: root.selected == 11;
+                selected: root.selected == 10;
                 clicked => {
                     root.format("lf1");
                 }
             }
 
             MenuRow {
-                label: @tr("Add timestamp");
-                icon: @image-url("icons/clock.svg");
+                label: @tr("Remove line breaks");
+                icon: @image-url("icons/list-x.svg");
+                selected: root.selected == 11;
+                clicked => {
+                    root.format("remove_lf");
+                }
+            }
+
+            MenuRow {
+                label: @tr("Trim whitespace");
+                icon: @image-url("icons/scissors.svg");
                 selected: root.selected == 12;
                 clicked => {
-                    root.format("timestamp");
+                    root.format("trim");
                 }
             }
         }

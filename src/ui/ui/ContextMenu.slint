@@ -69,15 +69,15 @@ export component ContextMenu {
     // Row indices, in menu order. Conditional rows share an index with the row
     // that follows them when hidden, so activation always guards on the same
     // boolean that decided the row was rendered.
-    // Merge selected leads in multi-selection; the paste block and Format sit
-    // next, as the actions most used on a clip.
-    property <int> idx-merge: 0;
-    property <int> idx-paste: root.multi-selection ? 1 : 0;
+    // Preview leads, followed by the multi-selection merge, the paste/Format
+    // block, and the remaining actions.
+    property <int> idx-preview: 0;
+    property <int> idx-merge: 1;
+    property <int> idx-paste: root.multi-selection ? 2 : 1;
     property <int> idx-rich: root.idx-paste + (root.show-paste ? 1 : 0);
     property <int> idx-plain: root.idx-rich + (root.show-rich-paste ? 1 : 0);
     property <int> idx-format: root.idx-paste + root.paste-count;
-    property <int> idx-preview: root.idx-format + (root.is-text-type ? 1 : 0);
-    property <int> idx-open-default: root.idx-preview + 1;
+    property <int> idx-open-default: root.idx-format + (root.is-text-type ? 1 : 0);
     property <int> idx-send: root.idx-open-default + 1;
     property <int> idx-qr: root.idx-send + root.send-to-row;
     property <int> idx-bookmark: root.idx-qr + (root.show-qr ? 1 : 0);
@@ -85,11 +85,12 @@ export component ContextMenu {
     property <int> idx-delete: root.idx-move-top + 4;
 
     // Offset of the Format / Send To row from the popup's top edge, so the
-    // flyouts open level with the row that opened them. Format is in the top
-    // paste block; Send To follows the separator after Preview/Edit.
+    // flyouts open level with the row that opened them. Format is in the paste
+    // block below the separator after Preview.
     out property <length> format-anchor-y:
         Theme.menu-padding
         + root.idx-format * Theme.menu-row-height
+        + Theme.menu-separator-height
         + (root.multi-selection ? Theme.menu-separator-height : 0px);
     out property <length> send-anchor-y:
         Theme.menu-padding
@@ -184,9 +185,9 @@ export component ContextMenu {
         // Row and separator counts are computed rather than measured because
         // Slint resolves the preferred size of conditional rows to 0; rows use
         // the shared menu metrics so this stays in step with MenuRow.
-        // Separators: always below Preview/Edit, before Bookmark, Move and
-        // Delete, plus one after the top merge and top paste/Format blocks
-        // when each is present.
+        // Separators: always below Preview, before Bookmark, and between
+        // Bookmark, Move and Delete, plus one after Merge and after the
+        // paste/Format block when each is present.
         let seps = 4
             + (root.multi-selection ? 1 : 0)
             + (root.has-paste-format ? 1 : 0);
@@ -198,6 +199,18 @@ export component ContextMenu {
             alignment: start;
             padding: 4px;
             spacing: 0px;
+
+            MenuRow {
+                label: @tr("Preview");
+                icon: @image-url("icons/eye.svg");
+                selected: root.selected == root.idx-preview;
+                hovered => { root.submenu-requested(""); }
+                clicked => {
+                    root.preview-edit();
+                }
+            }
+
+            MenuSeparator { }
 
             if root.multi-selection: MenuRow {
                 label: @tr("Merge selected");
@@ -250,18 +263,6 @@ export component ContextMenu {
                 }
             }
             if root.has-paste-format: MenuSeparator { }
-
-            MenuRow {
-                label: @tr("Preview");
-                icon: @image-url("icons/eye.svg");
-                selected: root.selected == root.idx-preview;
-                hovered => { root.submenu-requested(""); }
-                clicked => {
-                    root.preview-edit();
-                }
-            }
-
-            MenuSeparator { }
 
             MenuRow {
                 label: @tr("Open in default app");

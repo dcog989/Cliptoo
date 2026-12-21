@@ -30,7 +30,7 @@ component ShortcutFixedRow {
         cross-axis-alignment: center;
 
         Text {
-            width: 280px;
+            width: 220px;
             text: root.label;
             color: Theme.fg-primary;
             font-size: Theme.font-size;
@@ -76,7 +76,7 @@ component ShortcutActionRow {
         cross-axis-alignment: center;
 
         Text {
-            width: 280px;
+            width: 220px;
             text: root.label;
             color: Theme.fg-primary;
             font-size: Theme.font-size;
@@ -215,20 +215,6 @@ export component ShortcutsPage inherits ScrollArea {
         { keys: "Arrows / Enter", action: @tr("Move through filter grid") },
     ];
 
-    private property <[ShortcutEntry]> search-entries: [
-        { keys: "Esc", action: @tr("Clear search, then close") },
-        { keys: "Backspace", action: @tr("Delete the last search character") },
-        { keys: "Ctrl+Backspace", action: @tr("Delete the last search word") },
-        { keys: "Home / End", action: @tr("Move search caret") },
-        { keys: @tr("Typing"), action: @tr("Type to search") },
-    ];
-
-    private property <[ShortcutEntry]> editor-entries: [
-        { keys: "Esc", action: @tr("Cancel (press twice)") },
-        { keys: "Enter", action: @tr("Save from the tags field") },
-        { keys: "Ctrl+S", action: @tr("Save the clip") },
-    ];
-
     pure function copy-line(label: string, keys: string) -> string {
         return keys == "" ? "" : keys + " — " + label + "\n";
     }
@@ -279,17 +265,7 @@ export component ShortcutsPage inherits ScrollArea {
             root.copy-line(root.window-fixed-entries[0].action, root.window-fixed-entries[0].keys) +
             root.copy-line(root.action-label("window.context-menu"), SettingsValues.action-shortcuts[29].trigger) +
             root.copy-line(root.action-label("window.filter-grid"), SettingsValues.action-shortcuts[30].trigger) +
-            root.copy-line(root.action-label("window.settings"), SettingsValues.action-shortcuts[31].trigger) +
-            "\n" + @tr("Search") + "\n" +
-            root.copy-line(root.search-entries[0].action, root.search-entries[0].keys) +
-            root.copy-line(root.search-entries[1].action, root.search-entries[1].keys) +
-            root.copy-line(root.search-entries[2].action, root.search-entries[2].keys) +
-            root.copy-line(root.search-entries[3].action, root.search-entries[3].keys) +
-            root.copy-line(root.search-entries[4].action, root.search-entries[4].keys) +
-            "\n" + @tr("Editor") + "\n" +
-            root.copy-line(root.editor-entries[0].action, root.editor-entries[0].keys) +
-            root.copy-line(root.editor-entries[1].action, root.editor-entries[1].keys) +
-            root.copy-line(root.editor-entries[2].action, root.editor-entries[2].keys);
+            root.copy-line(root.action-label("window.settings"), SettingsValues.action-shortcuts[31].trigger);
     }
 
     always-show-scrollbar: true;
@@ -445,25 +421,6 @@ export component ShortcutsPage inherits ScrollArea {
                     }
                 }
             }
-        }
-
-        // ── Search & Editor ─────────────────────────────────────────────
-        SectionHeader {
-            text: @tr("Search");
-        }
-
-        for entry in root.search-entries: ShortcutFixedRow {
-            label: entry.action;
-            keys: entry.keys;
-        }
-
-        SectionHeader {
-            text: @tr("Editor");
-        }
-
-        for entry in root.editor-entries: ShortcutFixedRow {
-            label: entry.action;
-            keys: entry.keys;
         }
     }
 }

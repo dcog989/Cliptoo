@@ -508,6 +508,18 @@ export component ClipItem {
                     }
                 }
 
+                if root.hover-actions.open-default: RowActionButton {
+                    button-size: root.action-button-size;
+                    label: @tr("Open in default app");
+                    icon: @image-url("icons/external-link.svg");
+                    hover-changed(h) => {
+                        root.open-default-action-hovered = h;
+                    }
+                    clicked => {
+                        root.open-in-default-app(root.clip-data.id);
+                    }
+                }
+
                 if root.hover-actions.bookmark: RowActionButton {
                     button-size: root.action-button-size;
                     label: root.clip-data.is-bookmarked ? @tr("Remove bookmark") : @tr("Bookmark");
@@ -520,18 +532,6 @@ export component ClipItem {
                     }
                     clicked => {
                         root.toggle-bookmark(root.clip-data.id, root.clip-data.is-bookmarked);
-                    }
-                }
-
-                if root.hover-actions.open-default: RowActionButton {
-                    button-size: root.action-button-size;
-                    label: @tr("Open in default app");
-                    icon: @image-url("icons/external-link.svg");
-                    hover-changed(h) => {
-                        root.open-default-action-hovered = h;
-                    }
-                    clicked => {
-                        root.open-in-default-app(root.clip-data.id);
                     }
                 }
 
