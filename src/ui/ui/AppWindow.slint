@@ -72,6 +72,7 @@ export component AppWindow inherits Window {
     // Phase-5 callbacks
     callback transform-clip(int, string);       // id, transform key
     callback send-to-clip(int, int);            // id, app index
+    callback send-to-clips(string, int);        // snapshot id list, app index
     callback maintenance-action(string);        // "clear-history" | "clear-caches" | "deadhead" | "reclassify" | "compact" | "export" | "export-bookmarks" | "import"
     callback delete-clip(int);                 // delete clip by id (context menu or hover overlay)
     callback undo-delete();                    // restore a just-deleted clip
@@ -451,7 +452,11 @@ export component AppWindow inherits Window {
             root.move-down-one(id);
         }
         send-to-clip(id, app-index) => {
-            root.send-to-clip(id, app-index);
+            if (main-clip-area.has-multi-selection()) {
+                root.send-to-clips(root.ctx-selected-ids, app-index);
+            } else {
+                root.send-to-clip(id, app-index);
+            }
         }
         delete-clip(id) => {
             root.delete-clip(id);

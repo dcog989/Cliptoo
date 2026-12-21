@@ -222,42 +222,72 @@ pub(super) fn setup_handlers(
     {
         let sendto_deps = deps.clone();
         let sendto_settings = settings.clone();
-        ui.on_send_to_clip(move |id: i32, app_index: i32| {
-            let deps = sendto_deps.clone();
-            let resolved_path = usize::try_from(app_index).ok().and_then(|index| {
+        let resolve_path = move |app_index: i32| {
+            usize::try_from(app_index).ok().and_then(|index| {
                 sendto_settings
                     .borrow()
                     .send_to_apps
                     .get(index)
                     .map(|a| a.path.clone())
-            });
-            let Some(resolved_path) = resolved_path else {
+            })
+        };
+        let resolve_path_many = resolve_path.clone();
+        ui.on_send_to_clip(move |id: i32, app_index: i32| {
+            let deps = sendto_deps.clone();
+            let Some(resolved_path) = resolve_path(app_index) else {
                 tracing::warn!("Send-to index {app_index} is no longer in settings");
                 return;
             };
-            tokio::spawn(async move {
-                match deps
-                    .db
-                    .with(|conn| cliptoo_core::db::queries::get_clip_content(conn, id as i64))
-                    .await
-                {
-                    Ok(content) => {
-                        if let Err(e) =
-                            cliptoo_core::send_to::send_to(&resolved_path, &content).await
-                        {
-                            tracing::error!("Send-to error (app='{resolved_path}'): {e}");
-                            let ui = deps.ui.clone();
-                            let _ = ui.upgrade_in_event_loop(move |ui| {
-                                let message = ui.global::<crate::Translations>().get_err_open_app();
-                                show_main_toast(&ui, &message, "error");
-                            });
-                        }
-                    }
-                    Err(e) => report_missing_clip(&deps, id, &e),
-                }
-            });
+            spawn_send_to(deps, resolved_path, vec![id]);
+        });
+        let sendto_many_deps = deps.clone();
+        ui.on_send_to_clips(move |ids: slint::SharedString, app_index: i32| {
+            let deps = sendto_many_deps.clone();
+            let ids = super::delete::parse_selection_ids(ids.as_str());
+            if ids.is_empty() {
+                return;
+            }
+            let Some(resolved_path) = resolve_path_many(app_index) else {
+                tracing::warn!("Send-to index {app_index} is no longer in settings");
+                return;
+            };
+            spawn_send_to(deps, resolved_path, ids);
         });
     }
+}
+
+/// Fetch the given clips in order and hand them to the app as separate temp
+/// files. Multi-selection sends every selected clip in one launch so tools
+/// like Meld can compare them and editors open all of them.
+fn spawn_send_to(deps: ClipDeps, app_path: String, ids: Vec<i32>) {
+    tokio::spawn(async move {
+        let fetched = deps
+            .db
+            .with(|conn| {
+                let mut contents = Vec::with_capacity(ids.len());
+                for id in &ids {
+                    contents.push(cliptoo_core::db::queries::get_clip_content(
+                        conn, *id as i64,
+                    )?);
+                }
+                Ok(contents)
+            })
+            .await;
+        match fetched {
+            Ok(contents) => {
+                let refs: Vec<&str> = contents.iter().map(String::as_str).collect();
+                if let Err(e) = cliptoo_core::send_to::send_to_many(&app_path, &refs).await {
+                    tracing::error!("Send-to error (app='{app_path}'): {e}");
+                    let ui = deps.ui.clone();
+                    let _ = ui.upgrade_in_event_loop(move |ui| {
+                        let message = ui.global::<crate::Translations>().get_err_open_app();
+                        show_main_toast(&ui, &message, "error");
+                    });
+                }
+            }
+            Err(e) => report_missing_clip(&deps, ids[0], &e),
+        }
+    });
 }
 
 #[cfg(test)]
