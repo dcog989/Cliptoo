@@ -499,6 +499,7 @@ async fn ingest_text(
         classified.is_multiline,
         classified.size_in_bytes,
         false,
+        decision.bookmark,
         &next_timestamp(),
         expires_at,
     )
@@ -576,6 +577,7 @@ async fn ingest_file_uri(
         return;
     }
     let expires_at = decision.ttl_secs.map(expiry_epoch);
+    let bookmark = decision.bookmark;
 
     let classified = match tokio::task::spawn_blocking(move || {
         ContentProcessor::process(&content, true)
@@ -610,6 +612,7 @@ async fn ingest_file_uri(
         c.is_multiline,
         c.size_in_bytes,
         is_file_uri,
+        bookmark,
         &next_timestamp(),
         expires_at,
     )
@@ -690,6 +693,7 @@ async fn ingest_image(
         return;
     }
     let expires_at = decision.ttl_secs.map(expiry_epoch);
+    let bookmark = decision.bookmark;
 
     let content_str = ctx
         .images_dir
@@ -770,6 +774,7 @@ async fn ingest_image(
             false,
             size,
             false,
+            bookmark,
             &timestamp,
             expires_at,
         )
@@ -810,6 +815,7 @@ async fn insert_clip_with_stat(
     is_multiline: bool,
     size_in_bytes: i64,
     is_file_uri: bool,
+    is_bookmarked: bool,
     timestamp: &str,
     expires_at: Option<i64>,
 ) -> Result<bool> {
@@ -829,6 +835,7 @@ async fn insert_clip_with_stat(
             is_multiline,
             size_in_bytes,
             is_file_uri,
+            is_bookmarked,
             timestamp,
             expires_at,
         )?;

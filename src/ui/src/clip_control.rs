@@ -32,6 +32,7 @@ struct ClipRule {
     app: Option<String>,
     matcher: RuleMatcher,
     action: RuleAction,
+    bookmark: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -46,6 +47,8 @@ pub struct Decision {
     pub ttl_secs: Option<u64>,
     /// Transformed text when a transform rule matched; None leaves content alone.
     pub content: Option<String>,
+    /// Mark the stored clip as bookmarked.
+    pub bookmark: bool,
 }
 
 impl RuleSet {
@@ -120,7 +123,7 @@ impl RuleSet {
                     }
                 }
             }
-            return match &rule.action {
+            let mut decision = match &rule.action {
                 RuleAction::Drop => Decision {
                     drop: true,
                     ..Decision::default()
@@ -140,6 +143,8 @@ impl RuleSet {
                     }
                 }
             };
+            decision.bookmark = rule.bookmark;
+            return decision;
         }
         Decision::default()
     }
@@ -170,6 +175,7 @@ fn parse_rule(line: &str, line_no: usize) -> Result<ClipRule, String> {
     let suffix = line[close + 1..].trim();
     let mut transforms = Vec::new();
     let mut is_drop = false;
+    let mut is_bookmark = false;
     if !suffix.is_empty() {
         let Some(chain) = suffix.strip_prefix('#') else {
             return Err(format!("Line {line_no}: expected #transform after ')'"));
@@ -183,17 +189,21 @@ fn parse_rule(line: &str, line_no: usize) -> Result<ClipRule, String> {
                 is_drop = true;
                 continue;
             }
+            if name == "bookmark" {
+                is_bookmark = true;
+                continue;
+            }
             let Some(canonical) = normalize_transform(name) else {
                 return Err(format!("Line {line_no}: unknown transform '{name}'"));
             };
             transforms.push(canonical.to_string());
         }
-        if transforms.is_empty() && !is_drop {
+        if transforms.is_empty() && !is_drop && !is_bookmark {
             return Err(format!("Line {line_no}: missing transform"));
         }
-        if is_drop && !transforms.is_empty() {
+        if is_drop && (!transforms.is_empty() || is_bookmark) {
             return Err(format!(
-                "Line {line_no}: #drop cannot be combined with transforms"
+                "Line {line_no}: #drop cannot be combined with transforms or #bookmark"
             ));
         }
     }
@@ -212,11 +222,14 @@ fn parse_rule(line: &str, line_no: usize) -> Result<ClipRule, String> {
                 app,
                 matcher: RuleMatcher::Any,
                 action,
+                bookmark: is_bookmark,
             });
         }
-        return Err(format!(
-            "Line {line_no}: pattern rule needs #drop or a transform"
-        ));
+        if !is_bookmark {
+            return Err(format!(
+                "Line {line_no}: pattern rule needs #drop, #bookmark or a transform"
+            ));
+        }
     }
 
     let regex_pattern = match literal_pattern {
@@ -240,6 +253,7 @@ fn parse_rule(line: &str, line_no: usize) -> Result<ClipRule, String> {
         app,
         matcher: RuleMatcher::Regex(regex),
         action,
+        bookmark: is_bookmark,
     })
 }
 
@@ -489,8 +503,27 @@ mod tests {
                 "legend missing {key}"
             );
         }
+        assert!(legend.contains("keys: \"bookmark\","));
         assert!(legend.contains("keys: \"drop\","));
         assert!(!legend.contains("keys: \"lf1\","));
+    }
+
+    #[test]
+    fn bookmark_rule_sets_decision_bookmark() {
+        let rules = RuleSet::parse("(SECRET)#lower#bookmark").unwrap();
+        let d = rules.decide(None, Some("SECRET"));
+        assert_eq!(d.content.as_deref(), Some("secret"));
+        assert!(d.bookmark);
+
+        let ttl = RuleSet::parse("myapp(10)#bookmark").unwrap();
+        let d = ttl.decide(Some("myapp"), None);
+        assert_eq!(d.ttl_secs, Some(10));
+        assert!(d.bookmark);
+
+        let plain = RuleSet::parse("(foo)#bookmark").unwrap();
+        let d = plain.decide(Some("firefox"), Some("foo"));
+        assert_eq!(d.content.as_deref(), Some("foo"));
+        assert!(d.bookmark);
     }
 
     #[test]

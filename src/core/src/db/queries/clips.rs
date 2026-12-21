@@ -45,6 +45,7 @@ pub fn insert_or_bump(
         is_multiline,
         size_in_bytes,
         is_file_uri,
+        false,
         &next_timestamp(),
         None,
     )
@@ -68,6 +69,7 @@ pub fn insert_or_bump_at(
     is_multiline: bool,
     size_in_bytes: i64,
     is_file_uri: bool,
+    is_bookmarked: bool,
     timestamp: &str,
     expires_at: Option<i64>,
 ) -> Result<bool> {
@@ -106,8 +108,8 @@ pub fn insert_or_bump_at(
         "INSERT INTO clips
              (Content, PreviewContent, ContentHash, ClipType, SourceApp, Timestamp,
               WasTrimmed, HasLeadingWhitespace, IsMultiline, SizeInBytes, IsFileUri,
-              ExpiresAt)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?11, ?6, ?7, ?8, ?9, ?10, ?12)
+              ExpiresAt, IsBookmarked)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?11, ?6, ?7, ?8, ?9, ?10, ?12, ?13)
          ON CONFLICT(ContentHash) DO UPDATE SET
              Timestamp = ?11,
              PreviewContent = ?2,
@@ -119,6 +121,7 @@ pub fn insert_or_bump_at(
              SizeInBytes = ?9,
              IsFileUri = ?10,
              ExpiresAt = ?12,
+             IsBookmarked = MAX(IsBookmarked, ?13),
              IsDeadhead = 0,
              IsPinned = 0",
         params![
@@ -134,6 +137,7 @@ pub fn insert_or_bump_at(
             is_file_uri as i32,
             timestamp,
             expires_at,
+            is_bookmarked as i32,
         ],
     )?;
 
