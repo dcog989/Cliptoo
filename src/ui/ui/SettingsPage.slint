@@ -97,100 +97,6 @@ export component SettingsPage inherits ScrollArea {
                 top-margin: 0px;
             }
 
-            ToggleRow {
-                label: @tr("Start with system");
-                tooltip-text: @tr("Launch Cliptoo automatically when you log in");
-                value <=> SettingsValues.s-start-with-system;
-                committed(v) => {
-                    root.setting-changed("start_with_system", v ? "true" : "false");
-                }
-            }
-
-            ToggleRow {
-                label: @tr("Hide when focus is lost");
-                tooltip-text: @tr("Close the window to tray on focus loss instead of leaving it open");
-                value <=> SettingsValues.s-always-close-to-tray;
-                committed(v) => {
-                    root.setting-changed("always_close_to_tray", v ? "true" : "false");
-                }
-            }
-
-            IntRow {
-                label: @tr("Max clips");
-                tooltip-text: @tr("Maximum number of non-bookmarked clips kept in history, 0 = keep all");
-                value <=> SettingsValues.s-max-clips;
-                min-val: 0;
-                max-val: 10000;
-                step: 100;
-                committed(v) => {
-                    root.setting-changed("max_clips", "\{v}");
-                }
-            }
-
-            IntRow {
-                label: @tr("Max age");
-                tooltip-text: @tr("Automatically remove clips older than this many days. 0 = keep forever");
-                value <=> SettingsValues.s-max-age-days;
-                min-val: 0;
-                max-val: 3650;
-                step: 5;
-                unit: " days";
-                committed(v) => {
-                    root.setting-changed("max_age_days", "\{v}");
-                }
-            }
-
-            ToggleRow {
-                label: @tr("Paste as plain text");
-                tooltip-text: @tr("Strip formatting when pasting text, and paste file paths as text instead of attaching the file");
-                value <=> SettingsValues.s-paste-as-plain-text;
-                committed(v) => {
-                    root.setting-changed("paste_as_plain_text", v ? "true" : "false");
-                }
-            }
-
-            ToggleRow {
-                label: @tr("Trim whitespace");
-                tooltip-text: @tr("Remove leading and trailing whitespace when pasting text");
-                value <=> SettingsValues.s-trim-whitespace-on-paste;
-                committed(v) => {
-                    root.setting-changed("trim_whitespace_on_paste", v ? "true" : "false");
-                }
-            }
-
-            ToggleRow {
-                label: @tr("Paste moves clip to top");
-                tooltip-text: @tr("Move a clip to the top of the list when you paste it");
-                value <=> SettingsValues.s-paste-moves-to-top;
-                committed(v) => {
-                    root.setting-changed("paste_moves_to_top", v ? "true" : "false");
-                }
-            }
-
-            ToggleRow {
-                label: @tr("Fetch favicons");
-                tooltip-text: @tr("Download website favicons for link clips; otherwise show a generic link icon");
-                value <=> SettingsValues.s-fetch-favicons;
-                committed(v) => {
-                    root.setting-changed("fetch_favicons", v ? "true" : "false");
-                }
-            }
-
-            SliderRow {
-                label: @tr("Preview hover delay");
-                tooltip-text: @tr("Delay before the hover preview appears");
-                value <=> SettingsValues.hover-delay;
-                // 3100 is the Off sentinel (must match HOVER_PREVIEW_SLIDER_OFF).
-                min-val: 0;
-                max-val: 3100;
-                step: 100;
-                unit: " ms";
-                off-at-max: true;
-                committed(v) => {
-                    root.setting-changed("hover_preview_delay", "\{v}");
-                }
-            }
-
             SettingsRow {
                 label: @tr("Actions overlay");
                 tooltip-text: @tr("Show action buttons when hovering a clip row");
@@ -244,6 +150,100 @@ export component SettingsPage inherits ScrollArea {
                     }
                 }
             }
+
+            ToggleRow {
+                label: @tr("Fetch favicons");
+                tooltip-text: @tr("Download website favicons for link clips; otherwise show a generic link icon");
+                value <=> SettingsValues.s-fetch-favicons;
+                committed(v) => {
+                    root.setting-changed("fetch_favicons", v ? "true" : "false");
+                }
+            }
+
+            ToggleRow {
+                label: @tr("Hide when focus is lost");
+                tooltip-text: @tr("Close the window to tray on focus loss instead of leaving it open");
+                value <=> SettingsValues.s-always-close-to-tray;
+                committed(v) => {
+                    root.setting-changed("always_close_to_tray", v ? "true" : "false");
+                }
+            }
+
+            IntRow {
+                label: @tr("Max age");
+                tooltip-text: @tr("Automatically remove clips older than this many days. 0 = keep forever");
+                value <=> SettingsValues.s-max-age-days;
+                min-val: 0;
+                max-val: 3650;
+                step: 5;
+                unit: " days";
+                committed(v) => {
+                    root.setting-changed("max_age_days", "\{v}");
+                }
+            }
+
+            IntRow {
+                label: @tr("Max clips");
+                tooltip-text: @tr("Maximum number of non-bookmarked clips kept in history, 0 = keep all");
+                value <=> SettingsValues.s-max-clips;
+                min-val: 0;
+                max-val: 10000;
+                step: 100;
+                committed(v) => {
+                    root.setting-changed("max_clips", "\{v}");
+                }
+            }
+
+            ToggleRow {
+                label: @tr("Paste as plain text");
+                tooltip-text: @tr("Strip formatting when pasting text, and paste file paths as text instead of attaching the file");
+                value <=> SettingsValues.s-paste-as-plain-text;
+                committed(v) => {
+                    root.setting-changed("paste_as_plain_text", v ? "true" : "false");
+                }
+            }
+
+            ToggleRow {
+                label: @tr("Paste moves clip to top");
+                tooltip-text: @tr("Move a clip to the top of the list when you paste it");
+                value <=> SettingsValues.s-paste-moves-to-top;
+                committed(v) => {
+                    root.setting-changed("paste_moves_to_top", v ? "true" : "false");
+                }
+            }
+
+            SliderRow {
+                label: @tr("Preview hover delay");
+                tooltip-text: @tr("Delay before the hover preview appears");
+                value <=> SettingsValues.hover-delay;
+                // 3100 is the Off sentinel (must match HOVER_PREVIEW_SLIDER_OFF).
+                min-val: 0;
+                max-val: 3100;
+                step: 100;
+                unit: " ms";
+                off-at-max: true;
+                committed(v) => {
+                    root.setting-changed("hover_preview_delay", "\{v}");
+                }
+            }
+
+            ToggleRow {
+                label: @tr("Start with system");
+                tooltip-text: @tr("Launch Cliptoo automatically when you log in");
+                value <=> SettingsValues.s-start-with-system;
+                committed(v) => {
+                    root.setting-changed("start_with_system", v ? "true" : "false");
+                }
+            }
+
+            ToggleRow {
+                label: @tr("Trim whitespace");
+                tooltip-text: @tr("Remove leading and trailing whitespace when pasting text");
+                value <=> SettingsValues.s-trim-whitespace-on-paste;
+                committed(v) => {
+                    root.setting-changed("trim_whitespace_on_paste", v ? "true" : "false");
+                }
+            }
         }
 
         // ── Appearance ───────────────────────────────────────────────────
@@ -255,16 +255,6 @@ export component SettingsPage inherits ScrollArea {
             SectionHeader {
                 text: @tr("Appearance");
                 top-margin: 0px;
-            }
-
-            DropRow {
-                label: @tr("Theme mode");
-                tooltip-text: @tr("System follows the desktop setting");
-                index <=> SettingsValues.s-theme-idx;
-                options: ["System", "Light", "Dark"];
-                committed(v) => {
-                    root.setting-changed("theme", v);
-                }
             }
 
             SettingsRow {
@@ -294,22 +284,24 @@ export component SettingsPage inherits ScrollArea {
                 }
             }
 
+            SliderRow {
+                label: @tr("Actions overlay opacity");
+                tooltip-text: @tr("Opacity of the overlay; hovering an action icon shows it at full opacity");
+                value <=> SettingsValues.s-hover-actions-opacity;
+                min-val: 10;
+                max-val: 100;
+                step: 5;
+                committed(v) => {
+                    root.setting-changed("hover_actions_opacity", "\{v}");
+                }
+            }
+
             ToggleRow {
                 label: @tr("Color code clip types");
                 tooltip-text: @tr("Colorise each clip type a different hue");
                 value <=> SettingsValues.s-color-code-clip-types;
                 committed(v) => {
                     root.setting-changed("color_code_clip_types", v ? "true" : "false");
-                }
-            }
-
-            DropRow {
-                label: @tr("Row height");
-                tooltip-text: @tr("Height of each clip row in the list");
-                index <=> SettingsValues.s-row-padding-idx;
-                options: ["Compact", "Standard", "Luxury"];
-                committed(v) => {
-                    root.setting-changed("clip_item_padding", v);
                 }
             }
 
@@ -354,15 +346,23 @@ export component SettingsPage inherits ScrollArea {
                 }
             }
 
-            SliderRow {
-                label: @tr("Actions overlay opacity");
-                tooltip-text: @tr("Opacity of the overlay; hovering an action icon shows it at full opacity");
-                value <=> SettingsValues.s-hover-actions-opacity;
-                min-val: 10;
-                max-val: 100;
-                step: 5;
+            DropRow {
+                label: @tr("Row height");
+                tooltip-text: @tr("Height of each clip row in the list");
+                index <=> SettingsValues.s-row-padding-idx;
+                options: ["Compact", "Standard", "Luxury"];
                 committed(v) => {
-                    root.setting-changed("hover_actions_opacity", "\{v}");
+                    root.setting-changed("clip_item_padding", v);
+                }
+            }
+
+            DropRow {
+                label: @tr("Theme mode");
+                tooltip-text: @tr("System follows the desktop setting");
+                index <=> SettingsValues.s-theme-idx;
+                options: ["System", "Light", "Dark"];
+                committed(v) => {
+                    root.setting-changed("theme", v);
                 }
             }
         }

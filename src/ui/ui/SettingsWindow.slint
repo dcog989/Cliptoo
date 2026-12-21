@@ -29,7 +29,9 @@ export component SettingsWindow inherits Window {
     preferred-width: root.stored-width;
     preferred-height: root.stored-height;
     min-width: 540px;
-    min-height: 540px;
+    // Tall enough for the full Function page without scrolling at default
+    // font size, including the wrapped Actions overlay checkboxes.
+    min-height: 600px;
     background: Theme.bg-primary;
     default-font-size: Theme.font-size;
 
