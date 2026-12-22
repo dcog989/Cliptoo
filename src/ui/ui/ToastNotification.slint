@@ -10,6 +10,7 @@
 
 import { Theme } from "Theme.slint";
 import { NeutralButton } from "NeutralButton.slint";
+import { Surface } from "MenuSurface.slint";
 
 export component ToastNotification {
     in property <string> message:          "";
@@ -61,19 +62,15 @@ export component ToastNotification {
     // The root is always present (toggled via `visible`) so an absolutely
     // positioned instance keeps its content-derived size; a conditional `if`
     // root collapses the whole component to 0x0.
-    Rectangle {
+    Surface {
         visible: root.active;
         // Anchored to bottom-center of the window by the parent (x/y set at
         // the use site).
         min-width: 120px;
         max-width: 400px;
-
-        border-radius: Theme.border-radius;
-        background: bg-color;
-        border-width: 1px;
-        border-color: border-color;
-        drop-shadow-blur: 8px;
-        drop-shadow-color: Theme.shadow;
+        background: root.bg-color;
+        border-color: root.border-color;
+        elevated: true;
 
         animate opacity { duration: Theme.anim-fast; }
 

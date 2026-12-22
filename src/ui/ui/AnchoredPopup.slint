@@ -1,0 +1,74 @@
+// AnchoredPopup.slint — PopupWindow frame shared by anchored help panels:
+// clamps to the parent window, focuses its PopupFocusScope, and wraps content
+// in the shared elevated Surface.
+
+import { PopupFocusScope } from "PopupFocusScope.slint";
+import { Surface } from "MenuSurface.slint";
+import { Theme } from "Theme.slint";
+
+export component AnchoredPopup {
+    in property <length> anchor-x: 0px;
+    in property <length> anchor-y: 0px;
+    in property <length> window-width: 0px;
+    in property <length> window-height: 0px;
+    // Anchor-x identifies the panel's right edge instead of its left edge.
+    in property <bool> align-right: false;
+    in property <length> panel-width: 320px;
+    // 0 sizes the panel to its content.
+    in property <length> panel-height: 0px;
+    in property <color> border-color: Theme.border-subtle;
+
+    out property <bool> popup-open: popup.is-open;
+
+    private property <bool> focus-armed: false;
+    private property <length> edge-margin: 8px;
+    private property <length> anchor-gap: 4px;
+
+    public function show() {
+        root.focus-armed = true;
+        popup.show();
+    }
+
+    public function close-all() {
+        popup.close();
+    }
+
+    popup := PopupWindow {
+        x: root.align-right
+            ? Math.max(root.edge-margin, Math.min(root.anchor-x - panel.width, root.window-width - panel.width - root.edge-margin))
+            : Math.max(root.edge-margin, Math.min(root.anchor-x, root.window-width - panel.width - root.edge-margin));
+        y: Math.max(root.edge-margin, Math.min(root.anchor-y + root.anchor-gap, root.window-height - panel.height - root.edge-margin));
+        width: panel.width;
+        height: panel.height;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+
+        PopupFocusScope {
+            focus-armed <=> root.focus-armed;
+            escape-pressed => {
+                root.close-all();
+            }
+
+            panel := Surface {
+                width: root.panel-width;
+                height: root.panel-height > 0px ? root.panel-height : content.preferred-height;
+                border-color: root.border-color;
+                elevated: true;
+
+                TouchArea {
+                    x: 0px;
+                    y: 0px;
+                    width: 100%;
+                    height: 100%;
+                }
+
+                content := VerticalLayout {
+                    width: parent.width;
+                    padding: 12px;
+                    spacing: 8px;
+
+                    @children
+                }
+            }
+        }
+    }
+}

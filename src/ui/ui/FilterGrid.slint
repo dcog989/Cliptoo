@@ -1,6 +1,7 @@
 import { Theme } from "Theme.slint";
 import { ClipTypeMap } from "ClipTypes.slint";
 import { ListNav } from "ListNav.slint";
+import { MenuSurface } from "MenuSurface.slint";
 
 export component FilterGrid {
     in property <string> active-filter: "all";
@@ -31,12 +32,7 @@ export component FilterGrid {
     property <length> grid-padding: 8px;
     property <length> cell-size: 36px;
 
-    grid-root := Rectangle {
-        border-radius: Theme.border-radius;
-        background: Theme.bg-header;
-        border-width: 1px;
-        border-color: Theme.border-subtle;
-
+    grid-root := MenuSurface {
         GridLayout {
             padding: root.grid-padding;
             spacing: root.grid-spacing;

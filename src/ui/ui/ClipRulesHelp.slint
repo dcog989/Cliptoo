@@ -1,6 +1,6 @@
 // ClipRulesHelp.slint — Popup legend for the Clip control capture rules.
 
-import { PopupFocusScope } from "PopupFocusScope.slint";
+import { AnchoredPopup } from "AnchoredPopup.slint";
 import { Theme } from "Theme.slint";
 import { NeutralButton } from "NeutralButton.slint";
 import { ScrollArea } from "ScrollArea.slint";
@@ -63,10 +63,9 @@ export component ClipRulesHelp {
     in property <length> anchor-y: 0px;
     in property <length> window-width: 0px;
     in property <length> window-height: 0px;
-    out property <bool> popup-open: popup.is-open;
+    out property <bool> popup-open: panel.popup-open;
     callback copy(string);
 
-    private property <bool> focus-armed: false;
     private property <length> panel-width: 460px;
     private property <length> panel-height: 420px;
 
@@ -186,128 +185,92 @@ export component ClipRulesHelp {
     }
 
     public function show() {
-        root.focus-armed = true;
-        popup.show();
+        panel.show();
     }
 
     public function close-all() {
-        popup.close();
+        panel.close-all();
     }
 
-    popup := PopupWindow {
-        x: Math.max(8px, Math.min(root.anchor-x, root.window-width - panel.width - 8px));
-        y: Math.max(8px, Math.min(root.anchor-y + 4px, root.window-height - panel.height - 8px));
-        width: panel.width;
-        height: panel.height;
-        close-policy: PopupClosePolicy.close-on-click-outside;
+    panel := AnchoredPopup {
+        anchor-x: root.anchor-x;
+        anchor-y: root.anchor-y;
+        window-width: root.window-width;
+        window-height: root.window-height;
+        panel-width: root.panel-width;
+        panel-height: root.panel-height;
 
-        PopupFocusScope {
-            focus-armed <=> root.focus-armed;
-            escape-pressed => {
-                root.close-all();
+        HorizontalLayout {
+            width: 100%;
+            spacing: 8px;
+            cross-axis-alignment: center;
+
+            SelectableText {
+                text: @tr("Clip rule help");
+                font-size: Theme.font-size-title;
+                font-weight: 700;
+                horizontal-stretch: 1;
             }
 
-            panel := Rectangle {
-                x: 0px;
-                y: 0px;
-                width: root.panel-width;
-                height: root.panel-height;
-                border-radius: Theme.radius-md;
-                border-width: 1px;
-                border-color: Theme.border-subtle;
-                background: Theme.bg-input;
-                drop-shadow-blur: 12px;
-                drop-shadow-color: Theme.shadow;
+            NeutralButton {
+                outlined: true;
+                label: @tr("Copy");
+                clicked => {
+                    root.copy(root.copy-text());
+                }
+            }
 
-                TouchArea {
-                    x: 0px;
-                    y: 0px;
-                    width: 100%;
-                    height: 100%;
+            NeutralButton {
+                outlined: true;
+                label: @tr("Close");
+                clicked => {
+                    root.close-all();
+                }
+            }
+        }
+
+        rules-scroll := ScrollArea {
+            width: 100%;
+            vertical-stretch: 1;
+            always-show-scrollbar: true;
+            content-width: rules-scroll.visible-width;
+            content-height: max(rules-scroll.visible-height, help-content.preferred-height);
+
+            help-content := VerticalLayout {
+                width: rules-scroll.visible-width;
+                spacing: 8px;
+                alignment: start;
+
+                SelectableText {
+                    text: @tr("Rules run before a clip is saved.");
                 }
 
-                VerticalLayout {
-                    x: 0px;
-                    y: 0px;
-                    width: parent.width;
-                    height: parent.height;
-                    padding: 12px;
-                    spacing: 8px;
+                HelpHeading {
+                    text: @tr("Syntax");
+                }
 
-                    HorizontalLayout {
-                        width: 100%;
-                        spacing: 8px;
-                        cross-axis-alignment: center;
+                for item in root.syntax-items: HelpItemRow {
+                    keys: item.keys;
+                    description: item.description;
+                }
 
-                        SelectableText {
-                            text: @tr("Clip rule help");
-                            font-size: Theme.font-size-title;
-                            font-weight: 700;
-                            horizontal-stretch: 1;
-                        }
+                SelectableText {
+                    text: @tr("The app selector is optional; omit it or use * for any app. It matches the app id or resource name (for example konsole for org.kde.konsole).");
+                    color: Theme.fg-secondary;
+                }
 
-                        NeutralButton {
-                            outlined: true;
-                            label: @tr("Copy");
-                            clicked => {
-                                root.copy(root.copy-text());
-                            }
-                        }
+                SelectableText {
+                    text: @tr("Patterns are plain text, case-sensitive, and match anywhere in the text; prefix with re: for a regular expression. Transforms chain left to right with #.");
+                    color: Theme.fg-secondary;
+                }
 
-                        NeutralButton {
-                            outlined: true;
-                            label: @tr("Close");
-                            clicked => {
-                                root.close-all();
-                            }
-                        }
-                    }
+                HelpHeading {
+                    text: @tr("Transforms");
+                }
 
-                    rules-scroll := ScrollArea {
-                        width: 100%;
-                        vertical-stretch: 1;
-                        always-show-scrollbar: true;
-                        content-width: rules-scroll.visible-width;
-                        content-height: max(rules-scroll.visible-height, help-content.preferred-height);
-
-                        help-content := VerticalLayout {
-                            width: rules-scroll.visible-width;
-                            spacing: 8px;
-                            alignment: start;
-
-                            SelectableText {
-                                text: @tr("Rules run before a clip is saved.");
-                            }
-
-                            HelpHeading {
-                                text: @tr("Syntax");
-                            }
-
-                            for item in root.syntax-items: HelpItemRow {
-                                keys: item.keys;
-                                description: item.description;
-                            }
-
-                            SelectableText {
-                                text: @tr("The app selector is optional; omit it or use * for any app. It matches the app id or resource name (for example konsole for org.kde.konsole).");
-                                color: Theme.fg-secondary;
-                            }
-
-                            SelectableText {
-                                text: @tr("Patterns are plain text, case-sensitive, and match anywhere in the text; prefix with re: for a regular expression. Transforms chain left to right with #.");
-                                color: Theme.fg-secondary;
-                            }
-
-                            HelpHeading {
-                                text: @tr("Transforms");
-                            }
-
-                            for item in root.transform-items: HelpItemRow {
-                                keys: item.keys;
-                                description: item.description;
-                            }
-                        }
-                    }
+                for item in root.transform-items: HelpItemRow {
+                    keys: item.keys;
+                    description: item.description;
                 }
             }
         }

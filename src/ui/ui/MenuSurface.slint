@@ -1,20 +1,23 @@
-// MenuSurface.slint — bordered surface shared by popup menus and cards, plus
-// the popup menu frame with its drop shadow.
+// MenuSurface.slint — bordered surface shared by popup menus, cards, panels
+// and toasts. `elevated` adds the shared popup shadow.
 
 import { Theme } from "Theme.slint";
 
 export component Surface inherits Rectangle {
+    in property <bool> elevated: false;
+
     border-radius: Theme.border-radius;
     background: Theme.bg-input;
     border-width: 1px;
     border-color: Theme.border-subtle;
+    drop-shadow-blur: root.elevated ? Theme.shadow-blur : 0px;
+    drop-shadow-color: root.elevated ? Theme.shadow : transparent;
+    drop-shadow-offset-y: root.elevated ? Theme.shadow-offset-y : 0px;
 
     @children
 }
 
 export component MenuSurface inherits Surface {
     background: Theme.bg-header;
-    drop-shadow-blur: 12px;
-    drop-shadow-color: Theme.shadow;
-    drop-shadow-offset-y: 4px;
+    elevated: true;
 }

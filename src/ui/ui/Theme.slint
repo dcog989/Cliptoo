@@ -74,6 +74,9 @@ export global Theme {
     // so the always-on-top surface reads against other windows.
     in property <color> border-preview:    #666666;
     in property <color> shadow:            #00000030;
+    // Elevation shadow metrics shared by floating Surface popups and toasts.
+    in property <length> shadow-blur:       12px;
+    in property <length> shadow-offset-y:  4px;
 
     // ── Status & control colors (static, not accent-derived) ───────────────
     in property <color> warn-base:      #e67e22;  // amber fill (warning toasts)

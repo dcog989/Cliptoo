@@ -207,15 +207,6 @@ export component ContextMenuHost {
                 return false;
             }
 
-            // Solid fill for the area under the menu; rounded so it cannot
-            // poke out past the menu's corners.
-            Rectangle {
-                width: 100%;
-                height: 100%;
-                border-radius: Theme.border-radius;
-                background: Theme.bg-header;
-            }
-
             main-menu := ContextMenu {
                 width: 100%;
                 height: 100%;
@@ -346,13 +337,6 @@ export component ContextMenuHost {
                     return false;
                 }
 
-                Rectangle {
-                    width: 100%;
-                    height: 100%;
-                    border-radius: Theme.border-radius;
-                    background: Theme.bg-header;
-                }
-
                 fmt-menu := FormatMenu {
                     width: 100%;
                     height: 100%;
@@ -410,13 +394,6 @@ export component ContextMenuHost {
                         return true;
                     }
                     return false;
-                }
-
-                Rectangle {
-                    width: 100%;
-                    height: 100%;
-                    border-radius: Theme.border-radius;
-                    background: Theme.bg-header;
                 }
 
                 send-menu-root := MenuSurface {
