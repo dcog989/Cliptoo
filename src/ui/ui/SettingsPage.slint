@@ -178,7 +178,7 @@ export component SettingsPage inherits ScrollArea {
                 min-val: 0;
                 max-val: 3650;
                 step: 5;
-                unit: " days";
+                unit: @tr(" days");
                 committed(v) => {
                     root.setting-changed("max_age_days", "\{v}");
                 }
@@ -222,7 +222,7 @@ export component SettingsPage inherits ScrollArea {
                 min-val: 0;
                 max-val: 3100;
                 step: 100;
-                unit: " ms";
+                unit: @tr(" ms");
                 off-at-max: true;
                 committed(v) => {
                     root.setting-changed("hover_preview_delay", "\{v}");
@@ -328,7 +328,7 @@ export component SettingsPage inherits ScrollArea {
                 min-hundredths: 800;
                 max-hundredths: 2400;
                 step-hundredths: 100;
-                unit: " px";
+                unit: @tr(" px");
                 committed(v) => {
                     root.setting-changed("font_size", "\{v}");
                 }
@@ -341,7 +341,7 @@ export component SettingsPage inherits ScrollArea {
                 min-val: 100;
                 max-val: 800;
                 step: 50;
-                unit: " px";
+                unit: @tr(" px");
                 committed(v) => {
                     root.setting-changed("hover_image_preview_size", "\{v}");
                 }
@@ -352,6 +352,7 @@ export component SettingsPage inherits ScrollArea {
                 tooltip-text: @tr("Height of each clip row in the list");
                 index <=> SettingsValues.s-row-padding-idx;
                 options: ["Compact", "Standard", "Luxury"];
+                option-labels: [@tr("Compact"), @tr("Standard"), @tr("Luxury")];
                 committed(v) => {
                     root.setting-changed("clip_item_padding", v);
                 }
@@ -362,6 +363,7 @@ export component SettingsPage inherits ScrollArea {
                 tooltip-text: @tr("System follows the desktop setting");
                 index <=> SettingsValues.s-theme-idx;
                 options: ["System", "Light", "Dark"];
+                option-labels: [@tr("System"), @tr("Light"), @tr("Dark")];
                 committed(v) => {
                     root.setting-changed("theme", v);
                 }

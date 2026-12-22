@@ -2271,3 +2271,68 @@ msgstr ""
 msgctxt "ShortcutsPage"
 msgid "Cancel (press twice)"
 msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid " days"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid " ms"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid " px"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Compact"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Standard"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Luxury"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "System"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Light"
+msgstr ""
+
+#: src/ui/ui/SettingsPage.slint
+msgctxt "SettingsPage"
+msgid "Dark"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Right Alt"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Left Alt"
+msgstr ""
+
+#: src/ui/ui/ShortcutsPage.slint
+msgctxt "ShortcutsPage"
+msgid "Control"
+msgstr ""
+
+#: src/ui/ui/SliderRow.slint
+msgctxt "SliderRow"
+msgid "%"
+msgstr ""

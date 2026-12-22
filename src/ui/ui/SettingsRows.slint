@@ -365,6 +365,9 @@ export component DropRow {
     in property <string> label;
     in-out property <int> index;
     in property <[string]> options;
+    // Optional translated labels parallel to `options`; committed values stay
+    // the canonical strings from `options`.
+    in property <[string]> option-labels: [];
     in property <string> tooltip-text;
     callback committed(string);
     min-height: Theme.control-height;
@@ -393,7 +396,9 @@ export component DropRow {
                 }
 
                 FieldValueText {
-                    text: root.options[root.index];
+                    text: root.option-labels.length == root.options.length
+                        ? root.option-labels[root.index]
+                        : root.options[root.index];
                     horizontal-alignment: center;
                 }
             }

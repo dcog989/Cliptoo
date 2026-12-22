@@ -316,6 +316,7 @@ export component ShortcutsPage inherits ScrollArea {
                         tooltip-text: @tr("Modifier key to hold for the quick-paste number overlay");
                         index <=> SettingsValues.s-quick-paste-mod-idx;
                         options: ["Right Alt", "Left Alt", "Control"];
+                        option-labels: [@tr("Right Alt"), @tr("Left Alt"), @tr("Control")];
                         committed(v) => {
                             root.setting-changed("quick_paste_modifier", v);
                         }
