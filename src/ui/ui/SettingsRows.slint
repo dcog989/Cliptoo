@@ -81,9 +81,13 @@ export component MultilineRow {
     in property <bool> show-help: false;
     callback committed(string);
     callback help-requested();
+    // Bottom-left anchor of the '?' help button, relative to the row.
+    out property <length> help-anchor-x: label-text.preferred-width + 4px;
+    out property <length> help-anchor-y: root.help-button-size;
     width: 100%;
     min-height: Theme.control-height;
 
+    private property <length> help-button-size: 22px;
     private property <length> editor-height: 96px;
     private property <length> editor-min-height: 72px;
     private property <length> editor-max-height: 360px;
@@ -103,14 +107,14 @@ export component MultilineRow {
             alignment: start;
             cross-axis-alignment: center;
 
-            FieldValueText {
+            label-text := FieldValueText {
                 text: root.label;
                 vertical-alignment: center;
             }
 
             if root.show-help: NeutralButton {
-                width: 22px;
-                height: 22px;
+                width: root.help-button-size;
+                height: root.help-button-size;
                 font-size: Theme.font-size - 2px;
                 label: @tr("Rule help");
                 display-text: "?";

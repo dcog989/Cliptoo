@@ -10,6 +10,7 @@ import { SettingsHeader } from "SettingsHeader.slint";
 import { SettingsPage } from "SettingsPage.slint";
 import { ShortcutsPage } from "ShortcutsPage.slint";
 import { DatabasePage } from "DatabasePage.slint";
+import { ClipRulesHelp } from "ClipRulesHelp.slint";
 import { AutoBackupHelp } from "AutoBackupHelp.slint";
 import { TextClipWarning } from "TextClipWarning.slint";
 import { ToastHost } from "ToastNotification.slint";
@@ -37,8 +38,7 @@ export component SettingsWindow inherits Window {
     background: Theme.bg-primary;
     default-font-size: Theme.font-size;
 
-    // One of: "function", "appearance", "shortcuts", "data",
-    // "clip-control".
+    // One of: "function", "clip-control", "appearance", "shortcuts", "data".
     in-out property <string> current-page: "function";
     in-out property <bool> toast-visible:   false;
     in-out property <string> toast-message:   "";
@@ -51,8 +51,12 @@ export component SettingsWindow inherits Window {
     // already dismissed via click-outside.
     private property <bool> help-latch: false;
     private property <bool> warning-latch: false;
+    private property <bool> clip-help-latch: false;
     private property <bool> help-shown: backup-help.popup-open;
     private property <bool> warning-shown: text-warning.popup-open;
+    private property <bool> clip-help-shown: clip-rules-help.popup-open;
+    private property <length> clip-help-anchor-x: 0px;
+    private property <length> clip-help-anchor-y: 0px;
 
     changed help-shown => {
         if (!root.help-shown) {
@@ -63,6 +67,12 @@ export component SettingsWindow inherits Window {
     changed warning-shown => {
         if (!root.warning-shown) {
             root.warning-latch = true;
+        }
+    }
+
+    changed clip-help-shown => {
+        if (!root.clip-help-shown) {
+            root.clip-help-latch = true;
         }
     }
 
@@ -82,11 +92,20 @@ export component SettingsWindow inherits Window {
         }
     }
 
+    Timer {
+        interval: 400ms;
+        running: root.clip-help-latch;
+        triggered => {
+            root.clip-help-latch = false;
+        }
+    }
+
     callback settings-closing();
     callback setting-changed(string, string);
     callback maintenance-action(string);
     callback undo-maintenance();
     callback copy-shortcuts(string);
+    callback copy-clip-rules-help(string);
     callback shortcut-changed(string, string);
 
     callback clear-accent-color();
@@ -115,6 +134,7 @@ export component SettingsWindow inherits Window {
             backup-help.close-all();
         } else {
             text-warning.close-all();
+            clip-rules-help.close-all();
             backup-help.show();
         }
     }
@@ -126,7 +146,20 @@ export component SettingsWindow inherits Window {
             text-warning.close-all();
         } else {
             backup-help.close-all();
+            clip-rules-help.close-all();
             text-warning.show();
+        }
+    }
+
+    function toggle-clip-help() {
+        if (root.clip-help-latch) {
+            root.clip-help-latch = false;
+        } else if (clip-rules-help.popup-open) {
+            clip-rules-help.close-all();
+        } else {
+            backup-help.close-all();
+            text-warning.close-all();
+            clip-rules-help.show();
         }
     }
 
@@ -134,6 +167,9 @@ export component SettingsWindow inherits Window {
     // outline never lingers over the newly selected page.
     changed current-page => {
         root.reset-focus();
+        backup-help.close-all();
+        text-warning.close-all();
+        clip-rules-help.close-all();
     }
 
     forward-focus: settings-focus;
@@ -288,6 +324,11 @@ export component SettingsWindow inherits Window {
                     font-picker() => {
                         root.font-picker();
                     }
+                    clip-help-requested(x, y) => {
+                        root.clip-help-anchor-x = x * 1px;
+                        root.clip-help-anchor-y = y * 1px;
+                        root.toggle-clip-help();
+                    }
                 }
             }
         }
@@ -324,5 +365,17 @@ export component SettingsWindow inherits Window {
         anchor-y: header.height + database-page.warning-anchor-y;
         window-width: root.width;
         window-height: root.height;
+    }
+
+    clip-rules-help := ClipRulesHelp {
+        x: 0px;
+        y: 0px;
+        anchor-x: root.clip-help-anchor-x;
+        anchor-y: header.height + root.clip-help-anchor-y;
+        window-width: root.width;
+        window-height: root.height;
+        copy(text) => {
+            root.copy-clip-rules-help(text);
+        }
     }
 }

@@ -5,7 +5,6 @@
 
 import { Theme } from "Theme.slint";
 import { SettingsValues } from "SettingsValues.slint";
-import { ClipRulesHelp } from "ClipRulesHelp.slint";
 import {
     TextRow,
     IntRow,
@@ -61,12 +60,12 @@ export component SettingsPage inherits ScrollArea {
     callback clear-accent-color();
     callback accent-picker();
     callback font-picker();
+    callback clip-help-requested(float, float);
 
     // Inline descriptions for the accent and font rows. Bound here so their
     // @tr context stays "SettingsPage"; SettingsRow renders them as subtitles.
     private property <string> tip-accent-picker: @tr("Color used for highlights, selections, and focus outlines");
     private property <string> tip-font-family: @tr("Font family used for the clip list. Click to pick a font");
-    private property <bool> clip-help-open: false;
 
     always-show-scrollbar: true;
     content-width: root.visible-width;
@@ -387,7 +386,7 @@ export component SettingsPage inherits ScrollArea {
                 }
             }
 
-            MultilineRow {
+            clip-rules-row := MultilineRow {
                 label: @tr("Clip rules");
                 value <=> SettingsValues.s-clip-rules;
                 error: SettingsValues.s-clip-rules-error;
@@ -396,13 +395,9 @@ export component SettingsPage inherits ScrollArea {
                     root.setting-changed("clip_rules", v);
                 }
                 help-requested => {
-                    root.clip-help-open = !root.clip-help-open;
-                }
-            }
-
-            if root.clip-help-open: ClipRulesHelp {
-                closed => {
-                    root.clip-help-open = false;
+                    root.clip-help-requested(
+                        (clip-rules-row.absolute-position.x - root.absolute-position.x + clip-rules-row.help-anchor-x) / 1px,
+                        (clip-rules-row.absolute-position.y - root.absolute-position.y + clip-rules-row.help-anchor-y) / 1px);
                 }
             }
 

@@ -228,17 +228,18 @@ fn setup_about_forwarding(settings_win: &crate::SettingsWindow, main_ui: &crate:
     });
 }
 
-/// Copy the shortcuts ledger to the clipboard. Registered as our own copy so
-/// the clipboard listener does not add it to history; reports the result as a
-/// toast.
+/// Copy the shortcuts ledger and clip-rule help to the clipboard. Registered
+/// as our own copy so the clipboard listener does not add it to history;
+/// reports the result as a toast.
 fn setup_shortcut_copy(
     settings_win: &crate::SettingsWindow,
     suppression: &std::sync::Arc<crate::paste::PasteSuppressionSet>,
 ) {
-    let sw = settings_win.as_weak();
-    let suppression = suppression.clone();
-    settings_win.on_copy_shortcuts(move |text: slint::SharedString| {
-        let text = text.to_string();
+    fn spawn_copy(
+        sw: &slint::Weak<crate::SettingsWindow>,
+        suppression: &std::sync::Arc<crate::paste::PasteSuppressionSet>,
+        text: String,
+    ) {
         let suppression = suppression.clone();
         let sw = sw.clone();
         tokio::spawn(async move {
@@ -252,13 +253,25 @@ fn setup_shortcut_copy(
                         show_toast_now(&win, message.as_str(), "info");
                     }
                     Err(e) => {
-                        tracing::error!("shortcuts copy failed: {e:#}");
+                        tracing::error!("clipboard copy failed: {e:#}");
                         let message = translations.get_copy_failed();
                         show_toast_now(&win, message.as_str(), "error");
                     }
                 }
             });
         });
+    }
+
+    let sw = settings_win.as_weak();
+    let shortcut_suppression = suppression.clone();
+    settings_win.on_copy_shortcuts(move |text: slint::SharedString| {
+        spawn_copy(&sw, &shortcut_suppression, text.to_string());
+    });
+
+    let sw = settings_win.as_weak();
+    let rules_suppression = suppression.clone();
+    settings_win.on_copy_clip_rules_help(move |text: slint::SharedString| {
+        spawn_copy(&sw, &rules_suppression, text.to_string());
     });
 }
 

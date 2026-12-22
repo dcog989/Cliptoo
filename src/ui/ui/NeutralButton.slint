@@ -14,6 +14,9 @@ export component NeutralButton inherits FocusButton {
     // Flat outlined action: transparent surface, coloured text and border.
     // `ghost-color` supplies the accent or toast severity colour.
     in property <bool> ghost: false;
+    // Neutral outlined button: keeps a subtle border even when not hovered, so
+    // it reads as a button on a same-coloured panel.
+    in property <bool> outlined: false;
     in property <color> ghost-color: Theme.accent-primary;
     in property <int> font-weight: 400;
     // Optional visible text when the accessible `label` differs (e.g. a glyph
@@ -39,6 +42,8 @@ export component NeutralButton inherits FocusButton {
         ? Theme.warn-base
         : root.ghost
         ? root.ghost-color
+        : root.outlined
+        ? Theme.border-subtle
         : root.hovered
         ? (root.danger ? Theme.danger-on-bg : root.primary ? transparent : Theme.border-subtle)
         : transparent;

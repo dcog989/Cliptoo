@@ -1514,17 +1514,17 @@ msgstr ""
 
 #: src/ui/ui/AutoBackupHelp.slint
 msgctxt "AutoBackupHelp"
-msgid "Saves bookmarked clips; when Include text clips is on, also all text clips."
+msgid "Saves bookmarked clips and optionally all text clips."
 msgstr ""
 
 #: src/ui/ui/AutoBackupHelp.slint
 msgctxt "AutoBackupHelp"
-msgid "Writes one JSON file per machine and updates 2 seconds after changes and on startup."
+msgid "Writes a JSON file, updates 2 seconds after changes and on startup."
 msgstr ""
 
 #: src/ui/ui/AutoBackupHelp.slint
 msgctxt "AutoBackupHelp"
-msgid "Restore adds missing clips and never deletes local clips."
+msgid "Restore merges missing clips to local database."
 msgstr ""
 
 #: src/ui/ui/AutoBackupHelp.slint
@@ -1539,7 +1539,7 @@ msgstr ""
 
 #: src/ui/ui/TextClipWarning.slint
 msgctxt "TextClipWarning"
-msgid "Including text clips can cause high disk and sync I/O: each backup rewrites the full JSON file."
+msgid "Warning: including text clips can cause heavy I/O for large clip collections."
 msgstr ""
 
 #: src/ui/ui/SettingsPage.slint
@@ -1595,6 +1595,11 @@ msgstr ""
 #: src/ui/ui/ClipRulesHelp.slint
 msgctxt "ClipRulesHelp"
 msgid "Close"
+msgstr ""
+
+#: src/ui/ui/ClipRulesHelp.slint
+msgctxt "ClipRulesHelp"
+msgid "Copy"
 msgstr ""
 
 #: src/ui/ui/ClipRulesHelp.slint

@@ -15,9 +15,9 @@ export component AutoBackupHelp {
     private property <bool> focus-armed: false;
     private property <length> panel-width: 420px;
     private property <[string]> points: [
-        @tr("Saves bookmarked clips; when Include text clips is on, also all text clips."),
-        @tr("Writes one JSON file per machine and updates 2 seconds after changes and on startup."),
-        @tr("Restore adds missing clips and never deletes local clips."),
+        @tr("Saves bookmarked clips and optionally all text clips."),
+        @tr("Writes a JSON file, updates 2 seconds after changes and on startup."),
+        @tr("Restore merges missing clips to local database."),
     ];
 
     public function show() {
@@ -85,6 +85,7 @@ export component AutoBackupHelp {
                         NeutralButton {
                             width: 72px;
                             height: 28px;
+                            outlined: true;
                             label: @tr("Close");
                             clicked => {
                                 root.close-all();

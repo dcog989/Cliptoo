@@ -1,13 +1,12 @@
 // SettingsHeader.slint — Top bar of the settings window.
-// Icon tabs switch pages (Function, Appearance, Shortcuts, Data, Clip
-// control); the info icon on the right opens the About window.
+// Icon tabs switch pages (Function, Clip control, Appearance, Shortcuts, Data);
+// the info icon on the right opens the About window.
 
 import { Theme } from "Theme.slint";
 import { IconButton } from "IconButton.slint";
 
 export component SettingsHeader {
-    // One of: "function", "appearance", "shortcuts", "data",
-    // "clip-control".
+    // One of: "function", "clip-control", "appearance", "shortcuts", "data".
     in-out property <string> current-page: "function";
 
     callback database-page-shown();
@@ -60,6 +59,22 @@ export component SettingsHeader {
                 }
             }
 
+            clip-control-tab := IconButton {
+                icon: @image-url("icons/clipboard-pen.svg");
+                icon-size: 18px;
+                active: root.current-page == "clip-control";
+                checkable: true;
+                checked: root.current-page == "clip-control";
+                label: root.tip-clip-control;
+                clicked => {
+                    root.select("clip-control");
+                }
+
+                Tooltip {
+                    text: @markdown("\{root.tip-clip-control}");
+                }
+            }
+
             appearance-tab := IconButton {
                 icon: @image-url("icons/palette.svg");
                 icon-size: 18px;
@@ -105,22 +120,6 @@ export component SettingsHeader {
 
                 Tooltip {
                     text: @markdown("\{root.tip-data}");
-                }
-            }
-
-            clip-control-tab := IconButton {
-                icon: @image-url("icons/clipboard-pen.svg");
-                icon-size: 18px;
-                active: root.current-page == "clip-control";
-                checkable: true;
-                checked: root.current-page == "clip-control";
-                label: root.tip-clip-control;
-                clicked => {
-                    root.select("clip-control");
-                }
-
-                Tooltip {
-                    text: @markdown("\{root.tip-clip-control}");
                 }
             }
 
