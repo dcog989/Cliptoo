@@ -164,6 +164,8 @@ export global Theme {
     // Width of the frameless-window resize edge hit areas; shared so the
     // scrollbar can stay clear of the right-edge handle.
     in property <length> resize-handle-width: 5px;
+    // Overlay scrollbar width; content beside it keeps this clear as right pad.
+    in property <length> scrollbar-width: 10px;
     // Main-window bottom bar (search + filter + settings) height. The bar sits
     // below the list on purpose: this is a launcher-style window, not a
     // document window, so search stays where the pointer lands last.

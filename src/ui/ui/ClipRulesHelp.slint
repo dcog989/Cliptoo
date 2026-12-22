@@ -33,10 +33,11 @@ component HelpItemRow {
         cross-axis-alignment: start;
 
         SelectableText {
-            width: 170px;
+            width: 190px;
             text: root.keys;
             color: Theme.accent-primary;
             font-family: Theme.mono-font-family;
+            wrap: no-wrap;
         }
 
         SelectableText {
@@ -238,6 +239,7 @@ export component ClipRulesHelp {
 
             help-content := VerticalLayout {
                 width: rules-scroll.visible-width;
+                padding-right: Theme.scrollbar-width;
                 spacing: 8px;
                 alignment: start;
 

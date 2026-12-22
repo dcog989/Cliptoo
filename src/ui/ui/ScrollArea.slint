@@ -5,6 +5,7 @@
 // This wrapper hides the native scrollbar and overlays ScrollBar, forwarding
 // the content/viewport metrics so callers can bind their content size.
 
+import { Theme } from "Theme.slint";
 import { ScrollBar } from "ScrollBar.slint";
 import { ScrollView } from "std-widgets.slint";
 
@@ -16,8 +17,6 @@ export component ScrollArea inherits Rectangle {
     in property <ScrollBarPolicy> horizontal-scrollbar-policy: ScrollBarPolicy.as-needed;
     // Keep the vertical scrollbar always visible when content overflows.
     in property <bool> always-show-scrollbar: false;
-
-    private property <length> scrollbar-width: 10px;
 
     view := ScrollView {
         x: 0px;
@@ -33,9 +32,9 @@ export component ScrollArea inherits Rectangle {
     }
 
     scrollbar := ScrollBar {
-        x: root.width - root.scrollbar-width;
+        x: root.width - Theme.scrollbar-width;
         y: 0px;
-        width: root.scrollbar-width;
+        width: Theme.scrollbar-width;
         height: root.height;
         content-height: root.content-height;
         visible-height: root.visible-height;

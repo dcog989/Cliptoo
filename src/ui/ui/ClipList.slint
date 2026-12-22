@@ -289,10 +289,9 @@ export component ClipList {
     }
     private property <int> hover-row: root.hover-row-at-pointer();
 
-    // Scrollbar strip width. The std-widgets scrollbar is disabled below (its
-    // track clicks don't register on Plasma) and replaced by the ScrollBar
-    // overlay on the right edge.
-    private property <length> scrollbar-width: 10px;
+    // The std-widgets scrollbar is disabled below (its track clicks don't
+    // register on Plasma) and replaced by the ScrollBar overlay on the right
+    // edge.
     // Gap above the first row so its highlight (inset from the row edges in
     // ClipItem) clears the window edge too.
     private property <length> list-padding: 8px;
@@ -439,9 +438,9 @@ export component ClipList {
     }
 
     scrollbar := ScrollBar {
-        x: root.width - root.scrollbar-width - Theme.resize-handle-width;
+        x: root.width - Theme.scrollbar-width - Theme.resize-handle-width;
         y: root.list-padding;
-        width: root.scrollbar-width;
+        width: Theme.scrollbar-width;
         height: root.height - root.list-padding;
         content-height: list-view.content-height;
         visible-height: list-view.visible-height;
