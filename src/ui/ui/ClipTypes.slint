@@ -3,7 +3,8 @@
 // tooltip label), and FilterGrid (filter popup grid).
 //
 // Adding a new ClipType requires one icon-for branch (+ label-for where it
-// appears in a filter/tooltip, + a color-for branch for colour coding).
+// appears in a filter/tooltip, + a color-for branch for colour coding) and a
+// branch in the preview classification helpers below.
 // `filter-keys` lists which keys appear in the filter popup, in display order.
 
 import { Theme } from "Theme.slint";
@@ -95,6 +96,28 @@ export global ClipTypeMap {
             || key == "file_text"
             || key == "file_generic"
             || key == "folder";
+    }
+
+    // True when the preview shows only the path + size/modified info because
+    // the file has no richer content preview.
+    public pure function shows-file-info(key: string) -> bool {
+        return key == "file_generic"
+            || key == "file_dev"
+            || key == "file_archive"
+            || key == "file_video"
+            || key == "file_audio"
+            || key == "file_danger"
+            || key == "file_data";
+    }
+
+    // True when the preview falls through to wrapped plain text: text-like
+    // clips plus any future/unknown type without a dedicated preview branch.
+    public pure function uses-text-preview(key: string) -> bool {
+        return key != "color"
+            && key != "file_image"
+            && key != "link"
+            && key != "code_snippet"
+            && !shows-file-info(key);
     }
 
     // True when `key` has its own colour. Every clip type does except plain

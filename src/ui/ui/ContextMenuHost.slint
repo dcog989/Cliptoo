@@ -399,7 +399,7 @@ export component ContextMenuHost {
                 send-menu-root := MenuSurface {
                     VerticalLayout {
                         alignment: start;
-                        padding: 4px;
+                        padding: Theme.menu-padding;
                         spacing: 0px;
 
                         for app-name[idx] in root.send-to-apps: MenuRow {

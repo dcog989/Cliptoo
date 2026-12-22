@@ -25,11 +25,10 @@ export component ToastNotification {
 
     callback action-clicked;
 
-    // The mix factor weights the colour it is called on, so 0.85 keeps the
-    // warning a strong amber fill (15% page) that the white `warn-fg` text can
-    // clear in both modes. A small factor leaves white text on a pale tint.
+    // Severity fills come from Theme tokens so the warning stays a strong
+    // amber fill that the white `warn-fg` text clears in both modes.
     property <color> bg-color:
-        severity == "error" ? Theme.danger-bg : severity == "warn" ? Theme.warn-base.mix(Theme.bg-primary, 0.85) : Theme.accent-fill.mix(Theme.bg-primary, 0.25);
+        severity == "error" ? Theme.danger-bg : severity == "warn" ? Theme.warn-bg : Theme.info-bg;
 
     property <color> border-color:
         severity == "error" ? Theme.danger-bg : severity == "warn" ? Theme.warn-base : Theme.accent-fill;

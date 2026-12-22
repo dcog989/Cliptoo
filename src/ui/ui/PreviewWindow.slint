@@ -12,6 +12,7 @@ import { ToastHost } from "ToastNotification.slint";
 import { Translations } from "Translations.slint";
 import { WindowFocusScope } from "WindowFocusScope.slint";
 import { PreviewContent } from "PreviewContent.slint";
+import { ClipTypeMap } from "ClipTypes.slint";
 
 export component PreviewWindow inherits Window {
     title: @tr("Preview");
@@ -43,8 +44,8 @@ export component PreviewWindow inherits Window {
     // Rich preview payload (see preview::PreviewTarget).
     in property <string> preview-clip-type: "text";
     in property <string> preview-text: "";
-    in property <color> preview-color: #888888;
-    in property <color> preview-text-color: #ffffff;
+    in property <color> preview-color: Theme.preview-default-color;
+    in property <color> preview-text-color: Theme.preview-default-text;
     in property <image> preview-image;
     // Original pixel size of the image clip, so small images are not upscaled.
     in property <int> preview-image-natural-width: 0;
@@ -75,18 +76,7 @@ export component PreviewWindow inherits Window {
     // File clips have no meaningful character count; their metadata lives in
     // the preview footer (or inside the file/folder card), not the meta row.
     private property <bool> hides-preview-meta: root.preview-mode && (
-        root.preview-file-path != ""
-        || root.clip-type == "folder"
-        || root.clip-type == "file_image"
-        || root.clip-type == "file_video"
-        || root.clip-type == "file_audio"
-        || root.clip-type == "file_archive"
-        || root.clip-type == "file_document"
-        || root.clip-type == "file_dev"
-        || root.clip-type == "file_danger"
-        || root.clip-type == "file_data"
-        || root.clip-type == "file_text"
-        || root.clip-type == "file_generic");
+        root.preview-file-path != "" || ClipTypeMap.is-file-type(root.clip-type));
 
     callback save-clicked(int, string, string);   // id, content, tags
     callback cancel-clicked;

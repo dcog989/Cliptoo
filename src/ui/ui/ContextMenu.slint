@@ -65,6 +65,14 @@ export component ContextMenu {
         + (root.show-plain-paste ? 1 : 0);
     property <int> send-to-row: root.send-to-apps.length > 0 ? 1 : 0;
     property <int> row-count: 8 + root.paste-count + (root.is-text-type ? 1 : 0) + root.send-to-row + (root.show-qr ? 1 : 0) + (root.multi-selection ? 1 : 0);
+    // Separators: always below Preview, before Bookmark, and between Bookmark,
+    // Move and Delete, plus one after Merge and after the paste/Format block
+    // when each is present.
+    property <int> seps-before-format: 1 + (root.multi-selection ? 1 : 0);
+    property <int> seps-before-send: root.seps-before-format + (root.has-paste-format ? 1 : 0);
+    property <int> separator-count: 4
+        + (root.multi-selection ? 1 : 0)
+        + (root.has-paste-format ? 1 : 0);
 
     // Row indices, in menu order. Conditional rows share an index with the row
     // that follows them when hidden, so activation always guards on the same
@@ -88,16 +96,9 @@ export component ContextMenu {
     // flyouts open level with the row that opened them. Format is in the paste
     // block below the separator after Preview.
     out property <length> format-anchor-y:
-        Theme.menu-padding
-        + root.idx-format * Theme.menu-row-height
-        + Theme.menu-separator-height
-        + (root.multi-selection ? Theme.menu-separator-height : 0px);
+        Theme.menu-row-y(root.idx-format, root.seps-before-format);
     out property <length> send-anchor-y:
-        Theme.menu-padding
-        + root.idx-send * Theme.menu-row-height
-        + Theme.menu-separator-height
-        + (root.multi-selection ? Theme.menu-separator-height : 0px)
-        + (root.has-paste-format ? Theme.menu-separator-height : 0px);
+        Theme.menu-row-y(root.idx-send, root.seps-before-send);
 
     // Wrap around so Down at the last row lands on the first.
     public function move-selection(delta: int) {
@@ -179,25 +180,13 @@ export component ContextMenu {
 
     // Intrinsic content size, used by ContextMenuHost to size the popup.
     out property <length> menu-width: menu-root.preferred-width;
-    out property <length> menu-height: root.main-menu-height();
-
-    pure function main-menu-height() -> length {
-        // Row and separator counts are computed rather than measured because
-        // Slint resolves the preferred size of conditional rows to 0; rows use
-        // the shared menu metrics so this stays in step with MenuRow.
-        // Separators: always below Preview, before Bookmark, and between
-        // Bookmark, Move and Delete, plus one after Merge and after the
-        // paste/Format block when each is present.
-        let seps = 4
-            + (root.multi-selection ? 1 : 0)
-            + (root.has-paste-format ? 1 : 0);
-        return root.row-count * Theme.menu-row-height + seps * Theme.menu-separator-height + Theme.menu-padding * 2;
-    }
+    out property <length> menu-height:
+        Theme.menu-height(root.row-count, root.separator-count);
 
     menu-root := MenuSurface {
         VerticalLayout {
             alignment: start;
-            padding: 4px;
+            padding: Theme.menu-padding;
             spacing: 0px;
 
             MenuRow {

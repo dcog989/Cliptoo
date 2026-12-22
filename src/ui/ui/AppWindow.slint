@@ -489,7 +489,7 @@ export component AppWindow inherits Window {
     Rectangle {
         width: 100%;
         height: 100%;
-        background: #000000;
+        background: Theme.scrim;
         opacity: (root.preview-open || root.hover-preview-visible) ? root.preview-scrim-opacity : 0.0;
         animate opacity { duration: Theme.anim-fast; }
     }

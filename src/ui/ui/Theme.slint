@@ -77,13 +77,24 @@ export global Theme {
     // Elevation shadow metrics shared by floating Surface popups and toasts.
     in property <length> shadow-blur:       12px;
     in property <length> shadow-offset-y:  4px;
+    // Preview scrim behind the open Preview window.
+    in property <color> scrim:             #000000;
+    // Fallback colour preview pair before Rust supplies the parsed colour and
+    // its APCA-picked foreground.
+    in property <color> preview-default-color: #888888;
+    in property <color> preview-default-text:  #ffffff;
 
     // ── Status & control colors (static, not accent-derived) ───────────────
     in property <color> warn-base:      #e67e22;  // amber fill (warning toasts)
     // White is the APCA pick over black for every warn fill (>= Lc 53).
     in property <color> warn-fg:        #ffffff;
+    // Confirming-state / warning-toast fill: strong amber with 15% page.
+    in property <color> warn-bg:        warn-base.mix(bg-primary, 0.85);
+    // Info-toast fill: muted accent over the page surface.
+    in property <color> info-bg:        accent-fill.mix(bg-primary, 0.25);
     in property <color> link-fg:        #4C9EFF;  // link blue, readable on any background
     in property <color> bg-track:       #555555;  // slider track / toggle-off background
+    in property <color> knob-off:       #ffffff;  // toggle knob when off
 
     // Row hover-overlay action buttons. `-hot` is the hovered/focused state.
     in property <color> action-bg:      #4f4f4f;
@@ -162,6 +173,15 @@ export global Theme {
     in property <length> menu-row-height:  32px;
     in property <length> menu-separator-height: 9px;
     in property <length> menu-padding:     4px;
+    // Menu popup geometry. Conditional rows and separators are counted
+    // explicitly because Slint resolves their preferred height to 0.
+    public pure function menu-height(rows: int, separators: int) -> length {
+        return rows * menu-row-height + separators * menu-separator-height + menu-padding * 2;
+    }
+    // Y offset of the row at `index` after `separators` preceding separators.
+    public pure function menu-row-y(index: int, separators: int) -> length {
+        return menu-padding + index * menu-row-height + separators * menu-separator-height;
+    }
 
     // ── Timing ────────────────────────────────────────────────────────────────
     in property <duration> anim-fast:       120ms;

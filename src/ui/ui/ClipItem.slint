@@ -34,7 +34,7 @@ component RowActionButton inherits FocusButton {
     height: root.button-size;
     border-radius: Theme.radius-sm;
     background: root.armed
-        ? Theme.warn-base.mix(Theme.bg-primary, 0.85)
+        ? Theme.warn-bg
         : (root.hovered || root.focused)
         ? Theme.action-bg-hot
         : Theme.action-bg;

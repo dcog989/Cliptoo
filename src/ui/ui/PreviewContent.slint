@@ -1,6 +1,7 @@
 // PreviewContent.slint — rich preview content shown by the single
 // Preview window's Preview mode.
 import { Theme } from "Theme.slint";
+import { ClipTypeMap } from "ClipTypes.slint";
 import { ScrollArea } from "ScrollArea.slint";
 
 // Base typography for every preview line so branches only override colour,
@@ -18,8 +19,8 @@ export component PreviewContent inherits Rectangle {
     in property <length> available-height: 0px;
     in property <string> preview-clip-type: "text";
     in property <string> preview-text: "";
-    in property <color> preview-color: #888888;
-    in property <color> preview-text-color: #ffffff;
+    in property <color> preview-color: Theme.preview-default-color;
+    in property <color> preview-text-color: Theme.preview-default-text;
     in property <image> preview-image;
     in property <int> preview-image-natural-width: 0;
     in property <int> preview-image-natural-height: 0;
@@ -27,10 +28,8 @@ export component PreviewContent inherits Rectangle {
     in property <string> preview-web-title: "";
     in property <string> preview-file-info: "";
 
-    // Clip types whose popup is the path line plus the size/last-modified
-    // line. Images, folders and text documents use the footer instead;
-    // this covers the copied files with no previewable content.
-    private property <bool> shows-file-info: root.preview-clip-type == "file_generic" || root.preview-clip-type == "file_dev" || root.preview-clip-type == "file_archive" || root.preview-clip-type == "file_video" || root.preview-clip-type == "file_audio" || root.preview-clip-type == "file_danger" || root.preview-clip-type == "file_data";
+    // Clip types whose preview is only the path + size/modified info.
+    private property <bool> shows-file-info: ClipTypeMap.shows-file-info(root.preview-clip-type);
 
     // Cap on the content height; taller content is hard-clipped and signalled
     // by the bottom fade-out gradient below.
@@ -149,8 +148,7 @@ export component PreviewContent inherits Rectangle {
         //
         // Content beyond the height cap is hard-clipped (root height cap); the
         // gradient below signals truncation. Tracked as a future polish item.
-        if root.preview-clip-type != "color" && root.preview-clip-type != "file_image" && root.preview-clip-type != "link" && root.preview-clip-type != "code_snippet" && !root.shows-file-info:
-        PreviewText {
+        if ClipTypeMap.uses-text-preview(root.preview-clip-type): PreviewText {
             // parent.width is the content box; subtract padding (2 × 12px) for
             // the wrap budget.
             width: parent.width - 24px;

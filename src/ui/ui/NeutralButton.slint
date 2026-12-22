@@ -52,7 +52,7 @@ export component NeutralButton inherits FocusButton {
         ? (root.danger ? Theme.danger-on-bg : root.primary ? transparent : Theme.border-subtle)
         : transparent;
     background: root.confirming
-        ? Theme.warn-base.mix(Theme.bg-primary, 0.85)
+        ? Theme.warn-bg
         : root.danger
         ? Theme.danger-bg
         : root.primary

@@ -1,6 +1,7 @@
 // FormatMenu.slint — The Format submenu: transform rows only.
 // Hosted by ContextMenuHost as a flyout to the right of the main clip menu.
 
+import { Theme } from "Theme.slint";
 import { ListNav } from "ListNav.slint";
 import { MenuSurface } from "MenuSurface.slint";
 import { MenuRow, MenuSeparator } from "MenuRow.slint";
@@ -55,7 +56,7 @@ export component FormatMenu {
     menu-root := MenuSurface {
         VerticalLayout {
             alignment: start;
-            padding: 4px;
+            padding: Theme.menu-padding;
             spacing: 0px;
 
             MenuRow {

@@ -515,7 +515,7 @@ export component ToggleRow {
                     width: parent.height - 4px;
                     height: self.width;
                     border-radius: self.height / 2;
-                    background: root.value ? Theme.accent-fg : white;
+                    background: root.value ? Theme.accent-fg : Theme.knob-off;
                     x: root.value ? parent.width - self.width - 2px : 2px;
                     animate x { duration: Theme.anim-fast; }
 
