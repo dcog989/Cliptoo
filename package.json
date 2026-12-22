@@ -8,7 +8,7 @@
   },
   "devDependencies": {
     "marked": "^18.4.2",
-    "vite": "^8.4.4",
+    "vite": "^8.4.5",
     "vite-plugin-singlefile": "^2.3.4"
   }
 }
