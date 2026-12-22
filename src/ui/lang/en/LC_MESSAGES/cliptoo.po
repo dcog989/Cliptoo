@@ -536,21 +536,6 @@ msgctxt "FormatMenu"
 msgid "Add Timestamp"
 msgstr ""
 
-#: src/ui/ui/HamburgerMenu.slint:66
-msgctxt "HamburgerMenu"
-msgid "About"
-msgstr ""
-
-#: src/ui/ui/HamburgerMenu.slint:76
-msgctxt "HamburgerMenu"
-msgid "Settings"
-msgstr ""
-
-#: src/ui/ui/HamburgerMenu.slint:86
-msgctxt "HamburgerMenu"
-msgid "Close to Tray"
-msgstr ""
-
 #. Accessible names for the two buttons.
 #: src/ui/ui/SettingsComponents.slint:234
 msgctxt "StepperRowBody"
