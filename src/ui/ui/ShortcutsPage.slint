@@ -5,9 +5,14 @@
 
 import { Theme } from "Theme.slint";
 import { SettingsValues } from "SettingsValues.slint";
-import { DropRow, HotkeyRow, SectionHeader } from "SettingsComponents.slint";
+import {
+    DropRow,
+    HotkeyRow,
+    KeyCaptureField,
+    SectionHeader,
+    SettingsRow,
+} from "SettingsComponents.slint";
 import { NeutralButton } from "NeutralButton.slint";
-import { InputBox } from "InputBox.slint";
 import { IconButton } from "IconButton.slint";
 import { ScrollArea } from "ScrollArea.slint";
 
@@ -21,27 +26,15 @@ component ShortcutFixedRow {
     in property <string> label;
     in property <string> keys;
 
-    width: 100%;
-    min-height: 26px;
-
-    HorizontalLayout {
-        spacing: 12px;
-        alignment: start;
-        cross-axis-alignment: center;
-
-        Text {
-            width: 220px;
-            text: root.label;
-            color: Theme.fg-primary;
-            font-size: Theme.font-size;
-            vertical-alignment: center;
-            wrap: word-wrap;
-        }
+    SettingsRow {
+        label: root.label;
 
         HorizontalLayout {
-            width: 150px;
+            width: Theme.shortcut-field-width;
+            height: Theme.control-height;
             padding-left: 8px;
             padding-right: 8px;
+            cross-axis-alignment: center;
 
             Text {
                 text: root.keys;
@@ -61,78 +54,23 @@ component ShortcutActionRow {
     in property <string> trigger;
     callback changed(string);
 
-    private property <string> display-text: ti.has-focus
-        ? @tr("Press shortcut…")
-        : root.trigger == ""
-        ? @tr("Unassigned")
-        : root.trigger;
-
-    width: 100%;
-    min-height: 26px;
-
-    HorizontalLayout {
-        spacing: 12px;
-        alignment: start;
-        cross-axis-alignment: center;
-
-        Text {
-            width: 220px;
-            text: root.label;
-            color: Theme.fg-primary;
-            font-size: Theme.font-size;
-            vertical-alignment: center;
-            wrap: word-wrap;
-        }
+    SettingsRow {
+        label: root.label;
 
         HorizontalLayout {
+            height: Theme.control-height;
             spacing: 8px;
             alignment: start;
             cross-axis-alignment: center;
 
-            InputBox {
-                width: 150px;
-                height: Theme.control-height-compact;
-                hot: ti.has-focus;
-                hover: capture-touch.has-hover;
-
-                capture-touch := TouchArea {
-                    clicked => {
-                        ti.focus();
-                    }
-
-                    HorizontalLayout {
-                        padding-left: 8px;
-                        padding-right: 8px;
-
-                        ti := TextInput {
-                            text: root.display-text;
-                            color: root.trigger == "" && !ti.has-focus
-                                ? Theme.fg-muted
-                                : Theme.fg-primary;
-                            font-family: Theme.font-family;
-                            font-size: Theme.font-size;
-                            vertical-alignment: center;
-                            accessible-label: root.label;
-                            key-pressed(event) => {
-                                if (event.text == Key.Escape) {
-                                    ti.clear-focus();
-                                    accept
-                                } else if (event.text >= "\u{0010}" && event.text <= "\u{0018}") {
-                                    // Bare modifier key: wait for the actual key.
-                                    reject
-                                } else {
-                                    let raw = (event.modifiers.control ? "Ctrl+" : "")
-                                        + (event.modifiers.alt ? "Alt+" : "")
-                                        + (event.modifiers.shift ? "Shift+" : "")
-                                        + (event.modifiers.meta ? "Meta+" : "")
-                                        + event.text;
-                                    root.changed(raw);
-                                    ti.clear-focus();
-                                    accept
-                                }
-                            }
-                        }
-                    }
+            KeyCaptureField {
+                label: root.label;
+                value: root.trigger;
+                prompt: @tr("Press shortcut…");
+                empty-text: @tr("Unassigned");
+                dim-empty: true;
+                committed(v) => {
+                    root.changed(v);
                 }
             }
 
@@ -272,25 +210,15 @@ export component ShortcutsPage inherits ScrollArea {
         padding-right: 16px;
         padding-top: 8px;
         padding-bottom: 24px;
-        spacing: 6px;
+        spacing: Theme.settings-row-spacing;
         // Pinned to their minimum sizes, like SettingsPage: the ScrollView gives
         // this layout the full visible height, and stretch would spread it into
         // every row.
         alignment: start;
 
-        HorizontalLayout {
-            width: 100%;
-            padding-bottom: 4px;
-            cross-axis-alignment: center;
-
-            Text {
-                text: @tr("Shortcuts");
-                color: Theme.accent-primary;
-                font-size: Theme.font-size-heading;
-                font-weight: 700;
-                letter-spacing: 1px;
-                horizontal-stretch: 1;
-            }
+        SectionHeader {
+            text: @tr("Shortcuts");
+            top-margin: 0px;
 
             copy-button := IconButton {
                 icon: @image-url("icons/copy.svg");
@@ -323,23 +251,22 @@ export component ShortcutsPage inherits ScrollArea {
 
         // ── Clip actions / Format / Window ──────────────────────────────
         VerticalLayout {
-            spacing: 4px;
+            spacing: Theme.settings-row-spacing;
             alignment: start;
             width: 100%;
 
             for binding in SettingsValues.action-shortcuts: VerticalLayout {
-                spacing: 4px;
+                spacing: Theme.settings-row-spacing;
                 width: 100%;
 
                 if binding.action == "clip.toggle-bookmark": SectionHeader {
                     text: @tr("Clip actions");
-                    top-margin: 8px;
                 }
                 if binding.action == "transform.timestamp": SectionHeader {
                     text: @tr("Format");
                 }
                 if binding.action == "window.context-menu": VerticalLayout {
-                    spacing: 4px;
+                    spacing: Theme.settings-row-spacing;
                     width: 100%;
 
                     SectionHeader {
@@ -366,7 +293,7 @@ export component ShortcutsPage inherits ScrollArea {
                 }
 
                 if binding.action == "clip.move-down": VerticalLayout {
-                    spacing: 4px;
+                    spacing: Theme.settings-row-spacing;
                     width: 100%;
 
                     ShortcutFixedRow {
@@ -381,7 +308,7 @@ export component ShortcutsPage inherits ScrollArea {
                 }
 
                 if binding.action == "clip.preview": VerticalLayout {
-                    spacing: 4px;
+                    spacing: Theme.settings-row-spacing;
                     width: 100%;
 
                     DropRow {
@@ -401,7 +328,7 @@ export component ShortcutsPage inherits ScrollArea {
                 }
 
                 if binding.action == "clip.select-all": VerticalLayout {
-                    spacing: 4px;
+                    spacing: Theme.settings-row-spacing;
                     width: 100%;
 
                     ShortcutFixedRow {

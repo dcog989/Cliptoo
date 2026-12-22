@@ -5,6 +5,7 @@ import { SettingsValues } from "SettingsValues.slint";
 import { Theme } from "Theme.slint";
 import {
     SectionHeader,
+    SettingsHelpButton,
     StatRow,
     TextRow,
     ToggleRow,
@@ -60,7 +61,7 @@ export component DatabasePage inherits ScrollArea {
         padding-right: 16px;
         padding-top: 8px;
         padding-bottom: 24px;
-        spacing: 6px;
+        spacing: Theme.settings-row-spacing;
         alignment: start;
 
         SectionHeader {
@@ -145,28 +146,12 @@ export component DatabasePage inherits ScrollArea {
             }
         }
 
-        HorizontalLayout {
-            width: 100%;
-            padding-top: 14px;
-            padding-bottom: 4px;
-            spacing: 8px;
-            cross-axis-alignment: center;
+        SectionHeader {
+            text: @tr("Auto Backup");
 
-            Text {
-                text: @tr("Auto Backup");
-                color: Theme.accent-primary;
-                font-size: Theme.font-size-heading;
-                font-weight: 700;
-                letter-spacing: 1px;
-                horizontal-stretch: 1;
-                horizontal-alignment: left;
-            }
-
-            help-button := NeutralButton {
-                width: Theme.control-height-compact;
-                compact: true;
+            help-button := SettingsHelpButton {
+                glyph: "?";
                 label: @tr("Auto Backup help");
-                display-text: "?";
                 clicked => {
                     root.help-requested();
                 }
@@ -174,7 +159,7 @@ export component DatabasePage inherits ScrollArea {
         }
 
         VerticalLayout {
-            spacing: 10px;
+            spacing: Theme.settings-row-spacing;
             width: 100%;
 
             HorizontalLayout {

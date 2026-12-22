@@ -127,6 +127,13 @@ export global Theme {
     // Vertical gap between stacked rows and text lines in dialogs. Enough air
     // for a 13 px line to read as its own row instead of a paragraph.
     in property <length> row-gap:          12px;
+    // Settings form layout: fixed label column, gap before the control, the
+    // narrow field width shared by shortcut rows, and the vertical gap between
+    // rows and section headers.
+    in property <length> label-column-width: 220px;
+    in property <length> label-column-gap:   12px;
+    in property <length> shortcut-field-width: 150px;
+    in property <length> settings-row-spacing: 10px;
     in property <length> border-radius:    6px;
     // Smaller radii for controls, fields, menu rows and toolbar buttons.
     in property <length> radius-sm:       4px;

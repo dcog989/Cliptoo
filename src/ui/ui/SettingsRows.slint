@@ -1,7 +1,6 @@
 import { Theme } from "Theme.slint";
 import { InputBox } from "InputBox.slint";
 import { FocusButton } from "FocusButton.slint";
-import { NeutralButton } from "NeutralButton.slint";
 import { ScrollArea } from "ScrollArea.slint";
 import {
     FieldValueText,
@@ -84,12 +83,10 @@ export component MultilineRow {
     callback committed(string);
     callback help-requested();
     // Bottom-left anchor of the '?' help button, relative to the row.
-    out property <length> help-anchor-x: label-text.preferred-width + 4px;
-    out property <length> help-anchor-y: root.help-button-size;
-    width: 100%;
+    out property <length> help-anchor-x: row.label-action-anchor-x;
+    out property <length> help-anchor-y: Theme.control-height-compact;
     min-height: Theme.control-height;
 
-    private property <length> help-button-size: Theme.control-height-compact;
     private property <length> editor-height: 96px;
     private property <length> editor-min-height: 72px;
     private property <length> editor-max-height: 360px;
@@ -97,32 +94,14 @@ export component MultilineRow {
     private property <length> resize-start-height: 0px;
     private property <bool> resizing: false;
 
-    HorizontalLayout {
-        width: 100%;
-        spacing: 12px;
-        alignment: LayoutAlignment.stretch;
-        cross-axis-alignment: start;
-
-        HorizontalLayout {
-            width: 220px;
-            spacing: 4px;
-            alignment: start;
-            cross-axis-alignment: center;
-
-            label-text := FieldValueText {
-                text: root.label;
-                vertical-alignment: center;
-            }
-
-            if root.show-help: NeutralButton {
-                width: root.help-button-size;
-                compact: true;
-                label: @tr("Rule help");
-                display-text: "?";
-                clicked => {
-                    root.help-requested();
-                }
-            }
+    row := SettingsRow {
+        label: root.label;
+        tooltip-text: root.tooltip-text;
+        fill: true;
+        label-action-glyph: root.show-help ? "?" : "";
+        label-action-label: @tr("Rule help");
+        label-action-clicked => {
+            root.help-requested();
         }
 
         VerticalLayout {
@@ -209,36 +188,46 @@ export component MultilineRow {
             }
         }
     }
-
-    if root.tooltip-text != "": Tooltip {
-        text: @markdown("\{root.tooltip-text}");
-    }
 }
 
-export component HotkeyRow {
+// Click-and-press key capture shared by the global hotkey row and the
+// per-action shortcut rows.
+export component KeyCaptureField {
     in property <string> label;
-    in-out property <string> value;
-    in property <string> tooltip-text;
+    in property <string> value;
+    in property <string> prompt: "";
+    in property <string> empty-text: "";
+    in property <bool> dim-empty: false;
     callback committed(string);
-    min-height: Theme.control-height;
-    private property <bool> captured: false;
-    private property <string> display-text: (ti.has-focus && !root.captured) ? "Press hotkey…" : root.value;
 
-    SettingsRow {
-        label: root.label;
-        tooltip-text: root.tooltip-text;
+    private property <string> display-text:
+        ti.has-focus ? root.prompt
+        : root.value == "" ? root.empty-text
+        : root.value;
 
-        InputBox {
-            hot: ti.has-focus;
-            hover: hotkey-touch.has-hover;
+    width: Theme.shortcut-field-width;
+    height: Theme.control-height;
+
+    InputBox {
+        width: 100%;
+        height: 100%;
+        hot: ti.has-focus;
+        hover: capture-touch.has-hover;
+
+        capture-touch := TouchArea {
+            clicked => {
+                ti.focus();
+            }
 
             HorizontalLayout {
                 padding-left: 8px;
                 padding-right: 8px;
 
                 ti := TextInput {
-                    text <=> root.display-text;
-                    color: Theme.fg-primary;
+                    text: root.display-text;
+                    color: root.dim-empty && root.value == "" && !ti.has-focus
+                        ? Theme.fg-muted
+                        : Theme.fg-primary;
                     font-family: Theme.font-family;
                     font-size: Theme.font-size;
                     vertical-alignment: center;
@@ -256,13 +245,12 @@ export component HotkeyRow {
                             // letter). Wait for the actual key instead.
                             reject
                         } else {
-                            root.value = (event.modifiers.control ? "Ctrl+" : "")
+                            let raw = (event.modifiers.control ? "Ctrl+" : "")
                                 + (event.modifiers.alt ? "Alt+" : "")
                                 + (event.modifiers.shift ? "Shift+" : "")
                                 + (event.modifiers.meta ? "Meta+" : "")
                                 + event.text;
-                            root.captured = true;
-                            root.committed(root.value);
+                            root.committed(raw);
                             // Release focus so the next key press does not
                             // silently overwrite the hotkey just assigned.
                             ti.clear-focus();
@@ -271,12 +259,28 @@ export component HotkeyRow {
                     }
                 }
             }
+        }
+    }
+}
 
-            hotkey-touch := TouchArea {
-                clicked => {
-                    root.captured = false;
-                    ti.focus();
-                }
+export component HotkeyRow {
+    in property <string> label;
+    in-out property <string> value;
+    in property <string> tooltip-text;
+    callback committed(string);
+    min-height: Theme.control-height;
+
+    SettingsRow {
+        label: root.label;
+        tooltip-text: root.tooltip-text;
+
+        KeyCaptureField {
+            label: root.label;
+            value: root.value;
+            prompt: @tr("Press hotkey…");
+            committed(v) => {
+                root.value = v;
+                root.committed(v);
             }
         }
     }
@@ -469,7 +473,7 @@ export component ToggleRow {
     callback committed(bool);
     callback warning-requested();
     // Position of the '!' warning button relative to the row's top-left.
-    out property <length> warning-offset-x: label-text.preferred-width + 4px;
+    out property <length> warning-offset-x: row.label-action-anchor-x;
     out property <length> warning-offset-y: root.height;
     min-height: Theme.control-height;
 
@@ -478,80 +482,54 @@ export component ToggleRow {
         root.committed(root.value);
     }
 
-    SettingsRow {
+    row := SettingsRow {
         label: root.label;
         tooltip-text: root.tooltip-text;
         fill: true;
-        show-label: false;
-
-        HorizontalLayout {
-            width: 220px;
-            spacing: 4px;
-            alignment: start;
-            cross-axis-alignment: center;
-
-            label-text := FieldValueText {
-                text: root.label;
-                vertical-alignment: center;
-            }
-
-            if root.show-warning: NeutralButton {
-                width: Theme.control-height-compact;
-                compact: true;
-                ghost: true;
-                ghost-color: Theme.warn-base;
-                label: @tr("Text clip backup warning");
-                display-text: "!";
-                clicked => {
-                    root.warning-requested();
-                }
-            }
+        label-action-glyph: root.show-warning ? "!" : "";
+        label-action-label: @tr("Text clip backup warning");
+        label-action-warning: true;
+        label-action-clicked => {
+            root.warning-requested();
         }
 
-        InputBox {
-            horizontal-stretch: 1;
-            bordered: false;
-            // The toggle sits on the page surface; InputBox's default field
-            // fill would leave a grey strip beside it.
-            background: transparent;
+        HorizontalLayout {
+            height: Theme.control-height;
+            cross-axis-alignment: center;
+            padding-left: 4px;
 
-            HorizontalLayout {
-                cross-axis-alignment: center;
-                padding-left: 4px;
+            toggle-button := FocusButton {
+                width: 44px;
+                height: 22px;
+                border-radius: self.height / 2;
+                background: root.value ? Theme.accent-fill : Theme.bg-track;
+                checkable: true;
+                checked: root.value;
+                label: root.label;
+                accessible-role: switch;
+                clicked => {
+                    root.toggle();
+                }
 
-                toggle-button := FocusButton {
-                    width: 44px;
-                    height: 22px;
+                Rectangle {
+                    width: parent.height - 4px;
+                    height: self.width;
                     border-radius: self.height / 2;
-                    background: root.value ? Theme.accent-fill : Theme.bg-track;
-                    checkable: true;
-                    checked: root.value;
-                    label: root.label;
-                    accessible-role: switch;
-                    clicked => {
-                        root.toggle();
-                    }
+                    background: root.value ? Theme.accent-fg : white;
+                    x: root.value ? parent.width - self.width - 2px : 2px;
+                    animate x { duration: Theme.anim-fast; }
 
-                    Rectangle {
-                        width: parent.height - 4px;
-                        height: self.width;
-                        border-radius: self.height / 2;
-                        background: root.value ? Theme.accent-fg : white;
-                        x: root.value ? parent.width - self.width - 2px : 2px;
-                        animate x { duration: Theme.anim-fast; }
-
-                        // Check mark on the knob when the switch is on, so
-                        // the on/off state is not colour-only.
-                        Text {
-                            text: root.value ? "✓" : "";
-                            color: Theme.accent-fill;
-                            font-size: Theme.font-size-sm;
-                            font-weight: 700;
-                            width: 100%;
-                            height: 100%;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
+                    // Check mark on the knob when the switch is on, so
+                    // the on/off state is not colour-only.
+                    Text {
+                        text: root.value ? "✓" : "";
+                        color: Theme.accent-fill;
+                        font-size: Theme.font-size-sm;
+                        font-weight: 700;
+                        width: 100%;
+                        height: 100%;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
                     }
                 }
             }

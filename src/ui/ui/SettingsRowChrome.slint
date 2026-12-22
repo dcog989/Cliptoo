@@ -1,5 +1,6 @@
 import { Theme } from "Theme.slint";
 import { FocusButton } from "FocusButton.slint";
+import { NeutralButton } from "NeutralButton.slint";
 
 // Shared body text for settings values and rows.
 export component FieldValueText inherits Text {
@@ -7,19 +8,36 @@ export component FieldValueText inherits Text {
     font-size: Theme.font-size;
 }
 
-// Fixed-width label column used by settings rows and read-only stat rows.
+// Label text for settings rows, read-only stat rows and shortcut rows. The
+// caller supplies its width from the shared label-column token.
 export component SettingsRowLabel inherits FieldValueText {
     in property <string> label;
 
-    width: 220px;
     text: root.label;
     vertical-alignment: center;
+    wrap: word-wrap;
+}
+
+// Small square help/warning action used beside settings labels and in section
+// headers. Warning uses the amber text colour.
+export component SettingsHelpButton inherits NeutralButton {
+    in property <string> glyph: "?";
+    in property <bool> warning: false;
+
+    compact: true;
+    width: Theme.control-height-compact;
+    padding-horizontal: 0px;
+    outlined: true;
+    display-text: root.glyph;
+    text-color: root.warning ? Theme.warn-base : Theme.fg-primary;
 }
 
 // Row scaffolding shared by every settings row: fixed-width label column +
 // the caller's cells, normally a single `InputBox`. `fill` lets the field take
 // the row's remaining width; otherwise cells keep their preferred size, so a
-// row can also place a trailing action after the field.
+// row can also place a trailing action after the field. Rows that need an
+// inline help/warning action pass it through the label-action properties so it
+// stays right-aligned in the label column.
 export component SettingsRow {
     in property <string> label;
     in property <string> tooltip-text;
@@ -27,6 +45,13 @@ export component SettingsRow {
     in property <bool> show-label: true;
     // Extra left inset for the label only, without moving the field.
     in property <length> label-indent: 0px;
+    in property <string> label-action-glyph: "";
+    in property <string> label-action-label: "";
+    in property <bool> label-action-warning: false;
+    callback label-action-clicked();
+    // Right-aligned action in the label column; anchor for its popup.
+    out property <length> label-action-anchor-x:
+        Theme.label-column-width - Theme.control-height-compact;
 
     // No fixed height: every row's InputBox is 28px, and letting the row follow
     // its content keeps wrapper rows and direct SettingsRow rows the same height.
@@ -40,7 +65,7 @@ export component SettingsRow {
     min-height: Theme.control-height;
 
     HorizontalLayout {
-        spacing: 12px;
+        spacing: Theme.label-column-gap;
         // Stretch alignment lets a `fill` field consume the remaining row
         // width (via horizontal-stretch); `start` pins hugging cells to their
         // preferred size. A single fixed alignment can't serve both.
@@ -50,12 +75,28 @@ export component SettingsRow {
         cross-axis-alignment: start;
 
         if root.show-label: HorizontalLayout {
-            width: 220px;
+            width: Theme.label-column-width;
+            height: Theme.control-height;
             padding-left: root.label-indent;
+            spacing: 4px;
+            alignment: start;
+            cross-axis-alignment: center;
 
             SettingsRowLabel {
                 label: root.label;
-                width: 220px - root.label-indent;
+                width: Theme.label-column-width - root.label-indent
+                    - (root.label-action-glyph != ""
+                    ? Theme.control-height-compact + 4px
+                    : 0px);
+            }
+
+            if root.label-action-glyph != "": SettingsHelpButton {
+                glyph: root.label-action-glyph;
+                label: root.label-action-label;
+                warning: root.label-action-warning;
+                clicked => {
+                    root.label-action-clicked();
+                }
             }
         }
 
@@ -82,6 +123,7 @@ export component SettingsGroup {
 
         SettingsRowLabel {
             label: root.label;
+            width: Theme.label-column-width;
         }
 
         @children
@@ -102,11 +144,12 @@ export component StatRow {
     height: Theme.font-size + 4px;
 
     HorizontalLayout {
-        spacing: 12px;
+        spacing: Theme.label-column-gap;
         alignment: start;
 
         SettingsRowLabel {
             label: root.label;
+            width: Theme.label-column-width;
         }
 
         FieldValueText {
@@ -117,16 +160,19 @@ export component StatRow {
     }
 }
 
-// Uppercase category heading that labels a group of options.
+// Uppercase category heading that labels a group of options. Optional children
+// are trailing actions (e.g. a help button or copy icon).
 export component SectionHeader {
     in property <string> text;
     in property <length> top-margin: 14px;
 
     width: 100%;
 
-    VerticalLayout {
+    HorizontalLayout {
         padding-top: root.top-margin;
         padding-bottom: 4px;
+        spacing: 8px;
+        cross-axis-alignment: center;
 
         Text {
             text: root.text;
@@ -134,8 +180,12 @@ export component SectionHeader {
             font-size: Theme.font-size-heading;
             font-weight: 700;
             letter-spacing: 1px;
+            horizontal-stretch: 1;
             horizontal-alignment: left;
+            vertical-alignment: center;
         }
+
+        @children
     }
 }
 
