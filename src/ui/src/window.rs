@@ -2,9 +2,9 @@ use slint::ComponentHandle;
 use std::path::Path;
 use std::time::Duration;
 
-/// Gap between unmapping and re-mapping in [`summon_window`], so the
-/// compositor processes the unmap and treats the window as newly mapped.
-const SUMMON_REMAP_DELAY: Duration = Duration::from_millis(50);
+/// Gap between unmapping and re-mapping a summoned window, so the compositor
+/// processes the unmap and treats the window as newly mapped.
+pub(crate) const SUMMON_REMAP_DELAY: Duration = Duration::from_millis(50);
 
 /// Delay before raising a child window that was opened from a closing popup,
 /// so the popup has time to recede before activation.
@@ -118,9 +118,10 @@ pub fn minimize_for_paste(ui: &crate::AppWindow) {
 /// merely un-iconified (verified from the Qt Wayland log: every re-map comes
 /// back `WindowActive`).
 pub fn summon_window(ui: &crate::AppWindow) {
-    // Re-mapping main would drop Settings' transient parent and put main above
-    // it; leave the modal Settings window on top instead.
+    // Settings is modal to main: bring Settings forward instead of re-mapping
+    // main, which would drop Settings' transient parent and put main above it.
     if ui.get_settings_open() {
+        ui.invoke_summon_settings();
         return;
     }
     if ComponentHandle::window(ui).is_visible() {

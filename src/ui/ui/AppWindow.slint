@@ -69,6 +69,7 @@ export component AppWindow inherits Window {
     // ── Child-window callbacks ────────────────────────────────
     callback open-settings();
     callback open-about();
+    callback summon-settings();       // bring the open modal Settings window forward
     // Phase-5 callbacks
     callback transform-clip(int, string);       // id, transform key
     callback send-to-clip(int, int);            // id, app index

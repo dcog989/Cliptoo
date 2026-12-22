@@ -332,6 +332,25 @@ fn present_settings(
     win.invoke_reset_focus();
 }
 
+/// Bring an already-open Settings window forward from any state: re-map it so
+/// the compositor grants activation, then re-attach its transient parent to
+/// main (show() can recreate the Qt window and drop it).
+fn summon_settings(win: &crate::SettingsWindow, main_ui: &crate::AppWindow) {
+    if ComponentHandle::window(win).is_visible() {
+        let _ = ComponentHandle::hide(win);
+    }
+    let win = win.as_weak();
+    let main = main_ui.as_weak();
+    slint::Timer::single_shot(crate::window::SUMMON_REMAP_DELAY, move || {
+        if let (Some(win), Some(main)) = (win.upgrade(), main.upgrade()) {
+            // Settings may have closed during the unmap gap.
+            if main.get_settings_open() && win.show().is_ok() {
+                crate::drag::lock_settings_above(&win, &main);
+            }
+        }
+    });
+}
+
 /// Show the current hotkey registration state and follow later changes, so a
 /// failed bind reaches the Settings window instead of only the log.
 fn setup_hotkey_status(
@@ -403,6 +422,8 @@ pub fn register_settings(
 ) {
     let weak_ui = ui.as_weak();
     let slot = slot.clone();
+    let summon_ui = ui.as_weak();
+    let summon_slot = slot.clone();
     ui.on_open_settings(move || {
         let Some(ui) = weak_ui.upgrade() else {
             return;
@@ -424,6 +445,15 @@ pub fn register_settings(
             )
         });
         present_settings(&win, &ui, &settings);
+    });
+    ui.on_summon_settings(move || {
+        let Some(ui) = summon_ui.upgrade() else {
+            return;
+        };
+        let Some(win) = summon_slot.get() else {
+            return;
+        };
+        summon_settings(&win, &ui);
     });
 }
 
