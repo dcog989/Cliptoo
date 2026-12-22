@@ -117,7 +117,6 @@ export component MultilineRow {
             if root.show-help: NeutralButton {
                 width: root.help-button-size;
                 height: root.help-button-size;
-                font-size: Theme.font-size - 2px;
                 label: @tr("Rule help");
                 display-text: "?";
                 clicked => {
@@ -205,7 +204,7 @@ export component MultilineRow {
             if root.error != "": Text {
                 text: root.error;
                 color: Theme.danger-fg;
-                font-size: Theme.font-size - 1px;
+                font-size: Theme.font-size-sm;
                 wrap: word-wrap;
             }
         }
@@ -444,7 +443,7 @@ export component CheckItem inherits FocusButton {
                 visible: root.value;
                 text: "✓";
                 color: Theme.accent-fg;
-                font-size: 12px;
+                font-size: Theme.font-size-sm;
                 font-weight: 700;
                 width: 100%;
                 height: 100%;
@@ -504,7 +503,6 @@ export component ToggleRow {
             if root.show-warning: NeutralButton {
                 width: 22px;
                 height: 22px;
-                font-size: Theme.font-size - 2px;
                 ghost: true;
                 ghost-color: Theme.warn-base;
                 label: @tr("Text clip backup warning");
@@ -555,7 +553,7 @@ export component ToggleRow {
                         Text {
                             text: root.value ? "✓" : "";
                             color: Theme.accent-fill;
-                            font-size: 12px;
+                            font-size: Theme.font-size-sm;
                             font-weight: 700;
                             width: 100%;
                             height: 100%;

@@ -193,9 +193,9 @@ export component AboutWindow inherits Window {
 
                 Text {
                     text: "Cliptoo";
-                    font-family: "DejaVu Sans Mono";
+                    font-family: Theme.mono-font-family;
                     color: Theme.fg-primary;
-                    font-size: 28px;
+                    font-size: Theme.font-size-display;
                     font-weight: 700;
                     horizontal-alignment: center;
                 }
@@ -213,10 +213,10 @@ export component AboutWindow inherits Window {
             // Mono family with a real italic face: Slint 1.19's Qt backend
             // renders synthesized italics illegibly, and Noto Sans Mono has
             // no italic face.
-            font-family: "DejaVu Sans Mono";
+            font-family: Theme.mono-font-family;
                 font-italic: true;
                 color: Theme.brand-gold;
-                font-size: 18px;
+                font-size: Theme.font-size-title;
                 horizontal-alignment: center;
             }
 
@@ -365,7 +365,7 @@ export component AboutWindow inherits Window {
             Text {
                 text: @tr("Cliptoo © since 2025. GPL-3.0 License.");
                 color: Theme.fg-muted;
-                font-size: Theme.font-size - 2px;
+                font-size: Theme.font-size-sm;
                 horizontal-alignment: center;
             }
         }

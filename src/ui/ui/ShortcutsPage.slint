@@ -144,7 +144,6 @@ component ShortcutActionRow {
                     visible: root.trigger != "";
                     width: 100%;
                     height: 100%;
-                    font-size: Theme.font-size - 2px;
                     label: @tr("Clear");
                     clicked => {
                         root.changed("");
@@ -293,7 +292,7 @@ export component ShortcutsPage inherits ScrollArea {
             Text {
                 text: @tr("Shortcuts");
                 color: Theme.accent-primary;
-                font-size: Theme.font-size + 2px;
+                font-size: Theme.font-size-heading;
                 font-weight: 700;
                 letter-spacing: 1px;
                 horizontal-stretch: 1;

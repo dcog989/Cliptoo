@@ -156,7 +156,7 @@ export component DatabasePage inherits ScrollArea {
             Text {
                 text: @tr("Auto Backup");
                 color: Theme.accent-primary;
-                font-size: Theme.font-size + 2px;
+                font-size: Theme.font-size-heading;
                 font-weight: 700;
                 letter-spacing: 1px;
                 horizontal-stretch: 1;
@@ -166,7 +166,6 @@ export component DatabasePage inherits ScrollArea {
             help-button := NeutralButton {
                 width: 22px;
                 height: 22px;
-                font-size: Theme.font-size - 2px;
                 label: @tr("Auto Backup help");
                 display-text: "?";
                 clicked => {
@@ -225,7 +224,7 @@ export component DatabasePage inherits ScrollArea {
             if SettingsValues.s-bookmark-backup-failed: Text {
                 text: @tr("The last backup failed. Check that the backup folder exists and is writable.");
                 color: Theme.warn-base;
-                font-size: Theme.font-size - 1px;
+                font-size: Theme.font-size-sm;
                 wrap: word-wrap;
                 horizontal-stretch: 1;
                 horizontal-alignment: left;

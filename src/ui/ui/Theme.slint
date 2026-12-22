@@ -99,16 +99,24 @@ export global Theme {
     // Content font for the clip list, preview text, and text fields. Defaults
     // to system monospace; an empty settings value resolves to monospace in Rust.
     in property <string> font-family:      "monospace";
-    // Base UI font size, fixed at the theme default. The user-facing "font size"
-    // setting drives clip-list-font-size and preview-font-size below, not this.
+    // Monospace family with a real italic face, used for code-like help keys
+    // and the About wordmark (Slint 1.19's Qt backend renders synthesized
+    // italics illegibly, and Noto Sans Mono has no italic face).
+    in property <string> mono-font-family: "DejaVu Sans Mono";
+    // Base UI font size follows the system UI (Plasma). The user-facing
+    // "Font size" setting drives content-font-size below, not this.
     in property <length> font-size:        13px;
-    in property <length> clip-list-font-size: 13px;
+    // UI type scale derived from the system UI font size.
+    in property <length> font-size-sm:      max(10px, font-size - 1px);
+    in property <length> font-size-heading: font-size + 2px;
+    in property <length> font-size-title:   font-size + 5px;
+    in property <length> font-size-display: font-size * 2 + 2px;
+    // Content size shared by the clip list, preview text, and Preview editor.
+    in property <length> content-font-size: 13px;
     // When true, clip-list body text and filter-grid icons are tinted by clip
     // type. Plain text keeps the base list colour. `ClipTypeMap.color-for`
     // holds the mapping.
     in property <bool> color-code-clip-types: false;
-    in property <length> preview-font-size: 13px;
-    in property <length> preview-font-size-small: preview-font-size - 1px;
     // Max box (px) for image previews; drives the on-disk preview generation size.
     in property <length> preview-size: 300px;
 
@@ -129,6 +137,9 @@ export global Theme {
     in property <length> control-height:        28px;
     in property <length> control-height-compact: 26px;
     in property <length> control-height-large:  32px;
+    // Size of the −/+ and ‹/› glyphs inside the compact stepper controls,
+    // derived from the control height so the glyph fits the button.
+    in property <length> glyph-size: max(font-size, control-height-compact - 4px);
     // Width of the frameless-window resize edge hit areas; shared so the
     // scrollbar can stay clear of the right-edge handle.
     in property <length> resize-handle-width: 5px;

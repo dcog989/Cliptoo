@@ -36,7 +36,7 @@ component HelpItemRow {
             width: 170px;
             text: root.keys;
             color: Theme.accent-primary;
-            font-family: "monospace";
+            font-family: Theme.mono-font-family;
         }
 
         SelectableText {
@@ -52,7 +52,7 @@ component HelpHeading {
     SelectableText {
         text: root.text;
         color: Theme.accent-primary;
-        font-size: Theme.font-size + 1px;
+        font-size: Theme.font-size-heading;
         font-weight: 700;
     }
 }
@@ -241,7 +241,7 @@ export component ClipRulesHelp {
 
                         SelectableText {
                             text: @tr("Clip rule help");
-                            font-size: Theme.font-size + 4px;
+                            font-size: Theme.font-size-title;
                             font-weight: 700;
                             horizontal-stretch: 1;
                         }

@@ -140,8 +140,7 @@ pub(super) fn setup_setting_commit(
                         let padding = s.clip_item_padding.clone();
                         s.font_size = v;
                         apply_theme_to_windows(&settings_ui, &sw, |t| {
-                            t.set_clip_list_font_size(v as f32);
-                            t.set_preview_font_size(v as f32);
+                            t.set_content_font_size(v as f32);
                             // Rows must grow with the text or the larger font
                             // is clipped by the fixed padding mode.
                             t.set_row_height(

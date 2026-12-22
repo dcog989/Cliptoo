@@ -7,7 +7,7 @@ import { ScrollArea } from "ScrollArea.slint";
 // size, alignment, wrapping or overflow.
 component PreviewText inherits Text {
     font-family: Theme.font-family;
-    font-size: Theme.preview-font-size;
+    font-size: Theme.content-font-size;
     color: Theme.fg-primary;
 }
 
@@ -112,7 +112,6 @@ export component PreviewContent inherits Rectangle {
                 PreviewText {
                     text: root.preview-text;
                     color: Theme.accent-primary;
-                    font-size: Theme.preview-font-size-small;
                     overflow: elide;
                 }
             }
@@ -139,7 +138,6 @@ export component PreviewContent inherits Rectangle {
                 PreviewText {
                     text: root.preview-file-info;
                     color: Theme.fg-secondary;
-                    font-size: Theme.preview-font-size-small;
                 }
             }
 

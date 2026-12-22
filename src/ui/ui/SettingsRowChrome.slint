@@ -131,7 +131,7 @@ export component SectionHeader {
         Text {
             text: root.text;
             color: Theme.accent-primary;
-            font-size: Theme.font-size + 2px;
+            font-size: Theme.font-size-heading;
             font-weight: 700;
             letter-spacing: 1px;
             horizontal-alignment: left;
@@ -174,7 +174,7 @@ export component StepperButton inherits FocusButton {
     Text {
         text: root.text;
         color: Theme.fg-primary;
-        font-size: 22px;
+        font-size: Theme.glyph-size;
         horizontal-alignment: center;
         vertical-alignment: center;
         width: parent.width;

@@ -248,7 +248,7 @@ export component ClipItem {
                         Text {
                             text: "\{root.row-index + 1}";
                             color: Theme.accent-fg;
-                            font-size: 11px;
+                            font-size: Theme.font-size-sm;
                             horizontal-alignment: center;
                             vertical-alignment: center;
                         }
@@ -372,7 +372,7 @@ export component ClipItem {
                     horizontal-alignment: left;
                     vertical-alignment: center;
                     color: clip-data.is-deadhead ? Theme.fg-muted : root.body-color;
-                    font-size: Theme.clip-list-font-size;
+                    font-size: Theme.content-font-size;
                 }
 
                 // Strikethrough overlay for deadhead file clips
@@ -412,7 +412,7 @@ export component ClipItem {
                             vertical-alignment: center;
                             color: span.is-highlight ? Theme.match-highlight : root.body-color;
                             font-weight: span.is-highlight ? 700 : 400;
-                            font-size: Theme.clip-list-font-size;
+                            font-size: Theme.content-font-size;
                         }
                     }
                 }

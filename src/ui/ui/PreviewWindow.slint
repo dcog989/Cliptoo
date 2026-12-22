@@ -208,7 +208,7 @@ export component PreviewWindow inherits Window {
                                     text <=> root.edit-content;
                                     font-family: Theme.font-family;
                                     color: Theme.fg-primary;
-                                    font-size: Theme.font-size;
+                                    font-size: Theme.content-font-size;
                                     single-line: false;
                                     wrap: word-wrap;
                                     page-height: edit-scroll.visible-height;
@@ -237,7 +237,7 @@ export component PreviewWindow inherits Window {
                                     text: root.edit-content;
                                     color: Theme.fg-primary;
                                     font-family: Theme.font-family;
-                                    font-size: Theme.font-size;
+                                    font-size: Theme.content-font-size;
                                     wrap: no-wrap;
                                 }
                             }
@@ -262,7 +262,7 @@ export component PreviewWindow inherits Window {
                         if root.preview-file-path != "": Text {
                             text: root.preview-file-path;
                             color: Theme.fg-secondary;
-                            font-size: Theme.font-size - 1px;
+                            font-size: Theme.font-size-sm;
                             overflow: elide;
                         }
 
@@ -272,7 +272,7 @@ export component PreviewWindow inherits Window {
                         Text {
                             text: root.preview-file-info;
                             color: Theme.fg-muted;
-                            font-size: Theme.font-size - 1px;
+                            font-size: Theme.font-size-sm;
                             height: Theme.font-size + 4px;
                             vertical-alignment: center;
                             overflow: elide;
@@ -282,7 +282,7 @@ export component PreviewWindow inherits Window {
                     if !root.hides-preview-meta: Text {
                         text: root.meta-info;
                         color: Theme.fg-muted;
-                        font-size: Theme.font-size - 1px;
+                        font-size: Theme.font-size-sm;
                         vertical-alignment: center;
                         horizontal-stretch: root.preview-mode ? 1 : 0;
                         overflow: elide;
@@ -345,7 +345,6 @@ export component PreviewWindow inherits Window {
 
                     NeutralButton {
                         width: 80px;
-                        font-size: Theme.font-size - 1px;
                         label: @tr("Preview");
                         primary: root.preview-mode;
                         clicked => {
@@ -357,7 +356,6 @@ export component PreviewWindow inherits Window {
 
                     NeutralButton {
                         width: 80px;
-                        font-size: Theme.font-size - 1px;
                         label: @tr("Edit");
                         primary: !root.preview-mode;
                         clicked => {
@@ -373,7 +371,6 @@ export component PreviewWindow inherits Window {
                         width: Theme.control-height;
                         label: @tr("Toggle code preview");
                         display-text: root.editing ? "</>" : "✎";
-                        font-size: Theme.font-size - 1px;
                         primary: root.editing;
                         clicked => {
                             root.toggle-mode();
@@ -388,7 +385,6 @@ export component PreviewWindow inherits Window {
                 // Edit switch are still unsaved).
                 if root.preview-mode: NeutralButton {
                         width: 80px;
-                        font-size: Theme.font-size - 1px;
                         label: root.confirm-cancel ? @tr("Discard") : @tr("Close");
                         display-text: root.confirm-cancel ? @tr("Discard?") : "";
                         danger: root.confirm-cancel;
@@ -402,7 +398,6 @@ export component PreviewWindow inherits Window {
                 // the second actually closes.
                 if !root.preview-mode: NeutralButton {
                         width: 80px;
-                        font-size: Theme.font-size - 1px;
                         label: root.confirm-cancel ? @tr("Discard") : @tr("Cancel");
                         display-text: root.confirm-cancel ? @tr("Discard?") : "";
                         danger: root.confirm-cancel;
@@ -414,7 +409,6 @@ export component PreviewWindow inherits Window {
                     // Save
                 if !root.preview-mode: NeutralButton {
                         width: 80px;
-                        font-size: Theme.font-size - 1px;
                         primary: true;
                         label: @tr("Save");
                         clicked => {

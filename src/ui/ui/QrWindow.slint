@@ -15,7 +15,6 @@ export struct QrResult {
 component QrButton inherits NeutralButton {
     height: Theme.control-height-compact;
     width: 56px;
-    font-size: Theme.font-size - 2px;
 }
 
 export component QrWindow inherits Window {
@@ -60,7 +59,7 @@ export component QrWindow inherits Window {
                     ? @tr("1 QR code decoded")
                     : @tr("{} QR codes decoded", root.codes.length);
                 color: Theme.fg-secondary;
-                font-size: Theme.font-size - 1px;
+                font-size: Theme.font-size-sm;
             }
 
             qr-scroll := ScrollArea {
@@ -84,7 +83,7 @@ export component QrWindow inherits Window {
                                 Text {
                                     text: root.kind-label(code.kind);
                                     color: Theme.fg-muted;
-                                    font-size: Theme.font-size - 1px;
+                                    font-size: Theme.font-size-sm;
                                     vertical-alignment: center;
                                     horizontal-stretch: 1;
                                 }
