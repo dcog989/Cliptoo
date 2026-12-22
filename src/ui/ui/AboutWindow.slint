@@ -21,8 +21,6 @@ component LinkText inherits FocusButton {
 
     vertical-stretch: 0;
     horizontal-stretch: 0;
-    border-width: self.focused ? 1px : 0px;
-    border-color: Theme.accent-primary;
     label: root.name != "" ? root.name : root.text;
 
     value-text := Text {
@@ -113,8 +111,8 @@ component AboutButton inherits NeutralButton {
     in property <string> reserve-text: "";
     in property <string> tip;
 
-    height: Theme.control-height-compact;
-    width: max(root.label-width, reserve-label.preferred-width) + 24px;
+    compact: true;
+    width: max(root.label-width, reserve-label.preferred-width) + root.padding-horizontal * 2;
     label: root.text;
 
     // Never drawn; only its text width feeds the button width above. Opacity

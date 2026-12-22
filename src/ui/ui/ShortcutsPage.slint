@@ -136,18 +136,12 @@ component ShortcutActionRow {
                 }
             }
 
-            Rectangle {
-                width: 56px;
-                height: Theme.control-height-compact;
-
-                NeutralButton {
-                    visible: root.trigger != "";
-                    width: 100%;
-                    height: 100%;
-                    label: @tr("Clear");
-                    clicked => {
-                        root.changed("");
-                    }
+            NeutralButton {
+                visible: root.trigger != "";
+                compact: true;
+                label: @tr("Clear");
+                clicked => {
+                    root.changed("");
                 }
             }
         }

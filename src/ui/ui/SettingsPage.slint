@@ -29,6 +29,9 @@ component PickerButton inherits FocusButton {
     in property <color> focus-color: Theme.accent-primary;
 
     height: Theme.control-height;
+    // InputBox owns the field surface and focus ring.
+    border-width: 0px;
+    background: transparent;
 
     InputBox {
         hot: root.focused;
@@ -274,7 +277,6 @@ export component SettingsPage inherits ScrollArea {
 
                 clear-button := NeutralButton {
                     visible: SettingsValues.s-accent-custom;
-                    width: self.label-width + 12px;
                     label: @tr("Clear");
                     danger: true;
                     clicked => {

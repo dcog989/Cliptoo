@@ -258,7 +258,6 @@ export component Toolbar {
 
             // ── Filter icon [4] ────────────────────────────────────
             filter-button := IconButton {
-                hover-feedback: false;
                 icon: ClipTypeMap.icon-for(root.active-filter);
                 active: root.active-filter != "all";
                 label: root.filter-tooltip;
@@ -273,7 +272,6 @@ export component Toolbar {
 
             // ── Settings [5] ───────────────────────────────────────
             settings-button := IconButton {
-                hover-feedback: false;
                 icon: @image-url("icons/settings.svg");
                 label: @tr("Settings");
                 clicked => {

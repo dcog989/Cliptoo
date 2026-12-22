@@ -89,7 +89,7 @@ export component MultilineRow {
     width: 100%;
     min-height: Theme.control-height;
 
-    private property <length> help-button-size: 22px;
+    private property <length> help-button-size: Theme.control-height-compact;
     private property <length> editor-height: 96px;
     private property <length> editor-min-height: 72px;
     private property <length> editor-max-height: 360px;
@@ -116,7 +116,7 @@ export component MultilineRow {
 
             if root.show-help: NeutralButton {
                 width: root.help-button-size;
-                height: root.help-button-size;
+                compact: true;
                 label: @tr("Rule help");
                 display-text: "?";
                 clicked => {
@@ -410,12 +410,7 @@ export component CheckItem inherits FocusButton {
     checked: root.value;
     accessible-role: checkbox;
     min-height: 24px;
-
-    background: root.hovered ? Theme.bg-row-hover : transparent;
     border-radius: Theme.radius-sm;
-    border-width: root.focused ? 1px : 0px;
-    border-color: Theme.accent-primary;
-    animate background { duration: Theme.anim-fast; }
 
     HorizontalLayout {
         padding-left: 6px;
@@ -501,8 +496,8 @@ export component ToggleRow {
             }
 
             if root.show-warning: NeutralButton {
-                width: 22px;
-                height: 22px;
+                width: Theme.control-height-compact;
+                compact: true;
                 ghost: true;
                 ghost-color: Theme.warn-base;
                 label: @tr("Text clip backup warning");
@@ -527,11 +522,8 @@ export component ToggleRow {
                 toggle-button := FocusButton {
                     width: 44px;
                     height: 22px;
-                    border-radius: 11px;
-                    border-width: self.focused ? 1px : 0px;
-                    border-color: Theme.accent-primary;
+                    border-radius: self.height / 2;
                     background: root.value ? Theme.accent-fill : Theme.bg-track;
-                    animate background { duration: Theme.anim-fast; }
                     checkable: true;
                     checked: root.value;
                     label: root.label;
@@ -541,11 +533,11 @@ export component ToggleRow {
                     }
 
                     Rectangle {
-                        width: 18px;
-                        height: 18px;
-                        border-radius: 9px;
+                        width: parent.height - 4px;
+                        height: self.width;
+                        border-radius: self.height / 2;
                         background: root.value ? Theme.accent-fg : white;
-                        x: root.value ? 24px : 2px;
+                        x: root.value ? parent.width - self.width - 2px : 2px;
                         animate x { duration: Theme.anim-fast; }
 
                         // Check mark on the knob when the switch is on, so

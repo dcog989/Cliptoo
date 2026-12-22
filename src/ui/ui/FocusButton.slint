@@ -1,10 +1,12 @@
 // FocusButton.slint — shared focusable button surface.
 //
-// Owns the FocusScope, pointer/keyboard activation, accessible button role and
-// focus transfer. Callers provide visuals and handle `clicked`; `focused`
-// (keyboard-only) and `hovered` drive their border/background states. A
-// pointer press still takes focus so any active input blurs, but never draws
-// the focus ring.
+// Owns the FocusScope, pointer/keyboard activation, accessible button role,
+// focus transfer, and the default hover surface/focus ring. Callers provide
+// role-specific visuals only where they differ. `focused` (keyboard-only) and
+// `hovered` are the shared state inputs. A pointer press still takes focus so
+// any active input blurs, but never draws the focus ring.
+import { Theme } from "Theme.slint";
+
 export component FocusButton inherits Rectangle {
     in property <string> label: "";
     in property <string> description: "";
@@ -17,6 +19,14 @@ export component FocusButton inherits Rectangle {
     // True while focus came from a pointer press. Tab focus clears it;
     // pointer down sets it even when the button already had keyboard focus.
     private property <bool> pointer-focus: false;
+
+    // Shared button chrome. Subclasses override only the roles that differ.
+    border-radius: Theme.radius-md;
+    border-width: root.focused ? 1px : 0px;
+    border-color: Theme.accent-primary;
+    background: root.hovered ? Theme.bg-row-hover : transparent;
+    animate background { duration: Theme.anim-fast; }
+    animate border-color { duration: Theme.anim-fast; }
 
     accessible-role: button;
     accessible-label: root.label;
@@ -52,7 +62,7 @@ export component FocusButton inherits Rectangle {
             }
         }
         key-pressed(e) => {
-            if (e.text == Key.Return || e.text == " ") {
+            if (e.text == Key.Return || e.text == Key.Space) {
                 root.pointer-focus = false;
                 root.clicked();
                 accept

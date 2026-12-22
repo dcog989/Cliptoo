@@ -6,7 +6,10 @@ import { Theme } from "Theme.slint";
 import { FocusButton } from "FocusButton.slint";
 
 export component NeutralButton inherits FocusButton {
-    in property <length> font-size: Theme.font-size;
+    // Compact control height for dense rows and popups.
+    in property <bool> compact: false;
+    // Horizontal padding around the label; drives the content-based width.
+    in property <length> padding-horizontal: 12px;
     in property <bool> danger: false;
     in property <bool> confirming: false;
     // Primary action: filled with the accent and its contrast foreground.
@@ -33,9 +36,10 @@ export component NeutralButton inherits FocusButton {
         : Theme.fg-primary;
     out property <length> label-width: label-text.preferred-width;
 
-    height: Theme.control-height;
+    height: root.compact ? Theme.control-height-compact : Theme.control-height;
+    width: root.label-width + root.padding-horizontal * 2;
     border-radius: Theme.border-radius;
-    border-width: root.ghost && root.focused ? 2px : 1px;
+    border-width: 1px;
     border-color: root.focused
         ? (root.primary ? Theme.fg-primary : root.ghost ? root.ghost-color : Theme.accent-primary)
         : root.confirming
@@ -54,17 +58,15 @@ export component NeutralButton inherits FocusButton {
         : root.primary
         ? Theme.accent-fill
         : root.ghost
-        ? transparent
+        ? (root.hovered || root.focused ? Theme.bg-row-hover : transparent)
         : root.hovered || root.focused
         ? Theme.bg-row-hover
         : Theme.bg-input;
-    animate background { duration: Theme.anim-fast; }
-    animate border-color { duration: Theme.anim-fast; }
 
     label-text := Text {
         text: root.display-text != "" ? root.display-text : root.label;
         color: root.text-color;
-        font-size: root.font-size;
+        font-size: Theme.font-size;
         font-weight: root.font-weight;
         width: 100%;
         height: 100%;

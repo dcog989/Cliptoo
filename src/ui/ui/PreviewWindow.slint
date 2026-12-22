@@ -344,7 +344,6 @@ export component PreviewWindow inherits Window {
                     spacing: 8px;
 
                     NeutralButton {
-                        width: 80px;
                         label: @tr("Preview");
                         primary: root.preview-mode;
                         clicked => {
@@ -355,7 +354,6 @@ export component PreviewWindow inherits Window {
                     }
 
                     NeutralButton {
-                        width: 80px;
                         label: @tr("Edit");
                         primary: !root.preview-mode;
                         clicked => {
@@ -368,7 +366,6 @@ export component PreviewWindow inherits Window {
                     // Toggle between highlighted view and edit mode
                 if !root.preview-mode
                         && (root.clip-type == "code_snippet" || root.clip-type == "file_dev"): NeutralButton {
-                        width: Theme.control-height;
                         label: @tr("Toggle code preview");
                         display-text: root.editing ? "</>" : "✎";
                         primary: root.editing;
@@ -384,7 +381,6 @@ export component PreviewWindow inherits Window {
                     // Preview mode: close (two-step when edits from an earlier
                 // Edit switch are still unsaved).
                 if root.preview-mode: NeutralButton {
-                        width: 80px;
                         label: root.confirm-cancel ? @tr("Discard") : @tr("Close");
                         display-text: root.confirm-cancel ? @tr("Discard?") : "";
                         danger: root.confirm-cancel;
@@ -397,7 +393,6 @@ export component PreviewWindow inherits Window {
                 // re-arms the button as "Discard?" so edits are not lost silently,
                 // the second actually closes.
                 if !root.preview-mode: NeutralButton {
-                        width: 80px;
                         label: root.confirm-cancel ? @tr("Discard") : @tr("Cancel");
                         display-text: root.confirm-cancel ? @tr("Discard?") : "";
                         danger: root.confirm-cancel;
@@ -408,7 +403,6 @@ export component PreviewWindow inherits Window {
 
                     // Save
                 if !root.preview-mode: NeutralButton {
-                        width: 80px;
                         primary: true;
                         label: @tr("Save");
                         clicked => {

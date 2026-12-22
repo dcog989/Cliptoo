@@ -13,8 +13,7 @@ export struct QrResult {
 }
 
 component QrButton inherits NeutralButton {
-    height: Theme.control-height-compact;
-    width: 56px;
+    compact: true;
 }
 
 export component QrWindow inherits Window {
@@ -119,7 +118,6 @@ export component QrWindow inherits Window {
 
                 QrButton {
                     label: @tr("Close");
-                    width: 80px;
                     clicked => {
                         root.closing();
                         root.hide();

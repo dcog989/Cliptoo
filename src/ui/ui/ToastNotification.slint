@@ -121,8 +121,7 @@ export component ToastNotification {
             // Single action (Undo). A toast with an action stays for its full
             // display-duration so the action is usable.
             if root.action-label != "": NeutralButton {
-                width: self.label-width + 12px;
-                height: 24px;
+                compact: true;
                 border-radius: Theme.radius-sm;
                 ghost: true;
                 ghost-color: root.text-color;
@@ -136,12 +135,11 @@ export component ToastNotification {
 
             // Errors never auto-dismiss, so give them an explicit close path.
             if root.severity == "error" && root.action-label == "": NeutralButton {
-                width: 24px;
-                height: 24px;
+                width: Theme.control-height-compact;
+                compact: true;
                 border-radius: Theme.radius-sm;
                 ghost: true;
                 ghost-color: root.text-color;
-                font-size: Theme.font-size-heading;
                 display-text: "×";
                 label: @tr("Dismiss");
                 clicked => {

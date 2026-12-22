@@ -128,7 +128,6 @@ export component DatabasePage inherits ScrollArea {
                 // `parent.width`: the ScrollView derives its content width from
                 // the children, so the latter is a binding loop.
                 width: (root.width - 40px) / 2;
-                height: 30px;
                 // Hover lift matches MenuRow: a neutral surface with a subtle
                 // outline; the destructive action keeps its danger fill and
                 // takes the pale danger outline instead.
@@ -164,8 +163,8 @@ export component DatabasePage inherits ScrollArea {
             }
 
             help-button := NeutralButton {
-                width: 22px;
-                height: 22px;
+                width: Theme.control-height-compact;
+                compact: true;
                 label: @tr("Auto Backup help");
                 display-text: "?";
                 clicked => {
@@ -196,7 +195,6 @@ export component DatabasePage inherits ScrollArea {
                 }
 
                 NeutralButton {
-                    width: self.label-width + 24px;
                     label: @tr("Browse…");
                     description: root.tip-backup-browse;
                     clicked => {
@@ -247,7 +245,6 @@ export component DatabasePage inherits ScrollArea {
                     row: Math.floor(idx / 2);
                     col: Math.mod(idx, 2);
                     width: (root.width - 40px) / 2;
-                    height: 30px;
                     label: action.label;
                     description: action.tip;
                     clicked => {

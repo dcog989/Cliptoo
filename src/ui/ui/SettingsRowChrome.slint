@@ -153,8 +153,8 @@ export component StepperButton inherits FocusButton {
     // The fill is inset so it cannot touch the field outline.
     height: Theme.control-height-compact;
     border-radius: Theme.radius-sm;
-    border-width: self.focused ? 1px : 0px;
-    border-color: Theme.accent-primary;
+    // The inset child below owns the hover/focus fill.
+    background: transparent;
     label: root.action-label != "" ? root.action-label : root.text;
 
     Rectangle {
@@ -162,12 +162,8 @@ export component StepperButton inherits FocusButton {
         y: 1px;
         width: parent.width - 2px;
         height: parent.height - 2px;
-        border-radius: 3px;
-        background: root.hovered
-            ? Theme.accent-fill.mix(Theme.bg-input, 0.45)
-            : root.focused
-            ? Theme.bg-row-hover
-            : transparent;
+        border-radius: Theme.radius-sm;
+        background: root.hovered || root.focused ? Theme.bg-row-hover : transparent;
         animate background { duration: Theme.anim-fast; }
     }
 
