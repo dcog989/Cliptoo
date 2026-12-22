@@ -636,7 +636,7 @@ msgstr ""
 
 #: src/ui/ui/SettingsPage.slint:33 src/ui/ui/SettingsPage.slint:28
 msgctxt "SettingsPage"
-msgid "Font family used for the clip list. Click to pick a font"
+msgid "Font used for the clip list, preview, and text fields. Click to pick a font"
 msgstr ""
 
 #: src/ui/ui/SettingsPage.slint:54 src/ui/ui/SettingsPage.slint:49
@@ -1739,7 +1739,7 @@ msgstr ""
 
 #: src/ui/ui/SettingsPage.slint
 msgctxt "SettingsPage"
-msgid "System default"
+msgid "System monospace"
 msgstr ""
 
 #: src/ui/ui/ClipTypes.slint

@@ -125,7 +125,7 @@ impl Default for Settings {
             settings_window_height_custom: false,
             accent_color: String::new(),
             theme: "System".to_string(),
-            // Empty means "use the system font".
+            // Empty means "use system monospace".
             font_family: String::new(),
             font_size: 13.0,
             clip_item_padding: "Standard".to_string(),

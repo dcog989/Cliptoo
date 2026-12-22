@@ -65,7 +65,7 @@ export component SettingsPage inherits ScrollArea {
     // Inline descriptions for the accent and font rows. Bound here so their
     // @tr context stays "SettingsPage"; SettingsRow renders them as subtitles.
     private property <string> tip-accent-picker: @tr("Color used for highlights, selections, and focus outlines");
-    private property <string> tip-font-family: @tr("Font family used for the clip list. Click to pick a font");
+    private property <string> tip-font-family: @tr("Font used for the clip list, preview, and text fields. Click to pick a font");
 
     always-show-scrollbar: true;
     content-width: root.visible-width;
@@ -311,7 +311,7 @@ export component SettingsPage inherits ScrollArea {
                 font-button := PickerButton {
                     label: @tr("Font family");
                     value: SettingsValues.s-font-family == ""
-                        ? @tr("System default")
+                        ? @tr("System monospace")
                         : SettingsValues.s-font-family;
                     clicked => {
                         root.font-picker();

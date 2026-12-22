@@ -151,6 +151,17 @@ pub fn fill_accent(
     t.set_match_highlight(match_highlight(accent_h, bg));
 }
 
+/// Resolve the configured content font family. Empty means system monospace,
+/// matching the `Theme.font-family` default in Slint.
+pub fn content_font_family(family: &str) -> &str {
+    let trimmed = family.trim();
+    if trimmed.is_empty() {
+        "monospace"
+    } else {
+        trimmed
+    }
+}
+
 /// Apply pre-resolved theme tokens to any `Theme` global handle.
 /// Used by every window and any other component with `Theme`.
 pub fn fill_theme(
@@ -237,7 +248,9 @@ pub fn fill_theme(
     t.set_fg_type_data(type_color(palette::DATA));
     t.set_fg_type_generic(type_color(palette::GENERIC));
 
-    t.set_font_family(SharedString::from(&*settings.font_family));
+    t.set_font_family(SharedString::from(content_font_family(
+        &settings.font_family,
+    )));
     // Follow the system UI font size (Plasma's kdeglobals); 13 px is the
     // fallback when it cannot be read.
     t.set_font_size(detect::system_font_size_px().unwrap_or(13.0));

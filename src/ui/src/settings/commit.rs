@@ -132,7 +132,7 @@ pub(super) fn setup_setting_commit(
                 "font_family" => {
                     s.font_family = value.clone();
                     apply_theme_to_windows(&settings_ui, &sw, |t| {
-                        t.set_font_family(value.as_str().into());
+                        t.set_font_family(crate::theme::content_font_family(&value).into());
                     });
                 }
                 "font_size" => {

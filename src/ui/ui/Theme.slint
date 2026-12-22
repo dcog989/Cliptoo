@@ -96,8 +96,10 @@ export global Theme {
     in property <color> danger-on-bg:   #fdd9d3;  // content on a danger fill
 
     // ── Typography ────────────────────────────────────────────────────────────
-    in property <string> font-family:      "";
-    // Base UI font, fixed at the theme default. The user-facing "font size"
+    // Content font for the clip list, preview text, and text fields. Defaults
+    // to system monospace; an empty settings value resolves to monospace in Rust.
+    in property <string> font-family:      "monospace";
+    // Base UI font size, fixed at the theme default. The user-facing "font size"
     // setting drives clip-list-font-size and preview-font-size below, not this.
     in property <length> font-size:        13px;
     in property <length> clip-list-font-size: 13px;

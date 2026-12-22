@@ -154,7 +154,7 @@ if ok:
                 let _ = settings.save(&p);
             }
             apply_theme_to_windows(&settings_ui, &sw, |t| {
-                t.set_font_family(family.as_str().into());
+                t.set_font_family(crate::theme::content_font_family(&family).into());
             });
             if let Some(win) = sw.upgrade() {
                 win.global::<crate::SettingsValues>()

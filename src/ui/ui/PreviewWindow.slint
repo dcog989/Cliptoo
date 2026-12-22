@@ -222,7 +222,7 @@ export component PreviewWindow inherits Window {
                             }
                         }
 
-                        // View mode: monospace read-only text
+                        // View mode: read-only text in the content font
                     VerticalLayout {
                             visible: !root.editing;
                             padding: 8px;
@@ -236,7 +236,7 @@ export component PreviewWindow inherits Window {
                                 preview-text := Text {
                                     text: root.edit-content;
                                     color: Theme.fg-primary;
-                                    font-family: "monospace";
+                                    font-family: Theme.font-family;
                                     font-size: Theme.font-size;
                                     wrap: no-wrap;
                                 }
@@ -317,6 +317,7 @@ export component PreviewWindow inherits Window {
                             // Rust must NOT mutate initial-tags while the window is open.
                             text <=> root.initial-tags;
                                     color: Theme.fg-primary;
+                                    font-family: Theme.font-family;
                                     font-size: Theme.font-size;
                                     vertical-alignment: center;
                                     accessible-label: @tr("Tags");
