@@ -13,7 +13,6 @@ export component AnchoredPopup {
     in property <length> window-height: 0px;
     // Anchor-x identifies the panel's right edge instead of its left edge.
     in property <bool> align-right: false;
-    in property <length> panel-width: 320px;
     // 0 sizes the panel to its content.
     in property <length> panel-height: 0px;
     in property <color> border-color: Theme.border-subtle;
@@ -23,6 +22,7 @@ export component AnchoredPopup {
     private property <bool> focus-armed: false;
     private property <length> edge-margin: 8px;
     private property <length> anchor-gap: 4px;
+    private property <length> panel-width: max(0px, root.window-width - 2 * root.edge-margin);
 
     public function show() {
         root.focus-armed = true;
@@ -35,10 +35,10 @@ export component AnchoredPopup {
 
     popup := PopupWindow {
         x: root.align-right
-            ? Math.max(root.edge-margin, Math.min(root.anchor-x - panel.width, root.window-width - panel.width - root.edge-margin))
-            : Math.max(root.edge-margin, Math.min(root.anchor-x, root.window-width - panel.width - root.edge-margin));
+            ? Math.max(root.edge-margin, Math.min(root.anchor-x - root.panel-width, root.window-width - root.panel-width - root.edge-margin))
+            : Math.max(root.edge-margin, Math.min(root.anchor-x, root.window-width - root.panel-width - root.edge-margin));
         y: Math.max(root.edge-margin, Math.min(root.anchor-y + root.anchor-gap, root.window-height - panel.height - root.edge-margin));
-        width: panel.width;
+        width: root.panel-width;
         height: panel.height;
         close-policy: PopupClosePolicy.close-on-click-outside;
 

@@ -11,8 +11,6 @@ export component TextClipWarning {
     in property <length> window-height: 0px;
     out property <bool> popup-open: panel.popup-open;
 
-    private property <length> panel-width: 320px;
-
     public function show() {
         panel.show();
     }
@@ -26,7 +24,6 @@ export component TextClipWarning {
         anchor-y: root.anchor-y;
         window-width: root.window-width;
         window-height: root.window-height;
-        panel-width: root.panel-width;
         border-color: Theme.warn-base;
 
         HorizontalLayout {

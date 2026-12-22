@@ -67,7 +67,6 @@ export component ClipRulesHelp {
     out property <bool> popup-open: panel.popup-open;
     callback copy(string);
 
-    private property <length> panel-width: 460px;
     private property <length> panel-height: 420px;
 
     private property <[RuleHelpItem]> syntax-items: [
@@ -198,7 +197,6 @@ export component ClipRulesHelp {
         anchor-y: root.anchor-y;
         window-width: root.window-width;
         window-height: root.window-height;
-        panel-width: root.panel-width;
         panel-height: root.panel-height;
 
         HorizontalLayout {
