@@ -58,11 +58,12 @@ export component ToastNotification {
         }
     }
 
-    // The root is always present (toggled via `visible`) so an absolutely
-    // positioned instance keeps its content-derived size; a conditional `if`
-    // root collapses the whole component to 0x0.
+    // The root is always present (hidden after the fade-out completes) so an
+    // absolutely positioned instance keeps its content-derived size; a
+    // conditional `if` root collapses the whole component to 0x0.
     Surface {
-        visible: root.active;
+        visible: root.active || self.opacity > 0;
+        opacity: root.active ? 1 : 0;
         // Anchored to bottom-center of the window by the parent (x/y set at
         // the use site).
         min-width: 120px;
