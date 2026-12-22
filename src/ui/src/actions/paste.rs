@@ -63,7 +63,7 @@ async fn paste_selection_clips(
     let clip_type = if all_files { "file_generic" } else { "text" };
     // Reverse order so the first selected row ends up on top when pasting
     // moves the clips back to the top of the history.
-    let _ = deps
+    let recorded = deps
         .db
         .with(|conn| {
             for id in ids.iter().rev() {
@@ -71,7 +71,11 @@ async fn paste_selection_clips(
             }
             Ok(())
         })
-        .await;
+        .await
+        .is_ok();
+    if recorded {
+        crate::bookmark_backup::request(&deps.db);
+    }
 
     if let Err(e) = crate::paste::paste_content(
         &payload,
@@ -104,10 +108,14 @@ pub(super) async fn paste_clip(
     moves_top: bool,
     keep_open: bool,
 ) {
-    let _ = deps
+    let recorded = deps
         .db
         .with(|conn| cliptoo_core::db::queries::record_paste(conn, id as i64, moves_top))
-        .await;
+        .await
+        .is_ok();
+    if recorded {
+        crate::bookmark_backup::request(&deps.db);
+    }
     let result = deps
         .db
         .with(|conn| cliptoo_core::db::queries::get_clip_content_type_and_hash(conn, id as i64))

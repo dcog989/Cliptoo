@@ -28,6 +28,9 @@ pub(super) fn move_clip(
             })
             .await
             .is_ok();
+        if db_ok {
+            crate::bookmark_backup::request(&deps.db);
+        }
         if let Some(rich) = copy_rich {
             // Mirrors the paste path; the hash suppression keeps the listener
             // from re-ingesting our own write.
