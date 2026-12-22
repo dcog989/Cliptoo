@@ -10,6 +10,8 @@ import { SettingsHeader } from "SettingsHeader.slint";
 import { SettingsPage } from "SettingsPage.slint";
 import { ShortcutsPage } from "ShortcutsPage.slint";
 import { DatabasePage } from "DatabasePage.slint";
+import { AutoBackupHelp } from "AutoBackupHelp.slint";
+import { TextClipWarning } from "TextClipWarning.slint";
 import { ToastHost } from "ToastNotification.slint";
 import { WindowFocusScope } from "WindowFocusScope.slint";
 
@@ -45,6 +47,40 @@ export component SettingsWindow inherits Window {
     // Instantiates the Translations global for this window; Rust reads it for
     // translated toast text (see Translations.slint).
     private property <string> tr-anchor: Translations.undo;
+    // Guard against the button click reopening a popup that the same click
+    // already dismissed via click-outside.
+    private property <bool> help-latch: false;
+    private property <bool> warning-latch: false;
+    private property <bool> help-shown: backup-help.popup-open;
+    private property <bool> warning-shown: text-warning.popup-open;
+
+    changed help-shown => {
+        if (!root.help-shown) {
+            root.help-latch = true;
+        }
+    }
+
+    changed warning-shown => {
+        if (!root.warning-shown) {
+            root.warning-latch = true;
+        }
+    }
+
+    Timer {
+        interval: 400ms;
+        running: root.help-latch;
+        triggered => {
+            root.help-latch = false;
+        }
+    }
+
+    Timer {
+        interval: 400ms;
+        running: root.warning-latch;
+        triggered => {
+            root.warning-latch = false;
+        }
+    }
 
     callback settings-closing();
     callback setting-changed(string, string);
@@ -70,6 +106,28 @@ export component SettingsWindow inherits Window {
     // tab clicked in the previous session doesn't keep its focus ring.
     public function reset-focus() {
         settings-focus.focus();
+    }
+
+    function toggle-help() {
+        if (root.help-latch) {
+            root.help-latch = false;
+        } else if (backup-help.popup-open) {
+            backup-help.close-all();
+        } else {
+            text-warning.close-all();
+            backup-help.show();
+        }
+    }
+
+    function toggle-warning() {
+        if (root.warning-latch) {
+            root.warning-latch = false;
+        } else if (text-warning.popup-open) {
+            text-warning.close-all();
+        } else {
+            backup-help.close-all();
+            text-warning.show();
+        }
     }
 
     // A page switch drops focus from the tab that triggered it, so its focus
@@ -202,6 +260,12 @@ export component SettingsWindow inherits Window {
                     backup-folder-picker() => {
                         root.backup-folder-picker();
                     }
+                    help-requested() => {
+                        root.toggle-help();
+                    }
+                    warning-requested() => {
+                        root.toggle-warning();
+                    }
                 }
 
                 clip-control-page := SettingsPage {
@@ -239,5 +303,26 @@ export component SettingsWindow inherits Window {
         action-clicked => {
             root.undo-maintenance();
         }
+    }
+
+    // ── Auto Backup popups ─────────────────────────────────────────────
+    // Top-level PopupWindows, anchored in window coordinates to the buttons
+    // on the Data page.
+    backup-help := AutoBackupHelp {
+        x: 0px;
+        y: 0px;
+        anchor-x: database-page.help-anchor-right;
+        anchor-y: header.height + database-page.help-anchor-bottom;
+        window-width: root.width;
+        window-height: root.height;
+    }
+
+    text-warning := TextClipWarning {
+        x: 0px;
+        y: 0px;
+        anchor-x: database-page.warning-anchor-x;
+        anchor-y: header.height + database-page.warning-anchor-y;
+        window-width: root.width;
+        window-height: root.height;
     }
 }

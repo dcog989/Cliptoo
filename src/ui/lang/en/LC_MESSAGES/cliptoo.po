@@ -1234,17 +1234,17 @@ msgstr ""
 
 #: src/ui/ui/Translations.slint
 msgctxt "Translations"
-msgid "Could not back up bookmarks. Check that the backup folder exists and is writable."
+msgid "Could not write the automatic backup. Check that the backup folder exists and is writable."
 msgstr ""
 
 #: src/ui/ui/Translations.slint
 msgctxt "Translations"
-msgid "Choose a bookmark backup folder first."
+msgid "Choose an Auto Backup folder first."
 msgstr ""
 
 #: src/ui/ui/Translations.slint
 msgctxt "Translations"
-msgid "Could not restore bookmarks from the backup folder."
+msgid "Could not restore from the backup folder."
 msgstr ""
 
 #: src/ui/ui/Translations.slint
@@ -1254,7 +1254,7 @@ msgstr ""
 
 #: src/ui/ui/Translations.slint
 msgctxt "Translations"
-msgid "Choose bookmark backup folder"
+msgid "Choose Auto Backup folder"
 msgstr ""
 
 #: src/ui/ui/Translations.slint
@@ -1454,7 +1454,17 @@ msgstr ""
 
 #: src/ui/ui/DatabasePage.slint
 msgctxt "DatabasePage"
-msgid "Bookmark backup"
+msgid "Auto Backup"
+msgstr ""
+
+#: src/ui/ui/DatabasePage.slint
+msgctxt "DatabasePage"
+msgid "Auto Backup help"
+msgstr ""
+
+#: src/ui/ui/DatabasePage.slint
+msgctxt "DatabasePage"
+msgid "Include text clips"
 msgstr ""
 
 #: src/ui/ui/DatabasePage.slint
@@ -1474,7 +1484,7 @@ msgstr ""
 
 #: src/ui/ui/DatabasePage.slint
 msgctxt "DatabasePage"
-msgid "Select the folder where the bookmark backup is saved"
+msgid "Select the folder where the automatic backup is saved"
 msgstr ""
 
 #: src/ui/ui/DatabasePage.slint
@@ -1484,17 +1494,52 @@ msgstr ""
 
 #: src/ui/ui/DatabasePage.slint
 msgctxt "DatabasePage"
-msgid "Save bookmarked clips to the backup folder now"
+msgid "Save bookmarks (and text clips when enabled) to the backup folder now"
 msgstr ""
 
 #: src/ui/ui/DatabasePage.slint
 msgctxt "DatabasePage"
-msgid "Restore bookmarks"
+msgid "Restore backup"
 msgstr ""
 
 #: src/ui/ui/DatabasePage.slint
 msgctxt "DatabasePage"
-msgid "Add bookmarked clips from this machine's backup file in the backup folder"
+msgid "Add missing clips from this machine's backup file in the backup folder"
+msgstr ""
+
+#: src/ui/ui/AutoBackupHelp.slint
+msgctxt "AutoBackupHelp"
+msgid "How Auto Backup works"
+msgstr ""
+
+#: src/ui/ui/AutoBackupHelp.slint
+msgctxt "AutoBackupHelp"
+msgid "Saves bookmarked clips; when Include text clips is on, also all text clips."
+msgstr ""
+
+#: src/ui/ui/AutoBackupHelp.slint
+msgctxt "AutoBackupHelp"
+msgid "Writes one JSON file per machine and updates 2 seconds after changes and on startup."
+msgstr ""
+
+#: src/ui/ui/AutoBackupHelp.slint
+msgctxt "AutoBackupHelp"
+msgid "Restore adds missing clips and never deletes local clips."
+msgstr ""
+
+#: src/ui/ui/AutoBackupHelp.slint
+msgctxt "AutoBackupHelp"
+msgid "Close"
+msgstr ""
+
+#: src/ui/ui/SettingsRows.slint
+msgctxt "ToggleRow"
+msgid "Text clip backup warning"
+msgstr ""
+
+#: src/ui/ui/TextClipWarning.slint
+msgctxt "TextClipWarning"
+msgid "Including text clips can cause high disk and sync I/O: each backup rewrites the full JSON file."
 msgstr ""
 
 #: src/ui/ui/SettingsPage.slint

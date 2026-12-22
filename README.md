@@ -44,7 +44,8 @@
 ### Storage & Maintenance
 
 - **Cleanup:** prune by age and/or count, clear caches, remove dead file clips, reclassify.
-- **Backup:** JSON export/import, full history or bookmarks only.
+- **Backup:** manual JSON export/import, full history or bookmarks only.
+- **Auto-backup**: real-time backup of bookmarks and / or text clips to local or remote directory.
 - **Statistics:** DB size, clip count, bookmark count, copy/paste counts.
 
 ### Customisation

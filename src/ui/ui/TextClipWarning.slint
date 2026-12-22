@@ -1,0 +1,90 @@
+// TextClipWarning.slint — popup warning about text clip backup I/O.
+
+import { PopupFocusScope } from "PopupFocusScope.slint";
+import { Theme } from "Theme.slint";
+
+export component TextClipWarning {
+    // Popup anchor: bottom-left of the '!' button, in window coordinates.
+    in property <length> anchor-x: 0px;
+    in property <length> anchor-y: 0px;
+    in property <length> window-width: 0px;
+    in property <length> window-height: 0px;
+    out property <bool> popup-open: popup.is-open;
+
+    private property <bool> focus-armed: false;
+    private property <length> panel-width: 320px;
+
+    public function show() {
+        root.focus-armed = true;
+        popup.show();
+    }
+
+    public function close-all() {
+        popup.close();
+    }
+
+    popup := PopupWindow {
+        x: Math.max(8px, Math.min(root.anchor-x, root.window-width - panel.width - 8px));
+        y: Math.max(8px, Math.min(root.anchor-y + 4px, root.window-height - panel.height - 8px));
+        width: panel.width;
+        height: panel.height;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+
+        PopupFocusScope {
+            focus-armed <=> root.focus-armed;
+            escape-pressed => {
+                root.close-all();
+            }
+
+            panel := Rectangle {
+                x: 0px;
+                y: 0px;
+                width: root.panel-width;
+                height: layout.preferred-height;
+                border-radius: Theme.radius-md;
+                border-width: 1px;
+                border-color: Theme.warn-base;
+                background: Theme.bg-input;
+                drop-shadow-blur: 12px;
+                drop-shadow-color: Theme.shadow;
+
+                TouchArea {
+                    x: 0px;
+                    y: 0px;
+                    width: 100%;
+                    height: 100%;
+                }
+
+                layout := VerticalLayout {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    padding: 12px;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        width: 100%;
+                        spacing: 8px;
+                        cross-axis-alignment: start;
+
+                        Text {
+                            text: "!";
+                            color: Theme.warn-base;
+                            font-size: Theme.font-size;
+                            font-weight: 700;
+                        }
+
+                        Text {
+                            text: @tr("Including text clips can cause high disk and sync I/O: each backup rewrites the full JSON file.");
+                            color: Theme.fg-primary;
+                            font-size: Theme.font-size;
+                            wrap: word-wrap;
+                            horizontal-stretch: 1;
+                            horizontal-alignment: left;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

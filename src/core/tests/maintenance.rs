@@ -485,6 +485,7 @@ async fn scheduler_applies_updated_retention_config() {
         images.clone(),
         rx,
         1,
+        || {},
     );
 
     // First pass runs at the initial config (keeps everything); then publish a

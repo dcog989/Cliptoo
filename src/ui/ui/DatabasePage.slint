@@ -1,11 +1,13 @@
-// DatabasePage.slint — Settings > Data page: maintenance actions, bookmark
-// backup and read-only statistics.
+// DatabasePage.slint — Settings > Data page: maintenance actions, auto backup
+// and read-only statistics.
 
 import { SettingsValues } from "SettingsValues.slint";
+import { Theme } from "Theme.slint";
 import {
     SectionHeader,
     StatRow,
     TextRow,
+    ToggleRow,
 } from "SettingsComponents.slint";
 import { NeutralButton } from "NeutralButton.slint";
 import { ScrollArea } from "ScrollArea.slint";
@@ -14,12 +16,21 @@ export component DatabasePage inherits ScrollArea {
     callback setting-changed(string, string);
     callback maintenance-action(string);
     callback backup-folder-picker();
+    callback help-requested();
+    callback warning-requested();
 
     // Destructive rows arm on the first click and run on a second click on the
     // same row, mirroring the context menu's Delete. The button itself shows
     // the warning state, so no toast is needed.
     private property <string> armed: "";
-    private property <string> tip-backup-browse: @tr("Select the folder where the bookmark backup is saved");
+    private property <string> tip-backup-browse: @tr("Select the folder where the automatic backup is saved");
+
+    // Popup anchors relative to this page. Subtracting this page's absolute
+    // position cancels the backend's absolute-position reference frame.
+    out property <length> help-anchor-right: help-button.absolute-position.x - root.absolute-position.x + help-button.width;
+    out property <length> help-anchor-bottom: help-button.absolute-position.y - root.absolute-position.y + help-button.height;
+    out property <length> warning-anchor-x: include-text-row.absolute-position.x - root.absolute-position.x + include-text-row.warning-offset-x;
+    out property <length> warning-anchor-y: include-text-row.absolute-position.y - root.absolute-position.y + include-text-row.warning-offset-y;
 
     Timer {
         interval: 5000ms;
@@ -135,8 +146,33 @@ export component DatabasePage inherits ScrollArea {
             }
         }
 
-        SectionHeader {
-            text: @tr("Bookmark backup");
+        HorizontalLayout {
+            width: 100%;
+            padding-top: 14px;
+            padding-bottom: 4px;
+            spacing: 8px;
+            cross-axis-alignment: center;
+
+            Text {
+                text: @tr("Auto Backup");
+                color: Theme.accent-primary;
+                font-size: Theme.font-size + 2px;
+                font-weight: 700;
+                letter-spacing: 1px;
+                horizontal-stretch: 1;
+                horizontal-alignment: left;
+            }
+
+            help-button := NeutralButton {
+                width: 22px;
+                height: 22px;
+                font-size: Theme.font-size - 2px;
+                label: @tr("Auto Backup help");
+                display-text: "?";
+                clicked => {
+                    root.help-requested();
+                }
+            }
         }
 
         VerticalLayout {
@@ -174,18 +210,30 @@ export component DatabasePage inherits ScrollArea {
                 }
             }
 
+            include-text-row := ToggleRow {
+                label: @tr("Include text clips");
+                show-warning: true;
+                value <=> SettingsValues.s-bookmark-backup-include-text;
+                committed(v) => {
+                    root.setting-changed("bookmark_backup_include_text", v ? "true" : "false");
+                }
+                warning-requested => {
+                    root.warning-requested();
+                }
+            }
+
             GridLayout {
                 spacing: 8px;
                 for action[idx] in [
                     {
                         key: "backup-bookmarks",
                         label: @tr("Back up now"),
-                        tip: @tr("Save bookmarked clips to the backup folder now")
+                        tip: @tr("Save bookmarks (and text clips when enabled) to the backup folder now")
                     },
                     {
                         key: "restore-bookmarks",
-                        label: @tr("Restore bookmarks"),
-                        tip: @tr("Add bookmarked clips from this machine's backup file in the backup folder")
+                        label: @tr("Restore backup"),
+                        tip: @tr("Add missing clips from this machine's backup file in the backup folder")
                     },
                 ]: NeutralButton {
                     row: Math.floor(idx / 2);

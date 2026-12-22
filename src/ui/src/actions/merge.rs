@@ -73,6 +73,11 @@ pub(super) fn merge_clips(deps: ClipDeps, ids: Vec<i32>) {
             .await;
         match inserted {
             Ok(_) => {
+                if classified.clip_type.is_inline_text()
+                    && crate::bookmark_backup::include_text_enabled()
+                {
+                    crate::bookmark_backup::request(&deps.db);
+                }
                 deps.refresh(&view).await;
                 let _ = deps.ui.upgrade_in_event_loop(move |ui| {
                     let message = ui

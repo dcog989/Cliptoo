@@ -291,6 +291,19 @@ pub async fn export_bookmarked_to_file(
     write_export(rows, path, "export_bookmarked_to_file").await
 }
 
+/// Export the automatic-backup set: bookmarked clips, plus inline text clips
+/// when `include_text` is true.
+pub async fn export_auto_backup_to_file(
+    db: &std::sync::Arc<crate::db::DbPool>,
+    path: &std::path::Path,
+    include_text: bool,
+) -> Result<usize> {
+    let rows = db
+        .with(|conn| crate::db::queries::fetch_auto_backup(conn, include_text))
+        .await?;
+    write_export(rows, path, "export_auto_backup_to_file").await
+}
+
 /// Serialise `rows` on a blocking thread (a full history takes a while) and
 /// write them out. Serialisation must not run while the DB lock is held.
 async fn write_export(rows: Vec<ExportRow>, path: &std::path::Path, label: &str) -> Result<usize> {

@@ -1,6 +1,13 @@
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 
+use crate::db::models::ClipType;
+
+/// Clips past their clip-control expiry are hidden from export until the purge
+/// task removes the row.
+const EXPIRY_FILTER: &str =
+    "(ExpiresAt IS NULL OR ExpiresAt > CAST(strftime('%s','now') AS INTEGER))";
+
 /// Fetch clips as export rows, optionally only bookmarked ones, ordered by
 /// Timestamp DESC. Kept here so export serialisation stays in sync with the
 /// `clips` schema and the UI's row projections.
@@ -8,12 +15,36 @@ pub fn fetch_export_rows(
     conn: &Connection,
     bookmarked_only: bool,
 ) -> Result<Vec<crate::export::ExportRow>> {
-    let expiry = "(ExpiresAt IS NULL OR ExpiresAt > CAST(strftime('%s','now') AS INTEGER))";
     let filter = if bookmarked_only {
-        format!("WHERE IsBookmarked = 1 AND {expiry}")
+        format!("WHERE IsBookmarked = 1 AND {EXPIRY_FILTER}")
     } else {
-        format!("WHERE {expiry}")
+        format!("WHERE {EXPIRY_FILTER}")
     };
+    query_export_rows(conn, &filter)
+}
+
+/// Fetch clips included in automatic backups: every bookmarked clip, plus every
+/// inline text clip (plain/rich text, links, colours, code snippets, and
+/// path-looking text) when `include_text` is true, ordered by Timestamp DESC.
+pub fn fetch_auto_backup(
+    conn: &Connection,
+    include_text: bool,
+) -> Result<Vec<crate::export::ExportRow>> {
+    let filter = if include_text {
+        let text_types = ClipType::ALL
+            .iter()
+            .filter(|t| t.is_inline_text())
+            .map(|t| format!("'{}'", t.as_str()))
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!("WHERE (IsBookmarked = 1 OR ClipType IN ({text_types})) AND {EXPIRY_FILTER}")
+    } else {
+        format!("WHERE IsBookmarked = 1 AND {EXPIRY_FILTER}")
+    };
+    query_export_rows(conn, &filter)
+}
+
+fn query_export_rows(conn: &Connection, filter: &str) -> Result<Vec<crate::export::ExportRow>> {
     let mut stmt = conn.prepare_cached(&format!(
         "SELECT Id, Content, PreviewContent, ContentHash, ClipType,
                 SourceApp, Timestamp, IsBookmarked, WasTrimmed,

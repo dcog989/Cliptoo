@@ -1,21 +1,25 @@
-//! One-way snapshot of bookmarked clips to a user-chosen folder.
+//! One-way snapshot of bookmarked clips (and, when enabled, inline text clips)
+//! to a user-chosen folder.
 //!
 //! The folder is expected to be synced externally (Dropbox, Google Drive, a
 //! network drive). Each machine writes its own `cliptoo-bookmarks-<host>.json`
-//! so two machines backing up to the same folder cannot overwrite or conflict
-//! with each other. The snapshot reuses the JSON export/import format.
+//! (the historical file-name prefix is kept so existing backups remain
+//! restorable) so two machines backing up to the same folder cannot overwrite
+//! or conflict with each other. The snapshot reuses the JSON export/import
+//! format.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 
-/// Quiet period after a bookmark change before the snapshot is rewritten, so
-/// toggling several bookmarks writes the file once.
+/// Quiet period after a backup-relevant change before the snapshot is rewritten,
+/// so rapid changes write the file once.
 const BACKUP_DEBOUNCE: Duration = Duration::from_secs(2);
-/// File-name prefix for the per-machine snapshot.
+/// File-name prefix for the per-machine snapshot. Kept as the historical
+/// `bookmarks` name so existing backups stay restorable.
 const BACKUP_FILE_PREFIX: &str = "cliptoo-bookmarks";
 /// Fallback host label when the hostname cannot be read or sanitizes to empty.
 const HOST_FALLBACK: &str = "host";
@@ -24,6 +28,7 @@ const HOST_FALLBACK: &str = "host";
 const HOST_LABEL_MAX_CHARS: usize = 64;
 
 static BACKUP_DIR: OnceLock<Mutex<String>> = OnceLock::new();
+static INCLUDE_TEXT: AtomicBool = AtomicBool::new(true);
 static REQUEST_GENERATION: AtomicU64 = AtomicU64::new(0);
 /// Serialises snapshot writes between the debounced background task and the
 /// manual "Back up now" action; both target the same `.tmp` sibling path.
@@ -45,6 +50,16 @@ pub fn set_dir(dir: &str) {
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     slot.clear();
     slot.push_str(dir);
+}
+
+/// Whether automatic backups also include inline text clips.
+pub fn set_include_text(enabled: bool) {
+    INCLUDE_TEXT.store(enabled, Ordering::Relaxed);
+}
+
+/// Whether automatic backups currently include inline text clips.
+pub fn include_text_enabled() -> bool {
+    INCLUDE_TEXT.load(Ordering::Relaxed)
 }
 
 fn configured_dir() -> String {
@@ -97,12 +112,12 @@ pub fn backup_path(dir: &Path) -> PathBuf {
 fn checked_dir(dir: &str) -> Result<PathBuf> {
     let trimmed = dir.trim();
     if trimmed.is_empty() {
-        bail!("bookmark backup folder is not set");
+        bail!("Auto Backup folder is not set");
     }
     let path = PathBuf::from(trimmed);
     if !path.is_dir() {
         bail!(
-            "bookmark backup folder {} does not exist or is not a directory",
+            "Auto Backup folder {} does not exist or is not a directory",
             path.display()
         );
     }
@@ -115,9 +130,9 @@ pub async fn backup_now(db: &Arc<cliptoo_core::db::DbPool>, dir: &str) -> Result
     let path = backup_path(&dir);
     let lock = write_lock();
     let _guard = lock.lock().await;
-    cliptoo_core::export::export_bookmarked_to_file(db, &path)
+    cliptoo_core::export::export_auto_backup_to_file(db, &path, include_text_enabled())
         .await
-        .with_context(|| format!("writing bookmark backup {}", path.display()))?;
+        .with_context(|| format!("writing automatic backup {}", path.display()))?;
     Ok(path)
 }
 
@@ -130,11 +145,11 @@ pub async fn restore_from_backup(
     let dir = checked_dir(dir)?;
     let path = backup_path(&dir);
     if !path.is_file() {
-        bail!("bookmark backup file {} does not exist", path.display());
+        bail!("automatic backup file {} does not exist", path.display());
     }
     let count = cliptoo_core::export::import_from_file(db, &path)
         .await
-        .with_context(|| format!("reading bookmark backup {}", path.display()))?;
+        .with_context(|| format!("reading automatic backup {}", path.display()))?;
     Ok((count, path))
 }
 
@@ -153,8 +168,8 @@ pub fn request(db: &Arc<cliptoo_core::db::DbPool>) {
             return;
         }
         match backup_now(&db, &dir).await {
-            Ok(path) => tracing::debug!("bookmark backup: wrote {}", path.display()),
-            Err(e) => tracing::warn!("bookmark backup failed: {e:#}"),
+            Ok(path) => tracing::debug!("automatic backup: wrote {}", path.display()),
+            Err(e) => tracing::warn!("automatic backup failed: {e:#}"),
         }
     });
 }

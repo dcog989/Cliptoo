@@ -208,6 +208,7 @@ fn init_settings_properties(
     v.set_s_max_clips(s.max_clips as i32);
     v.set_s_max_age_days(s.max_age_days as i32);
     v.set_s_bookmark_backup_dir(s.bookmark_backup_dir.clone().into());
+    v.set_s_bookmark_backup_include_text(s.bookmark_backup_include_text);
     crate::shortcuts::publish_settings_model(settings_win, &s);
     rewritten
 }

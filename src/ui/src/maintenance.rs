@@ -178,6 +178,7 @@ pub fn spawn_expiry_purge(
                     }
                 }
             }
+            crate::bookmark_backup::request(&db);
             crate::helpers::refresh_clips_live(
                 &db,
                 &ui,
@@ -289,6 +290,7 @@ pub fn setup_manual_maintenance(
                 }
                 crate::helpers::refresh_clips_live(&db, &ui, &td2, &fd, &tag_prefix);
                 crate::stats_ui::refresh(settings_win.clone(), db.clone(), db_path.clone());
+                crate::bookmark_backup::request(&db);
                 return;
             }
 
@@ -373,14 +375,14 @@ pub fn setup_manual_maintenance(
                     },
                     "backup-bookmarks" => {
                         let path = crate::bookmark_backup::backup_now(&db, &backup_dir).await?;
-                        Ok(Some(format!("Backed up bookmarks to {}", path.display())))
+                        Ok(Some(format!("Backed up to {}", path.display())))
                     }
                     "restore-bookmarks" => {
                         let (count, path) =
                             crate::bookmark_backup::restore_from_backup(&db, &backup_dir).await?;
                         crate::helpers::refresh_clips_live(&db, &ui, &td2, &fd, &tag_prefix);
                         Ok(Some(format!(
-                            "Restored {count} bookmarks from {}",
+                            "Restored {count} clips from {}",
                             path.display()
                         )))
                     }
@@ -415,7 +417,7 @@ pub fn setup_manual_maintenance(
                 }
             }
 
-            // Bookmark-affecting changes refresh the debounced remote snapshot.
+            // Backup-affecting changes refresh the debounced snapshot.
             if result.is_ok()
                 && matches!(
                     key.as_str(),
@@ -447,8 +449,8 @@ pub fn setup_manual_maintenance(
                 _ => {}
             }
 
-            // Exports and bookmark backup read the DB but change nothing; import
-            // and bookmark restore refreshed the list above and compact
+            // Exports and automatic backup read the DB but change nothing; import
+            // and backup restore refreshed the list above and compact
             // refreshed the statistics.
             let need_refresh = !matches!(
                 key.as_str(),

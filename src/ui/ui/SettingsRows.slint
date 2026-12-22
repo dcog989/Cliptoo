@@ -463,7 +463,12 @@ export component ToggleRow {
     in property <string> label;
     in-out property <bool> value;
     in property <string> tooltip-text;
+    in property <bool> show-warning: false;
     callback committed(bool);
+    callback warning-requested();
+    // Position of the '!' warning button relative to the row's top-left.
+    out property <length> warning-offset-x: label-text.preferred-width + 4px;
+    out property <length> warning-offset-y: root.height;
     min-height: Theme.control-height;
 
     function toggle() {
@@ -475,6 +480,32 @@ export component ToggleRow {
         label: root.label;
         tooltip-text: root.tooltip-text;
         fill: true;
+        show-label: false;
+
+        HorizontalLayout {
+            width: 220px;
+            spacing: 4px;
+            alignment: start;
+            cross-axis-alignment: center;
+
+            label-text := FieldValueText {
+                text: root.label;
+                vertical-alignment: center;
+            }
+
+            if root.show-warning: NeutralButton {
+                width: 22px;
+                height: 22px;
+                font-size: Theme.font-size - 2px;
+                ghost: true;
+                ghost-color: Theme.warn-base;
+                label: @tr("Text clip backup warning");
+                display-text: "!";
+                clicked => {
+                    root.warning-requested();
+                }
+            }
+        }
 
         InputBox {
             horizontal-stretch: 1;

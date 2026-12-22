@@ -55,6 +55,22 @@ impl ClipType {
         Self::Folder,
     ];
 
+    /// True when the clip stores inline text content rather than a file/folder
+    /// reference: plain/rich text, links, colours, code snippets, and
+    /// path-looking text.
+    pub fn is_inline_text(&self) -> bool {
+        matches!(
+            self,
+            Self::Text
+                | Self::FilePath
+                | Self::Rtf
+                | Self::Html
+                | Self::Link
+                | Self::Color
+                | Self::CodeSnippet
+        )
+    }
+
     /// True when the clip represents an on-disk path copied via
     /// `text/uri-list` (a file type or a folder). These are the clips deadhead
     /// detection checks for missing paths; the pure-text clips never reference

@@ -117,6 +117,7 @@ async fn main() -> Result<()> {
 
     let db = Arc::new(cliptoo_core::db::DbPool::open(&dirs.db_path)?);
     bookmark_backup::set_dir(&settings.bookmark_backup_dir);
+    bookmark_backup::set_include_text(settings.bookmark_backup_include_text);
     bookmark_backup::request(&db);
     // Newly decodable AVIF/TIFF clips may still have placeholder thumbnails
     // cached; drop only those files once so the real images regenerate.
@@ -271,6 +272,7 @@ async fn main() -> Result<()> {
     );
 
     const MAINTENANCE_INTERVAL_SECS: u64 = 6 * 60 * 60;
+    let backup_db = db.clone();
     cliptoo_core::maintenance::spawn_scheduler(
         db.clone(),
         dirs.thumbnails_dir.clone(),
@@ -278,6 +280,7 @@ async fn main() -> Result<()> {
         dirs.images_dir.clone(),
         retention_rx,
         MAINTENANCE_INTERVAL_SECS,
+        move || bookmark_backup::request(&backup_db),
     );
     maintenance::spawn_expiry_purge(
         db.clone(),

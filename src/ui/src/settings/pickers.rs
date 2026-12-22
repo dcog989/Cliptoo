@@ -298,7 +298,7 @@ pub(super) fn setup_accent_picker(
     });
 }
 
-/// Bookmark backup folder picker — native KDE folder dialog via kdialog.
+/// Auto Backup folder picker — native KDE folder dialog via kdialog.
 /// The result is applied through the normal `setting-changed` path so the
 /// debounced save and the immediate backup request run once.
 pub(super) fn setup_bookmark_backup_picker(settings_win: &crate::SettingsWindow) {
@@ -357,11 +357,11 @@ pub(super) fn setup_bookmark_backup_picker(settings_win: &crate::SettingsWindow)
                 Ok(Err(e)) => (None, Some(format!("failed to run kdialog: {e}"))),
                 Err(e) => (
                     None,
-                    Some(format!("bookmark backup folder picker task panicked: {e}")),
+                    Some(format!("automatic backup folder picker task panicked: {e}")),
                 ),
             };
             if let Some(err) = error.as_ref() {
-                tracing::warn!("bookmark-backup-picker: {err}");
+                tracing::warn!("auto-backup-picker: {err}");
             }
             if let Some(path) = path
                 && let Some(win) = sw.upgrade()
@@ -382,7 +382,7 @@ pub(super) fn setup_bookmark_backup_picker(settings_win: &crate::SettingsWindow)
                 crate::settings::show_toast(&sw, message.as_str(), "error");
             }
         }) {
-            tracing::warn!("bookmark-backup-picker: failed to schedule on the event loop: {e}");
+            tracing::warn!("auto-backup-picker: failed to schedule on the event loop: {e}");
         }
     });
 }

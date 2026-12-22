@@ -108,6 +108,7 @@ pub fn spawn_scheduler(
     images_dir: PathBuf,
     mut retention_rx: tokio::sync::watch::Receiver<RetentionConfig>,
     interval_secs: u64,
+    after_pass: impl Fn() + Send + Sync + 'static,
 ) {
     tokio::spawn(async move {
         // First run waits only a few minutes, not the whole interval: a user
@@ -125,6 +126,7 @@ pub fn spawn_scheduler(
             {
                 warn!("scheduled maintenance error: {e}");
             }
+            after_pass();
             if !wait_for_next_pass(&mut retention_rx, interval_secs).await {
                 return;
             }

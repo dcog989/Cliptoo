@@ -55,6 +55,98 @@ async fn export_bookmarks_only() {
     let _ = std::fs::remove_file(dir.with_extension("shm"));
 }
 
+/// Automatic backups include all inline text clips plus any bookmarked clip,
+/// while unbookmarked file clips stay out of the snapshot.
+#[tokio::test]
+async fn export_auto_backup_includes_bookmarks_and_inline_text() {
+    let dir = std::env::temp_dir().join(format!("cliptoo_autobk_{}", std::process::id()));
+    clean_up(&dir);
+    let db = Arc::new(DbPool::open(&dir).unwrap());
+
+    let text_clips = [
+        ("plain text clip", "text"),
+        (r"{\rtf1 rich text}", "rtf"),
+        ("<b>rich html</b>", "html"),
+        ("https://example.com/link", "link"),
+        ("#ff0000", "color"),
+        ("fn main() {}", "code_snippet"),
+        ("/tmp/notes.txt", "file_path"),
+    ];
+    for (content, clip_type) in text_clips {
+        insert_text(&db, content, clip_type).await;
+    }
+    insert_text(&db, "/tmp/photo.png", "file_image").await;
+    insert_text(&db, "/tmp/archive.zip", "file_archive").await;
+
+    let bookmark_hashes = [
+        cliptoo_core::content::hash::sha256_hex("plain text clip"),
+        cliptoo_core::content::hash::sha256_hex("/tmp/archive.zip"),
+    ];
+    for hash in &bookmark_hashes {
+        db.with(|conn| {
+            conn.execute(
+                "UPDATE clips SET IsBookmarked = 1 WHERE ContentHash = ?1",
+                [hash],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    }
+
+    let out = dir.with_extension("autobk.json");
+    cliptoo_core::export::export_auto_backup_to_file(&db, &out, true)
+        .await
+        .unwrap();
+    let text = tokio::fs::read_to_string(&out).await.unwrap();
+    let rows: Vec<cliptoo_core::export::ExportRow> = serde_json::from_str(&text).unwrap();
+    let contents: Vec<&str> = rows.iter().map(|r| r.content.as_str()).collect();
+
+    for (content, clip_type) in text_clips {
+        assert!(
+            contents.contains(&content),
+            "{clip_type} clip must be backed up"
+        );
+    }
+    assert_eq!(
+        contents
+            .iter()
+            .copied()
+            .filter(|c| *c == "plain text clip")
+            .count(),
+        1,
+        "a bookmarked text clip must appear once"
+    );
+    assert!(
+        contents.contains(&"/tmp/archive.zip"),
+        "a bookmarked file clip must be backed up"
+    );
+    assert!(
+        !contents.contains(&"/tmp/photo.png"),
+        "an unbookmarked file clip must stay out of the backup"
+    );
+    assert_eq!(contents.len(), 8, "exactly the backup set is exported");
+
+    let out_bookmarks = dir.with_extension("autobk-bookmarks.json");
+    cliptoo_core::export::export_auto_backup_to_file(&db, &out_bookmarks, false)
+        .await
+        .unwrap();
+    let text = tokio::fs::read_to_string(&out_bookmarks).await.unwrap();
+    let rows: Vec<cliptoo_core::export::ExportRow> = serde_json::from_str(&text).unwrap();
+    let contents: Vec<&str> = rows.iter().map(|r| r.content.as_str()).collect();
+    assert_eq!(
+        contents.len(),
+        2,
+        "disabling text clips leaves only bookmarked clips"
+    );
+    assert!(contents.contains(&"plain text clip"));
+    assert!(contents.contains(&"/tmp/archive.zip"));
+
+    clean_up(&dir);
+    let _ = std::fs::remove_file(&out);
+    let _ = std::fs::remove_file(&out_bookmarks);
+}
+
 /// Bookmarked clips must be weighted above regular clips in full-text search:
 /// a bookmark ranks ahead of a non-bookmark even when its raw match is slightly
 /// worse (the multiplicative boost outweighs the gap, so ties and close matches

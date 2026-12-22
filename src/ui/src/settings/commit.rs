@@ -292,6 +292,12 @@ pub(super) fn setup_setting_commit(
                     crate::bookmark_backup::set_dir(&dir);
                     crate::bookmark_backup::request(&reapply_db);
                 }
+                "bookmark_backup_include_text" => {
+                    let enabled = value == "true";
+                    s.bookmark_backup_include_text = enabled;
+                    crate::bookmark_backup::set_include_text(enabled);
+                    crate::bookmark_backup::request(&reapply_db);
+                }
                 _ => {}
             }
 

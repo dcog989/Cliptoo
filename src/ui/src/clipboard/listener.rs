@@ -522,6 +522,9 @@ async fn ingest_text(
     } else {
         debug!("existing clip updated: {} — text", &hash[..12]);
     }
+    if decision.bookmark || crate::bookmark_backup::include_text_enabled() {
+        crate::bookmark_backup::request(&ctx.db);
+    }
 
     if is_svg {
         // Rasterise + write the thumbnail before the refresh so the list isn't
@@ -633,6 +636,10 @@ async fn ingest_file_uri(
             "existing file-uri clip updated: {} — {clip_type}",
             &c.content_hash[..12]
         );
+    }
+    if bookmark || (c.clip_type.is_inline_text() && crate::bookmark_backup::include_text_enabled())
+    {
+        crate::bookmark_backup::request(&ctx.db);
     }
     if clip_type == "file_image" {
         // Decode + thumbnail writes are blocking and slow for large image
@@ -790,6 +797,9 @@ async fn ingest_image(
             debug!("new image clip: {} ({} bytes)", &hash[..12], size);
         } else {
             debug!("existing image clip updated: {}", &hash[..12]);
+        }
+        if bookmark {
+            crate::bookmark_backup::request(&db2);
         }
         refresh_clips_live(&db2, &ui2, &td2, &fd2, &tag_prefix2);
     }));
