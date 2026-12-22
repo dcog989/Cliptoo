@@ -222,6 +222,15 @@ export component DatabasePage inherits ScrollArea {
                 }
             }
 
+            if SettingsValues.s-bookmark-backup-failed: Text {
+                text: @tr("The last backup failed. Check that the backup folder exists and is writable.");
+                color: Theme.warn-base;
+                font-size: Theme.font-size - 1px;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+                horizontal-alignment: left;
+            }
+
             GridLayout {
                 spacing: 8px;
                 for action[idx] in [

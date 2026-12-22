@@ -25,11 +25,17 @@
 //! canonical `ClipType` values (legacy names map to their current equivalent;
 //! unknown strings fall back to text). Files over [`MAX_IMPORT_BYTES`] are
 //! refused before they are read, and parsing runs off the database lock.
+//! Exports are capped at the same limit while streaming so a snapshot cannot
+//! grow past what the import path accepts.
 
 use anyhow::{Context, Result};
 use chrono::{DateTime, NaiveDateTime, Utc};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
+use std::io::{BufWriter, Write};
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use tracing::{info, warn};
 
 use crate::db::models::ClipType;
@@ -279,7 +285,7 @@ pub async fn export_to_file(
     path: &std::path::Path,
 ) -> Result<usize> {
     let rows = db.with(fetch_all).await?;
-    write_export(rows, path, "export_to_file").await
+    write_export_rows(rows, path, "export_to_file").await
 }
 
 /// Export only bookmarked clips to the given path in JSON format.
@@ -288,7 +294,7 @@ pub async fn export_bookmarked_to_file(
     path: &std::path::Path,
 ) -> Result<usize> {
     let rows = db.with(fetch_bookmarked).await?;
-    write_export(rows, path, "export_bookmarked_to_file").await
+    write_export_rows(rows, path, "export_bookmarked_to_file").await
 }
 
 /// Export the automatic-backup set: bookmarked clips, plus inline text clips
@@ -301,32 +307,114 @@ pub async fn export_auto_backup_to_file(
     let rows = db
         .with(|conn| crate::db::queries::fetch_auto_backup(conn, include_text))
         .await?;
-    write_export(rows, path, "export_auto_backup_to_file").await
+    write_export_rows(rows, path, "export_auto_backup_to_file").await
 }
 
-/// Serialise `rows` on a blocking thread (a full history takes a while) and
-/// write them out. Serialisation must not run while the DB lock is held.
-async fn write_export(rows: Vec<ExportRow>, path: &std::path::Path, label: &str) -> Result<usize> {
-    let bytes = tokio::task::spawn_blocking(move || serde_json::to_vec_pretty(&rows))
+/// Export files hold clipboard payloads, so create them owner-only.
+const EXPORT_FILE_MODE: u32 = 0o600;
+/// Unique temp suffix per write in this process so a planted or stale file at
+/// a predictable path cannot block the write; `create_new` still refuses to
+/// follow an existing symlink.
+static EXPORT_TMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+/// Serialise already-fetched rows to `path` as JSON, streaming into a temp
+/// sibling and renaming it into place. The write is capped at
+/// [`MAX_IMPORT_BYTES`] so every export this app produces can be imported.
+/// Runs on a blocking thread and returns the number of bytes written.
+pub async fn write_export_rows(
+    rows: Vec<ExportRow>,
+    path: &Path,
+    label: &'static str,
+) -> Result<usize> {
+    let path = path.to_path_buf();
+    tokio::task::spawn_blocking(move || write_export_blocking(rows, &path, label))
         .await
-        .context("serialise clips task panicked")?
-        .context("serialise clips to JSON")?;
-    let len = bytes.len();
-    // Write beside the target and rename, so a failed write (disk full, kill)
-    // cannot destroy an earlier export at the same path.
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".tmp");
-    let tmp = std::path::PathBuf::from(tmp);
-    if let Err(e) = tokio::fs::write(&tmp, &bytes).await {
-        let _ = tokio::fs::remove_file(&tmp).await;
-        return Err(e).with_context(|| format!("write {label} to {tmp:?}"));
+        .context("export task panicked")?
+}
+
+fn write_export_blocking(rows: Vec<ExportRow>, path: &Path, label: &'static str) -> Result<usize> {
+    let tmp = export_tmp_path(path);
+    let mut created = false;
+    let result = (|| -> Result<usize> {
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true).mode(EXPORT_FILE_MODE);
+        let mut file = options
+            .open(&tmp)
+            .with_context(|| format!("create {}", tmp.display()))?;
+        created = true;
+
+        let mut writer = BufWriter::new(ExportWriter {
+            inner: &mut file,
+            written: 0,
+        });
+        serde_json::to_writer_pretty(&mut writer, &rows).context("serialise clips to JSON")?;
+        writer.flush().context("flush export")?;
+        let written = writer.get_ref().written;
+        drop(writer);
+        // Free the full-content rows before fsyncing/renaming.
+        drop(rows);
+        file.sync_all()
+            .with_context(|| format!("sync {}", tmp.display()))?;
+        drop(file);
+        std::fs::rename(&tmp, path)
+            .with_context(|| format!("rename {} to {}", tmp.display(), path.display()))?;
+        if let Err(e) = sync_parent_dir(path) {
+            tracing::warn!("{label}: exported file, but directory sync failed: {e}");
+        }
+        Ok(written as usize)
+    })();
+
+    if result.is_err() && created {
+        let _ = std::fs::remove_file(&tmp);
     }
-    if let Err(e) = tokio::fs::rename(&tmp, path).await {
-        let _ = tokio::fs::remove_file(&tmp).await;
-        return Err(e).with_context(|| format!("rename {tmp:?} to {path:?}"));
+    result.inspect(|&len| {
+        info!("{label}: wrote {len} bytes to {path:?}");
+    })
+}
+
+struct ExportWriter<W> {
+    inner: W,
+    written: u64,
+}
+
+impl<W: Write> Write for ExportWriter<W> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if self.written >= MAX_IMPORT_BYTES {
+            return Err(std::io::Error::other(format!(
+                "export exceeds the {MAX_IMPORT_BYTES} byte import limit"
+            )));
+        }
+        let remaining = (MAX_IMPORT_BYTES - self.written) as usize;
+        let take = buf.len().min(remaining);
+        let n = self.inner.write(&buf[..take])?;
+        self.written += n as u64;
+        Ok(n)
     }
-    info!("{label}: wrote {len} bytes to {path:?}");
-    Ok(len)
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+fn export_tmp_path(path: &Path) -> PathBuf {
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("cliptoo-export");
+    let seq = EXPORT_TMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    parent.join(format!(".{name}.cliptoo-{}-{seq}.tmp", std::process::id()))
+}
+
+fn sync_parent_dir(path: &Path) -> std::io::Result<()> {
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    std::fs::File::open(parent)?.sync_all()
 }
 
 /// Import a JSON file into the DB.  Returns the number of new rows inserted.

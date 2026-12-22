@@ -1507,6 +1507,11 @@ msgctxt "DatabasePage"
 msgid "Add missing clips from this machine's backup file in the backup folder"
 msgstr ""
 
+#: src/ui/ui/DatabasePage.slint
+msgctxt "DatabasePage"
+msgid "The last backup failed. Check that the backup folder exists and is writable."
+msgstr ""
+
 #: src/ui/ui/AutoBackupHelp.slint
 msgctxt "AutoBackupHelp"
 msgid "How Auto Backup works"

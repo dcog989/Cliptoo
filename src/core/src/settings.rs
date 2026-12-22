@@ -97,6 +97,10 @@ pub struct Settings {
     // rich, links, colours, code snippets, and text paths) in addition to
     // bookmarks.
     pub bookmark_backup_include_text: bool,
+    // Stable random id per installation used in the auto-backup file name.
+    // Hostnames change and can collide across machines sharing a folder.
+    // Empty until first launch after upgrade; `main` generates and persists it.
+    pub bookmark_backup_machine_id: String,
 
     // External tools
     pub send_to_apps: Vec<SendToApp>,
@@ -146,6 +150,7 @@ impl Default for Settings {
             tag_prefix: DEFAULT_TAG_PREFIX.to_string(),
             bookmark_backup_dir: String::new(),
             bookmark_backup_include_text: true,
+            bookmark_backup_machine_id: String::new(),
             send_to_apps: vec![],
             start_with_system: true,
             always_close_to_tray: true,
@@ -155,6 +160,16 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// Generate and store the stable auto-backup machine id if it is missing.
+    /// Returns true when the field changed and should be persisted.
+    pub fn ensure_bookmark_backup_machine_id(&mut self) -> bool {
+        if !self.bookmark_backup_machine_id.trim().is_empty() {
+            return false;
+        }
+        self.bookmark_backup_machine_id = uuid::Uuid::new_v4().to_string();
+        true
+    }
+
     /// Map the configured `logging_level` string to a tracing `LevelFilter`.
     pub fn log_level_filter(&self) -> tracing_subscriber::filter::LevelFilter {
         match self.logging_level.to_lowercase().as_str() {
@@ -400,6 +415,16 @@ mod tests {
         assert_eq!(Settings::load(&path).hotkey, "Ctrl+Alt+Q");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn backup_machine_id_is_generated_once_and_stable() {
+        let mut s = Settings::default();
+        assert!(s.ensure_bookmark_backup_machine_id());
+        let id = s.bookmark_backup_machine_id.clone();
+        assert!(!id.is_empty());
+        assert!(!s.ensure_bookmark_backup_machine_id());
+        assert_eq!(s.bookmark_backup_machine_id, id);
     }
 
     #[test]

@@ -62,10 +62,10 @@ async fn main() -> Result<()> {
     for warning in settings_warnings {
         tracing::warn!("{warning}");
     }
-    if shortcuts::normalize_settings(&mut settings)
-        && let Err(e) = settings.save(&dirs.settings_path)
-    {
-        tracing::warn!("settings: could not save normalized shortcuts: {e}");
+    let settings_changed =
+        shortcuts::normalize_settings(&mut settings) | settings.ensure_bookmark_backup_machine_id();
+    if settings_changed && let Err(e) = settings.save(&dirs.settings_path) {
+        tracing::warn!("settings: could not save normalized settings: {e}");
     }
 
     // reqwest is built with `rustls-no-provider`, so it reads the process-wide
@@ -116,6 +116,7 @@ async fn main() -> Result<()> {
     desktop_integration::install();
 
     let db = Arc::new(cliptoo_core::db::DbPool::open(&dirs.db_path)?);
+    bookmark_backup::set_machine_id(&settings.bookmark_backup_machine_id);
     bookmark_backup::set_dir(&settings.bookmark_backup_dir);
     bookmark_backup::set_include_text(settings.bookmark_backup_include_text);
     bookmark_backup::request(&db);

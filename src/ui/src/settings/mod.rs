@@ -209,6 +209,9 @@ fn init_settings_properties(
     v.set_s_max_age_days(s.max_age_days as i32);
     v.set_s_bookmark_backup_dir(s.bookmark_backup_dir.clone().into());
     v.set_s_bookmark_backup_include_text(s.bookmark_backup_include_text);
+    v.set_s_bookmark_backup_failed(
+        crate::bookmark_backup::current_status() == crate::bookmark_backup::BackupStatus::Failed,
+    );
     crate::shortcuts::publish_settings_model(settings_win, &s);
     rewritten
 }
@@ -380,6 +383,26 @@ fn setup_hotkey_status(
     });
 }
 
+/// Show the current backup failure state and follow later changes, so a
+/// background write failure reaches the Settings window instead of only the log.
+fn setup_backup_status(settings_win: &crate::SettingsWindow) {
+    let sw = settings_win.as_weak();
+    let mut rx = crate::bookmark_backup::subscribe_status();
+    tokio::spawn(async move {
+        loop {
+            let failed = *rx.borrow_and_update() == crate::bookmark_backup::BackupStatus::Failed;
+            let sw = sw.clone();
+            let _ = sw.upgrade_in_event_loop(move |win| {
+                win.global::<crate::SettingsValues>()
+                    .set_s_bookmark_backup_failed(failed);
+            });
+            if rx.changed().await.is_err() {
+                break;
+            }
+        }
+    });
+}
+
 fn report_hotkey_status(
     sw: &slint::Weak<crate::SettingsWindow>,
     status: Option<crate::hotkeys::HotkeyStatus>,
@@ -493,6 +516,7 @@ fn create_settings_window(
     // handler reads a token.
     crate::theme::fill_cached_theme(&settings_win.global::<crate::Theme>(), &settings.borrow());
     setup_hotkey_status(&settings_win, hotkey_status_rx);
+    setup_backup_status(&settings_win);
 
     setup_close_persistence(&settings_win, ui, settings, &dirs.settings_path);
     if init_settings_properties(&settings_win, settings, &dirs.settings_path) {
