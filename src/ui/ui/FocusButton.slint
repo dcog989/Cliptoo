@@ -2,9 +2,8 @@
 //
 // Owns the FocusScope, pointer/keyboard activation, accessible button role,
 // focus transfer, and the default hover surface/focus ring. Callers provide
-// role-specific visuals only where they differ. `focused` (keyboard-only) and
-// `hovered` are the shared state inputs. A pointer press still takes focus so
-// any active input blurs, but never draws the focus ring.
+// role-specific visuals only where they differ. `focused` takes focus from
+// pointer presses too; `hovered` tracks the pointer.
 import { Theme } from "Theme.slint";
 
 export component FocusButton inherits Rectangle {
@@ -12,21 +11,20 @@ export component FocusButton inherits Rectangle {
     in property <string> description: "";
     in property <bool> checkable: false;
     in property <bool> checked: false;
-    out property <bool> focused: button-focus.has-focus && !root.pointer-focus;
+    out property <bool> focused: button-focus.has-focus;
     out property <bool> hovered: touch.has-hover;
     callback clicked;
 
-    // True while focus came from a pointer press. Tab focus clears it;
-    // pointer down sets it even when the button already had keyboard focus.
-    private property <bool> pointer-focus: false;
-
     // Shared button chrome. Subclasses override only the roles that differ.
+    // The focus ring is a separate overlay so painting it never changes layout
+    // or leaves a stale border behind on blur.
     border-radius: Theme.radius-md;
-    border-width: root.focused ? 1px : 0px;
-    border-color: Theme.accent-primary;
+    border-width: 0px;
     background: root.hovered ? Theme.bg-row-hover : transparent;
     animate background { duration: Theme.anim-fast; }
     animate border-color { duration: Theme.anim-fast; }
+
+    forward-focus: button-focus;
 
     accessible-role: button;
     accessible-label: root.label;
@@ -37,33 +35,17 @@ export component FocusButton inherits Rectangle {
         root.clicked();
     }
 
+    // Like Slint's own SliderBase/FocusTouchArea: zero width so it never
+    // intercepts pointer presses meant for the TouchArea, with full height so
+    // focus scrolling and visibility track the button. Pointer presses request
+    // focus explicitly below.
     button-focus := FocusScope {
-        // Focus is requested explicitly on pointer down; leaving the default
-        // focus-on-click would make an unfocused scope consume the press.
-        focus-on-click: false;
         x: 0px;
         y: 0px;
-        width: 100%;
+        width: 0px;
         height: 100%;
-        focus-gained(reason) => {
-            if (reason == FocusReason.tab-navigation) {
-                root.pointer-focus = false;
-            } else if (reason == FocusReason.pointer-click) {
-                root.pointer-focus = true;
-            }
-            // Programmatic focus keeps the flag set by our pointer press (or
-            // the previous state for an external focus()); window/popup
-            // activation keeps the mode that was last used.
-        }
-        focus-lost(reason) => {
-            if (reason != FocusReason.window-activation
-                && reason != FocusReason.popup-activation) {
-                root.pointer-focus = false;
-            }
-        }
         key-pressed(e) => {
             if (e.text == Key.Return || e.text == Key.Space) {
-                root.pointer-focus = false;
                 root.clicked();
                 accept
             } else {
@@ -80,7 +62,6 @@ export component FocusButton inherits Rectangle {
         mouse-cursor: pointer;
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
-                root.pointer-focus = true;
                 button-focus.focus();
             }
         }
@@ -92,4 +73,17 @@ export component FocusButton inherits Rectangle {
     // After the TouchArea so use-site children, notably Tooltip's synthesized
     // TooltipArea, sit above it and observe hover events.
     @children
+
+    // Controls that draw their own border (NeutralButton, IconButton,
+    // RowActionButton) handle the focus state on the border; everything else
+    // gets this dedicated overlay ring.
+    if root.focused && root.border-width == 0px: Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        border-radius: root.border-radius;
+        border-width: 1px;
+        border-color: Theme.accent-primary;
+    }
 }

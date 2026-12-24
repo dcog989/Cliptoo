@@ -412,9 +412,8 @@ export component CheckItem inherits FocusButton {
     in-out property <bool> value: false;
     callback committed(bool);
 
-    // CheckItem takes focus on pointer click (blurring any active input),
-    // but FocusButton only shows the ring for keyboard focus. Tab and Enter
-    // still focus and show it.
+    // CheckItem takes focus on pointer click (blurring any active input) and
+    // shows the focus ring.
     checkable: true;
     checked: root.value;
     accessible-role: checkbox;
