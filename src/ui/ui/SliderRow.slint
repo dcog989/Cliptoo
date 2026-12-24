@@ -23,6 +23,9 @@ export component SliderRow {
     // alignment — `alignment: start` pins children to their preferred size and
     // disables `horizontal-stretch`.)
     private property <length> track-min-width: 140px;
+    // Thumb diameter; the thumb travel is inset by this so its right edge
+    // reaches the track end exactly at max-val.
+    private property <length> thumb-size: 16px;
     // True while slider focus came from a pointer press, so dragging never
     // leaves the field's accent focus outline behind.
     private property <bool> pointer-focus: false;
@@ -62,12 +65,12 @@ export component SliderRow {
                         y: (parent.height - 6px) / 2;
 
                         Rectangle {
-                            width: 16px;
-                            height: 16px;
-                            border-radius: 8px;
+                            width: root.thumb-size;
+                            height: root.thumb-size;
+                            border-radius: root.thumb-size / 2;
                             background: Theme.accent-fill;
-                            y: (parent.height - 16px) / 2;
-                            x: Math.max(0px, Math.min(parent.width - 16px, (root.value - root.min-val) * 1.0 / (root.max-val - root.min-val) * parent.width));
+                            y: (parent.height - root.thumb-size) / 2;
+                            x: Math.max(0px, Math.min(parent.width - root.thumb-size, (root.value - root.min-val) * 1.0 / (root.max-val - root.min-val) * (parent.width - root.thumb-size)));
                         }
                     }
 
@@ -126,7 +129,7 @@ export component SliderRow {
                                         slider-focus.focus();
                                     }
                                     let span = root.max-val - root.min-val;
-                                    let frac = slider-touch.mouse-x / track.width;
+                                    let frac = (slider-touch.mouse-x - root.thumb-size / 2) / (track.width - root.thumb-size);
                                     let raw = root.min-val + Math.round(Math.min(1.0, Math.max(0.0, frac)) * span);
                                     root.set-value(Math.round(raw / root.step) * root.step);
                                 }
