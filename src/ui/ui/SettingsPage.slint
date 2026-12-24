@@ -172,7 +172,7 @@ export component SettingsPage inherits ScrollArea {
             }
 
             IntRow {
-                label: @tr("Max age");
+                label: @tr("Maximum age");
                 tooltip-text: @tr("Automatically remove clips older than this many days. 0 = keep forever");
                 value <=> SettingsValues.s-max-age-days;
                 min-val: 0;
@@ -185,7 +185,7 @@ export component SettingsPage inherits ScrollArea {
             }
 
             IntRow {
-                label: @tr("Max clips");
+                label: @tr("Maximum clips");
                 tooltip-text: @tr("Maximum number of non-bookmarked clips kept in history, 0 = keep all");
                 value <=> SettingsValues.s-max-clips;
                 min-val: 0;

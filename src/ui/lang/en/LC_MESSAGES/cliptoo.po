@@ -278,7 +278,7 @@ msgstr ""
 
 #: src/ui/ui/SettingsPage.slint
 msgctxt "SettingsPage"
-msgid "Max clips"
+msgid "Maximum clips"
 msgstr ""
 
 #: src/ui/ui/SettingsPage.slint
@@ -288,7 +288,7 @@ msgstr ""
 
 #: src/ui/ui/SettingsPage.slint
 msgctxt "SettingsPage"
-msgid "Max age"
+msgid "Maximum age"
 msgstr ""
 
 #: src/ui/ui/SettingsPage.slint
