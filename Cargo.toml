@@ -1,3 +1,5 @@
+#:tombi schema.strict = false
+# SchemaStore's cargo.json lacks Cargo 1.101's profile.release.trim-paths; drop this once it ships there.
 [workspace]
 resolver = "2"
 members = ["src/core", "src/ui"]
@@ -5,8 +7,7 @@ members = ["src/core", "src/ui"]
 [workspace.package]
 version = "2.26.0"
 edition = "2024"
-# str::trim_prefix/trim_suffix stabilised in 1.100; Slint 1.19 only needs 1.95. Floor, not pin.
-rust-version = "1.100"
+rust-version = "1.101"
 license = "GPL-3.0-only"
 
 [workspace.dependencies]
@@ -39,7 +40,7 @@ regex = "1"
 # rustls-no-provider leaves the backend unset; main.rs installs one from the
 # `rustls` entry, so both must resolve to the same version or Client::build() panics.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
-resvg = "0.49"
+resvg = "0.51"
 rqrr = "0.11"
 rusqlite = { version = "0.44", features = ["bundled"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
@@ -79,8 +80,9 @@ debug = "limited"
 opt-level = 3
 
 [profile.release]
-opt-level = 3
-strip = true
-lto = "thin"
-panic = "abort"
 codegen-units = 1
+lto = "thin"
+opt-level = 3
+panic = "abort"
+strip = true
+trim-paths = "object"

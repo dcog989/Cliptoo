@@ -256,8 +256,12 @@ pub fn image_file_dimensions(path: &Path) -> Option<(u32, u32)> {
     match ext.as_deref() {
         Some("svg") => {
             let data = read_capped(path, MAX_SVG_READ_BYTES).ok()?;
-            let tree =
-                resvg::usvg::Tree::from_data(&data, &resvg::usvg::Options::default()).ok()?;
+            let tree = resvg::usvg::Tree::from_data(
+                &data,
+                &resvg::usvg::Options::default(),
+                &resvg::usvg::Resolvers::default(),
+            )
+            .ok()?;
             let size = tree.size();
             let w = size.width().round() as u32;
             let h = size.height().round() as u32;
