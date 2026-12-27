@@ -5,7 +5,7 @@ resolver = "2"
 members = ["src/core", "src/ui"]
 
 [workspace.package]
-version = "2.26.0"
+version = "2.27.0"
 edition = "2024"
 rust-version = "1.101"
 license = "GPL-3.0-only"

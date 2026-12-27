@@ -3,6 +3,53 @@
 Version history of notable project changes, using [conventional commits](https://www.conventionalcommits.org/):
 
 - - -
+## v2.27.0 - 2026-12-27
+#### Features
+- (**backup**) include inline text clips and rename to Auto Backup - (a5eea6e) - dcog989
+- (**clip-control**) add bookmark rule action - (1cc557b) - dcog989
+- (**clip-control**) add capture rules and password skipping - (ae0b729) - dcog989
+- (**settings**) turn Clip Rules help into popup with copy action - (5850140) - dcog989
+- (**settings**) add bookmarks backup folder to Data tab - (2183520) - dcog989
+- (**settings**) move retention limits to the Data tab - (f5363b6) - dcog989
+- (**settings**) edit send-to apps as a multiline list - (1940bc3) - dcog989
+- (**settings**) add actions overlay opacity setting - (d7f07a9) - dcog989
+#### Bug Fixes
+- (**backup**) refresh snapshots after reorder and paste - (a788ae8) - dcog989
+- (**backup**) harden snapshot writes and surface failures - (dd617bf) - dcog989
+- (**send-to**) send every selected clip as its own temp file - (460d277) - dcog989
+- (**settings**) bring settings forward on the open-window shortcut - (f39bfd1) - dcog989
+- (**settings**) raise minimum window height to fit function page - (b0d013a) - dcog989
+- (**ui**) stop slider row from stealing initial settings focus - (b3d16be) - dcog989
+- (**ui**) restore pointer focus rings and align focus scopes with Slint - (b759717) - dcog989
+- (**ui**) calibrate slider thumb travel to exclude thumb width - (5a03120) - dcog989
+- (**ui**) label settings rows "Maximum age" and "Maximum clips" - (7a3aa37) - dcog989
+- (**ui**) make settings popups span the settings window width - (1741639) - dcog989
+- (**ui**) keep clip rule help text clear of the scrollbar - (13bb462) - dcog989
+- (**ui**) animate toast opacity on show and hide - (81aa1cf) - dcog989
+- (**ui**) translate settings option labels and units - (7495e08) - dcog989
+- (**ui**) apply Theme font family to inputs, clip list and preview - (ef01881) - dcog989
+- (**ui**) keep clip row hover in sync during wheel scrolling - (eb664bc) - dcog989
+#### Build system
+- bump resvg to 0.51 and require Rust 1.101 - (a9ef67e) - dcog989
+#### Refactoring
+- (**settings**) refine, reorganise - (cc34cc5) - dcog989
+- (**ui**) move remaining colours and state mixes into Theme - (f48aad6) - dcog989
+- (**ui**) consolidate popup surfaces and anchored popup frame - (f9999f3) - dcog989
+- (**ui**) unify settings rows, key capture and section headers - (fd68883) - dcog989
+- (**ui**) centralise button chrome and content-based sizing - (5d639b3) - dcog989
+- (**ui**) centralise content and UI typography scale in Theme - (41d7ddb) - dcog989
+#### Miscellaneous Chores
+- (**deps**) bump actions/upload-pages-artifact from 5.0.0 to 5.0.1 - (c48d1c4) - dependabot[bot]
+- (**deps**) bump taiki-e/install-action from 2.91.1 to 2.91.5 - (a6b6f08) - dependabot[bot]
+- (**ui**) remove unused hamburger menu components - (2094e03) - dcog989
+- updates - (4fa21db) - dcog989
+- updates - (47f7141) - dcog989
+- updates - (9fb804f) - dcog989
+#### Style
+- (**settings**) sort function and appearance settings - (3a079f4) - dcog989
+
+- - -
+
 ## v2.26.0 - 2026-12-19
 #### Features
 - (**settings**) keep page scrollbars always visible - (cadad57) - dcog989
